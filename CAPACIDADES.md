@@ -41,27 +41,56 @@ Leyenda: ✅ disponible · 🧪 disponible pero sin verificar en todos los casos
 | Función | Estado | Notas |
 |---|---|---|
 | Listar bloques (tipo, número, lenguaje, consistencia, carpeta) | ✅ | |
-| **Leer KOP/FUP como lógica en texto** (`"Motor" := ("Marcha" OR "Motor") AND ...`) | ✅ | Para que Claude entienda y diagnostique escalones |
+| **Leer KOP/FUP como lógica en texto** (`"Motor" := ("Marcha" OR "Motor") AND ...`) | ✅ | Incluye saltos, etiquetas, RET, rangos y bobinas de temporizador |
 | Leer SCL/STL/DB como fuente | ✅ | |
 | XML SimaticML crudo de cualquier bloque | ✅ | |
 | **Crear FB/FC/OB en KOP** desde JSON | ✅ | Validado contra XSD V17 antes de importar |
-| KOP: contactos NA/NC, bobinas, set/reset, serie, paralelo, flancos P/N | ✅ | |
-| KOP: comparadores (==, <>, >, >=, <, <=) | ✅ | |
-| KOP: **TON / TOF / TP**, **CTU / CTD**, R_TRIG, SR / RS | ✅ | Multiinstancia (#T1) o DB individual |
-| KOP: MOVE, ADD, SUB, MUL, DIV, CONV, NORM_X, SCALE_X | ✅ | |
-| KOP: CTUD, F_TRIG | 🧪 | Formato por analogía, sin export real V17 |
-| KOP: llamadas a FB (con instancia) y FC, con tipos leídos de TIA | ✅ | |
-| **Máquinas de estados Moore / Mealy** → FB en KOP (comparadores + MOVE) o SCL (CASE) + diagrama Mermaid | ✅ | `crear_maquina_estados`; un salto por ciclo; prioridad = orden de la lista. Compilado en V17 |
+| KOP · Elementos: contactos NA/NC, NOT, flancos P/N, bobina normal / negada / set / reset / de flanco P-N, serie, paralelo | ✅ | |
+| KOP · **Varias bobinas en serie** y **derivaciones** (`derivar`: varias salidas con el mismo flujo) | ✅ | Como las dibuja TIA |
+| KOP · Comparadores (==, <>, >, >=, <, <=) de cualquier tipo | ✅ | |
+| KOP · Bits: F_TRIG, N_TRIG, P_TRIG, RESET_BF, RS, R_TRIG, SET_BF, SR | ✅ |  |
+| KOP · Temporizadores: TOF, TON, TONR, TP | ✅ |  |
+| KOP · Contadores: CTD, CTU, CTUD | ✅ |  |
+| KOP · Comparación: IN_RANGE, NOT_OK, OK, OUT_RANGE | ✅ |  |
+| KOP · Matemáticas: ABS, ACOS, ADD, ASIN, ATAN, CALCULATE, COS, DEC, DIV, EXP, EXPT, FRAC, INC, LIMIT, LN, MAX, MIN, MOD, MUL, NEG, SIN, SQR, SQRT, SUB, TAN | ✅ |  |
+| KOP · Transferencia: FILL_BLK, MOVE, MOVE_BLK, SWAP, UFILL_BLK, UMOVE_BLK | ✅ |  |
+| KOP · Conversión: CEIL, CONVERT, FLOOR, NORM_X, ROUND, SCALE_X, TRUNC | ✅ |  |
+| KOP · Lógica de palabras: AND, DECO, DEMUX, ENCO, INV, MUX, OR, SEL, XOR | ✅ |  |
+| KOP · Desplazamiento y rotación: ROL, ROR, SHL, SHR | ✅ |  |
+| KOP · Regulación: PID_COMPACT | 🧪 | Sin banco automático: PID_COMPACT (necesita su objeto tecnológico) |
+| KOP · Bobinas de temporizador TP / TON / TOF / TONR, **RT** (reset) y **PT** (cargar tiempo) | ✅ | |
+| KOP · Control del programa: **JMP, JMPN, LABEL, RET** (con valor TRUE / FALSE / operando) | ✅ | Etiqueta por red; se comprueba que el destino exista |
+| KOP · Operandos: **arreglos** con índice constante o variable, **bit de palabra** (`#W.%X0`), constantes locales y de usuario, hexadecimales, tiempos, DB, direcciones absolutas | ✅ | |
+| KOP · `ENO` como lo inserta TIA (sin evaluar en operaciones básicas; `"eno": true` lo activa) y tipo automático | ✅ | |
+| KOP · **Cualquier otra instrucción de librería** con `caja_libre` (parte, versión, pines) | ✅ | Probado con RD_SYS_T; los pines salen de `tia_instrucciones` o de la ayuda de TIA |
+| KOP · llamadas a FB (con instancia) y FC, con tipos leídos de TIA | ✅ | |
+| KOP · JMP_LIST, SWITCH, SERIALIZE, DESERIALIZE, VARIANT_*, MOVE_BLK_VARIANT | ❌ | Por diseño: en SCL son más claras (CASE, acceso directo); la herramienta lo indica |
+| **Máquinas de estados Moore / Mealy** → FB en KOP (comparadores + MOVE) o SCL (CASE) + diagrama Mermaid | ✅ | `crear_maquina_estados`; un salto por ciclo; prioridad = orden de las transiciones; set/reset como banderas |
 | Programación por **banderas** (S/R, retenciones) | ✅ | Con `crear_kop` (set/reset/contactos) |
-| KOP: caja **PID_Compact** | 🧪 | La versión depende del firmware |
 | **Importar SCL** (FB, FC, OB, DB, varios bloques a la vez) | ✅ | Con verificación previa (bloques sin cerrar, acentos) |
 | Importar XML SimaticML | ✅ | |
 | Crear DB de instancia, borrar bloques, carpetas de bloques | ✅ | |
 | **Respaldo automático**: si un bloque existente no compila tras cambiarlo, se restaura | ✅ | |
 | **Compilar** y devolver errores con ubicación (bloque › red) | ✅ | Claude los corrige y reintenta |
-| Arrays con índice en KOP generado | ❌ | Usar SCL para esa lógica |
-| GRAPH, STL nuevo, bloques de seguridad (F) | ❌ | Openness V17 no los crea/edita de forma fiable |
+| Generar **FUP** | 🗺️ | Se lee; el generador llega en v6 |
+| GRAPH, STL nuevo, bloques de seguridad (F) | ❌ | No existen en S7-1200 (GRAPH, STL) o no los edita Openness V17 de forma fiable |
 | Bloques con protección de know-how | ❌ | Se listan pero no se leen |
+
+**Verificación en TIA real.** `scripts/banco_instrucciones.py` genera un bloque por instrucción y por elemento, lo
+importa en una instancia propia de TIA Portal V17 (CPU 1214C, firmware 4.5), lo compila y guarda el resultado en
+`src/tia_mcp/simaticml/kop/verificacion_v17.json`. Estado actual: **70 de 71 cajas** y **28 de 28 casos de
+elementos** importan y compilan con 0 errores. La marca "verificado" de cada ficha sale de ese archivo, y una prueba
+automática falla si se agrega una caja sin pasarla por el banco. Los formatos se descubrieron con las respuestas de TIA al
+importar (nombre de instrucción inexistente, pin que no existe, plantilla que falta), no por suposición.
+
+## 3.1 Catálogo de instrucciones — `tia_instrucciones`
+
+| Función | Estado | Notas |
+|---|---|---|
+| **Listar todas las instrucciones de S7-1200** de la instalación (390: básicas 163, extendidas 105, comunicación 61, opcionales 36, tecnología 25) con grupo, lenguajes (KOP/FUP/SCL) y versiones | ✅ | Se lee de la paleta que instala TIA; no se copia nada de Siemens al repositorio. No necesita proyecto abierto |
+| **Ficha de una instrucción**: qué hace, pines con su tipo, plantillas, instancia, ejemplo JSON y si está verificada | ✅ | Cajas KOP y elementos básicos (JMP, RET, RT...) |
+| Indicar cómo usar las que no son cajas del catálogo (`caja_libre` o SCL) | ✅ | |
+| Tabla de parámetros de instrucciones extendidas, de tecnología y de comunicación | 🗺️ | v7, desde la ayuda instalada de TIA |
 
 ## 4. Tipos de datos de usuario (UDT) — `tia_udt`
 
@@ -85,7 +114,8 @@ Leyenda: ✅ disponible · 🧪 disponible pero sin verificar en todos los casos
 | └ Modo **simulación** (muestra el plan sin tocar nada) | ✅ | Es el modo por defecto; `aplicar=true` lo ejecuta |
 | └ Reglas propias o sugeridas | ✅ | `reglas_sugeridas` muestra las de fábrica |
 | Renombrar tags | ❌ | Openness V17 no lo permite (nombre de solo lectura) |
-| Constantes de usuario, tablas de observación/forzado | 🗺️ | |
+| Constantes de usuario | 🧪 | Se leen para escribirlas bien en KOP; crearlas o editarlas, planeado |
+| Tablas de observación/forzado | 🗺️ | |
 
 ## 6. Regulación PID y objetos tecnológicos — `tia_tecnologia`
 
@@ -149,7 +179,8 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
 
 ## 10. Seguridad (por diseño)
 
-- ✅ Solo abre/crea proyectos en **rutas permitidas** (`_copias`, `*/tia_proyecto`, configurable).
+- ✅ Solo abre/crea proyectos en **rutas permitidas** (`_copias`, `*/tia_proyecto`, configurable). Si el repo vive en
+  una carpeta central (`<central>\mcp\TIA_MCP_V17`), las rutas por defecto son las de esa carpeta.
 - ✅ Se niega a tocar un proyecto abierto que no sea copia.
 - ✅ Modo **solo lectura** del servidor (`TIA_MCP_SOLO_LECTURA=1`) para diagnosticar sin riesgo.
 - ❌ **Descarga al PLC, ir online, forzar valores, RUN/STOP**: no existen en el MCP y no se agregarán.
@@ -171,3 +202,4 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
 | v2_SoporteHMIyEstilos | HMI (`tia_hmi`), máquinas de estados Moore/Mealy, instancia propia de TIA, `aprender` corregido (exporta en modo normal + HMI), lector KOP sin cuelgues en redes grandes |
 | v3_VistaPreviaYSeguridadHMI | Vista previa PNG de pantallas; `conexion_confirmada` (evita que TIA se cierre); número de pantalla validado antes de importar; parpadeo con `FlashingType=Medium` (valor real de V17); errores de importación con la causa de TIA |
 | v4_HmiKtp700YTarjetas | Tamaño de pantalla configurable (KTP700 800x480), rectángulos redondeados (`RoundCornerWidth/Height`; antes heredaban 10x15 del prototipo) y vista previa coherente |
+| v5_CatalogoInstruccionesKop | Catálogo KOP de 19 a 71 cajas (bits, temporizadores, contadores, comparación, matemáticas, transferencia, conversión, lógica de palabras, desplazamiento), todas verificadas importando y compilando en TIA V17 con `scripts/banco_instrucciones.py`; elementos nuevos (NOT, bobina negada y de flanco, bobinas en serie, `derivar`, RT, PT, bobinas de temporizador, JMP/JMPN/LABEL/RET); operandos con arreglos, bits de palabra, constantes locales/de usuario y hexadecimales; `caja_libre` para cualquier instrucción de librería; herramienta `tia_instrucciones` (390 instrucciones de la instalación con versiones y fichas); cajas con `ENO` y tipo automático como las inserta TIA; pines de datos opcionales; rutas por defecto que detectan la carpeta central; corrección: CTUD y F_TRIG ahora verificados, índices de arreglo ya soportados |

@@ -18,8 +18,10 @@ import time
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
+for _flujo in (sys.stdout, sys.stderr):   # al redirigir a un archivo Windows usa cp1252
+    _flujo.reconfigure(encoding="utf-8", errors="replace")
 PRUEBAS = RAIZ / ".pruebas"
-os.environ.setdefault("TIA_MCP_RUTAS_PERMITIDAS", f"{PRUEBAS};{Path.home() / 'Proyectos' / '_copias'}")
+os.environ.setdefault("TIA_MCP_RUTAS_PERMITIDAS", str(PRUEBAS))
 os.environ.setdefault("TIA_MCP_DIR_CONOCIMIENTO", str(PRUEBAS / "conocimiento"))
 
 from tia_mcp.analisis import arbol_llamadas, diagnostico  # noqa: E402

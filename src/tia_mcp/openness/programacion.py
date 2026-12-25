@@ -20,6 +20,7 @@ from . import bloques
 from .compilacion import compilar
 from .proyecto import cultura_edicion
 from .sesion import SesionTia, ruta_proyecto
+from .tags import recorrer_tablas
 
 _NS_INTERFAZ = re.compile(r'xmlns="(http://www\.siemens\.com/automation/Openness/SW/Interface/v\d+)"')
 _NOMBRE_EN_XML = re.compile(r"<Name>([^<]+)</Name>")
@@ -40,7 +41,7 @@ class Programador:
         datos.setdefault("numero", self._numero_libre(plc, str(datos.get("tipo", "")).upper()))
         definicion = bloque_desde_json(datos, lambda nombre: self._parametros_de(plc, nombre))
         xml = documento(definicion, cultura_edicion(self._sesion.proyecto), self._namespace_interfaz(plc),
-                        NS_FLGNET_V17)
+                        NS_FLGNET_V17, self._constantes_globales(plc))
         errores = self._validador.errores(xml)
         if errores:
             raise EntradaInvalida("El XML generado no cumple el esquema de TIA V17:\n" + "\n".join(errores))
@@ -114,6 +115,14 @@ class Programador:
         leido = leer_bloque(bloques.xml_de(self._sesion, bloque))
         return {m.nombre: (seccion, m.tipo) for seccion in ("Input", "Output", "InOut")
                 for m in leido.interfaz.get(seccion, [])}
+
+    @staticmethod
+    def _constantes_globales(plc) -> frozenset[str]:
+        """Constantes de usuario del PLC: en KOP se escriben con otro alcance que las variables."""
+        try:
+            return frozenset(str(c.Name) for tabla, _ in recorrer_tablas(plc) for c in tabla.UserConstants)
+        except Exception:  # sin acceso a las tablas: se tratan como variables y el compilador avisará
+            return frozenset()
 
     def _numero_libre(self, plc, tipo: str) -> int:
         usados = {b.numero for b in bloques.listar(plc) if _misma_familia(b.tipo, tipo)}

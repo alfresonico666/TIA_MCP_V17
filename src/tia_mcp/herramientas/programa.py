@@ -15,19 +15,35 @@ from ..simaticml.lector import leer_bloque
 from ..simaticml.texto import bloque_como_texto
 from .contexto import ESCRITURA, LECTURA, Contexto, accion_desconocida, requerido
 
-AYUDA_KOP = """Especificación JSON de crear_kop:
+AYUDA_KOP = """Especificación JSON de crear_kop (fichas de cada instrucción: tia_instrucciones):
 {"tipo": "FB|FC|OB", "nombre": "FB_Motor", "numero": 10 (opcional), "titulo": "", "comentario": "",
  "tipo_ob": "ProgramCycle|CyclicInterrupt|Startup" (solo OB),
  "interfaz": {"Input": [{"nombre": "Marcha", "tipo": "Bool", "comentario": ""}],
-              "Static": [{"nombre": "T_Arranque", "tipo": "TON_TIME"}, {"nombre": "Datos", "tipo": "\\"UDT_Motor\\""}]},
+              "Static": [{"nombre": "T_Arranque", "tipo": "TON_TIME"}, {"nombre": "Datos", "tipo": "\\"UDT_Motor\\""},
+                         {"nombre": "Lista", "tipo": "Array[0..9] of Int"}],
+              "Constant": [{"nombre": "MAXIMO", "tipo": "Int", "valor_inicial": "100"}]},
  "redes": [{"titulo": "", "comentario": "", "logica": NODO}]}
 NODO (lista = serie):
- {"contacto": "#Marcha"} {"contacto": "#Paro", "negado": true} {"flanco": "P", "operando": "#S", "memoria": "#S_Mem"}
- {"bobina": "#Motor"} {"set": "#X"} {"reset": "#X"} {"comparar": ["#Nivel", ">", "50"], "tipo": "Int"}
+ {"contacto": "#Marcha"} {"contacto": "#Paro", "negado": true} {"not": true}
+ {"flanco": "P", "operando": "#S", "memoria": "#S_Mem"}
+ {"bobina": "#Motor"} {"bobina": "#Libre", "negada": true} {"set": "#X"} {"reset": "#X"}
+ {"bobina_flanco": "P", "operando": "#Pulso", "memoria": "#Pulso_Mem"} {"reset_temporizador": "#T_Arranque"}
+ {"bobina_temporizador": "TON", "instancia": "#T_Arranque", "tiempo": "T#5s"}   (TP, TON, TOF, TONR o PT)
+ {"saltar": "FIN"} {"saltar_si_no": "FIN"}  (la red destino lleva "etiqueta": "FIN")  {"retornar": true}
+ {"comparar": ["#Nivel", ">", "50"], "tipo": "Int"}
  {"caja": "TON", "instancia": "#T_Arranque", "entradas": {"PT": "T#5s"}, "salidas": {"ET": "#Tiempo"}}
+ {"caja": "ADD", "entradas": {"in1": "#A", "in2": "#B", "in3": "5"}, "salidas": {"out": "#Suma"}}  (tipo Auto)
+ {"caja": "MOVE", "entradas": {"in": "0"}, "salidas": {"out1": "#A", "out2": "#B"}}
+ {"caja": "CALCULATE", "ecuacion": "(IN1 + IN2) * IN1", "plantillas": {"SrcType": "Real"}, "entradas": {...}}
+ {"caja_libre": {"parte": "RD_SYS_T", "version": "1.0", "plantillas": {"date_type": "DTL"}},
+  "salidas": {"OUT": "#Ahora", "RET_VAL": "#Ret"}}   (instrucción de librería que no está en el catálogo)
  {"llamar": "FB_Motor", "instancia": "DB_Motor1", "parametros": {"Marcha": "\\"Marcha\\""}}  (tipos leídos de TIA)
- {"serie": [...]} {"paralelo": [NODO, NODO]}
-Operandos: #local, "Global", "DB".campo, #Inst.Q, T#5s, 10, 2.5, TRUE, %I0.0 (mejor simbólico)."""
+ {"serie": [...]}   {"paralelo": [NODO, NODO]}  (condiciones en O)
+ {"derivar": [NODO, NODO]}  (varias salidas con el mismo flujo; va al final del escalón)
+Reglas: tras una bobina pueden ir más bobinas; las cajas con EN/ENO se insertan como en TIA (ENO sin evaluar:
+ "eno": true lo activa); los pines de datos sin usar se pueden omitir; "plantillas" fija el tipo (SrcType...).
+Operandos: #local, "Global", "DB".campo, #Inst.Q, #Lista[3], #Lista[#i], #Palabra.%X0, #CONSTANTE,
+ T#5s, 10, 2.5, TRUE, 16#FF, %I0.0 (mejor simbólico)."""
 
 
 def registrar(servidor: MCPServer, ctx: Contexto) -> None:
@@ -77,7 +93,8 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
         """Escribir programa. Cada escritura valida, respalda el bloque si existía, importa y COMPILA;
         si no compila y el bloque existía, lo restaura. Devuelve los errores para corregirlos.
 
-        - ayuda_kop: formato JSON de los bloques KOP y catálogo de instrucciones (TON, CTU, MOVE, PID...).
+        - ayuda_kop: formato JSON de los bloques KOP y catálogo de cajas. La ficha de cada instrucción
+          (pines, tipos, ejemplo) está en tia_instrucciones(action='ayuda', nombre=...).
         - crear_kop: `especificacion` JSON (FB/FC/OB en KOP). Usa action='ayuda_kop' la primera vez.
         - importar_scl: `codigo` SCL con uno o varios FUNCTION_BLOCK/FUNCTION/DATA_BLOCK/TYPE.
           Ideal para PID, cálculos, máquinas de estado y UDT.

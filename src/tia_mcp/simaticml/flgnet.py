@@ -12,14 +12,21 @@ from dataclasses import dataclass, field
 from .modelo import Acceso, Llamada, Uso
 from .xml_util import hijo, hijos, local, texto
 
-BOBINAS = frozenset({"Coil", "SCoil", "RCoil", "SetCoil", "ResetCoil", "PCoil", "NCoil",
-                     "TRCoil", "TPCoil", "TNCoil", "TSCoil", "TOFCoil", "TONCoil", "TPulseCoil",
+BOBINAS = frozenset({"Coil", "SCoil", "RCoil", "PCoil", "NCoil", "ResetIECTimerCoil", "PtCoil",
+                     "CoilTP", "CoilTON", "CoilTOF", "CoilTONR", "SBitfield", "RBitfield",
                      "SdCoil", "SeCoil", "SpCoil", "SsCoil", "SfCoil", "CuCoil", "CdCoil"})
+ESCRIBEN_OPERANDO = frozenset({"Inc", "Dec"})                # cajas cuyo pin `operand` es entrada/salida
 CONTACTOS_FLANCO = {"PContact": "P", "NContact": "N"}      # entrada de flujo: "pre"
 CAJAS_FLANCO = {"PBox": "P_TRIG", "NBox": "N_TRIG"}         # entrada de flujo: "in"
 BIESTABLES = frozenset({"Sr", "Rs"})
 COMPARADORES = {"Eq": "==", "Ne": "<>", "Gt": ">", "Ge": ">=", "Lt": "<", "Le": "<="}
-_ELEMENTOS_DE_FLUJO = frozenset({"Contact", "O", "Not", *CONTACTOS_FLANCO, *CAJAS_FLANCO, *COMPARADORES})
+RANGOS = {"InRange": "{min} <= {valor} <= {max}", "OutRange": "NOT ({min} <= {valor} <= {max})"}
+VALIDEZ = {"OK": "OK({valor})", "NOK": "NOT_OK({valor})"}
+BOBINAS_TEMPORIZADOR = {"CoilTP": "TP", "CoilTON": "TON", "CoilTOF": "TOF", "CoilTONR": "TONR", "PtCoil": "PT"}
+SALTOS = {"Jump": "JMP", "JumpNot": "JMPN"}
+RETORNOS = {"Return": "RET", "ReturnTrue": "RET TRUE", "ReturnFalse": "RET FALSE", "ReturnValue": "RET"}
+_ELEMENTOS_DE_FLUJO = frozenset({"Contact", "O", "Not", *CONTACTOS_FLANCO, *CAJAS_FLANCO, *COMPARADORES, *RANGOS,
+                                 *VALIDEZ})
 _AREAS = {"Input": "I", "Output": "Q", "Memory": "M", "PeripheryInput": "I:P", "PeripheryOutput": "Q:P"}
 MAX_LONGITUD_EXPRESION = 800  # caracteres; más que eso no es legible y puede crecer sin límite
 
@@ -56,6 +63,9 @@ class RedFlgNet:
         self._memoria: dict[tuple[str, str], str] = {}
         self.usos: list[Uso] = []
         self.llamadas: list[Llamada] = []
+        declaradas = hijo(flgnet, "Labels")
+        self.etiquetas = [hijo(d, "Label").get("Name") for d in hijos(declaradas, "LabelDeclaration")] \
+            if declaradas is not None else []
         self._leer_partes(hijo(flgnet, "Parts"))
         self._leer_cables(hijo(flgnet, "Wires"))
         self._registrar_usos()
@@ -106,7 +116,8 @@ class RedFlgNet:
 
     def _acceso_por_pin(self, uid_pieza: str, pin: str) -> Acceso:
         nombre = self._piezas[uid_pieza].nombre if uid_pieza in self._piezas else ""
-        escribe_operando = pin == "operand" and (nombre in BOBINAS or nombre in BIESTABLES)
+        escribe_operando = pin == "operand" and (nombre in BOBINAS or nombre in BIESTABLES
+                                                 or nombre in ESCRIBEN_OPERANDO)
         if escribe_operando or pin == "bit":  # "bit" = memoria de flanco, siempre se escribe
             return Acceso.ESCRITURA
         return Acceso.LECTURA
@@ -124,9 +135,11 @@ class RedFlgNet:
 
     # ------------------------------------------------------------------ lógica en texto
     def sentencias(self) -> list[str]:
-        resultado = []
+        resultado = [f"ETIQUETA {e}:" for e in self.etiquetas]
         for pieza in self._piezas.values():
-            if pieza.nombre in BOBINAS:
+            if pieza.nombre in SALTOS or pieza.nombre in RETORNOS:
+                resultado.append(self._sentencia_control(pieza))
+            elif pieza.nombre in BOBINAS:
                 resultado.append(self._sentencia_bobina(pieza))
             elif self._es_caja(pieza):
                 resultado.append(self._sentencia_caja(pieza))
@@ -134,18 +147,30 @@ class RedFlgNet:
 
     @staticmethod
     def _es_caja(pieza: _Pieza) -> bool:
-        return pieza.es_llamada or pieza.nombre not in _ELEMENTOS_DE_FLUJO
+        return pieza.es_llamada or pieza.nombre not in _ELEMENTOS_DE_FLUJO | SALTOS.keys() | RETORNOS.keys()
 
     def _sentencia_bobina(self, pieza: _Pieza) -> str:
         operando = self._operando_en(pieza.uid, "operand")
         condicion = self._entrada(pieza.uid, "in") or "1"
         if pieza.nombre == "Coil":
+            if "operand" in pieza.negados:
+                return f"{operando} := NOT ({_quitar_parentesis(condicion)})"
             return f"{operando} := {_quitar_parentesis(condicion)}"
         if pieza.nombre == "SCoil":
             return f"S {operando}  SI {_quitar_parentesis(condicion)}"
         if pieza.nombre == "RCoil":
             return f"R {operando}  SI {_quitar_parentesis(condicion)}"
+        if pieza.nombre in BOBINAS_TEMPORIZADOR:
+            tiempo = self._entrada(pieza.uid, "value") or self._entrada(pieza.uid, "pt") or "?"
+            return f"{BOBINAS_TEMPORIZADOR[pieza.nombre]} {operando} ({tiempo})  SI {_quitar_parentesis(condicion)}"
         return f"{pieza.nombre} {operando}  SI {_quitar_parentesis(condicion)}"
+
+    def _sentencia_control(self, pieza: _Pieza) -> str:
+        condicion = _quitar_parentesis(self._entrada(pieza.uid, "in") or "1")
+        if pieza.nombre in SALTOS:
+            return f"{SALTOS[pieza.nombre]} {self._operando_en(pieza.uid, 'label')}  SI {condicion}"
+        valor = f" {self._operando_en(pieza.uid, 'operand')}" if pieza.nombre == "ReturnValue" else ""
+        return f"{RETORNOS[pieza.nombre]}{valor}  SI {condicion}"
 
     def _sentencia_caja(self, pieza: _Pieza) -> str:
         entradas, salidas = [], []
@@ -207,6 +232,11 @@ class RedFlgNet:
         if nombre in COMPARADORES:
             comparacion = f"{self._operando_en(uid, 'in1')} {COMPARADORES[nombre]} {self._operando_en(uid, 'in2')}"
             return _y(self._entrada(uid, "pre"), comparacion)
+        if nombre in RANGOS or nombre in VALIDEZ:
+            plantilla = RANGOS.get(nombre) or VALIDEZ[nombre]
+            termino = plantilla.format(min=self._operando_en(uid, "min"), max=self._operando_en(uid, "max"),
+                                       valor=self._operando_en(uid, "operand" if nombre in VALIDEZ else "in"))
+            return _y(self._entrada(uid, "pre"), f"({termino})")
         if nombre == "O":
             ramas = [self._expresion(o) for (t, u, *p), o in self._origen_de.items()
                      if t == "name" and u == uid and p[0].startswith("in")]
@@ -228,6 +258,8 @@ def texto_operando(acceso) -> tuple[str, bool]:
         return texto(constante, "ConstantValue"), True
     if alcance == "GlobalConstant":
         return f'"{hijo(acceso, "Constant").get("Name")}"', True
+    if alcance == "Label":
+        return hijo(acceso, "Label").get("Name", "?"), True
     if alcance == "Address":
         return _direccion_absoluta(hijo(acceso, "Address")), False
     # <Access> usa <Symbol><Component/>; <Instance> pone los <Component/> directamente.

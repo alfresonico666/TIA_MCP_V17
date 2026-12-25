@@ -1,7 +1,7 @@
 """Genera SimaticML (FlgNet v4) para TIA Portal V17 a partir de los elementos KOP.
 
 Cada elemento se "emite" recibiendo el pin que le da corriente y devuelve el pin
-de su salida para que lo use el siguiente. Las bobinas cierran el escalón.
+de su salida para que lo use el siguiente. El último pin de un escalón queda libre.
 """
 from __future__ import annotations
 
@@ -13,19 +13,24 @@ from .elementos import (
     SECCIONES_FC,
     SECCIONES_OB,
     Bobina,
+    BobinaTemporizador,
     Caja,
     Comparacion,
     Contacto,
     ContactoFlanco,
     DefinicionBloque,
+    Derivacion,
     LlamadaBloque,
+    Negacion,
     Paralelo,
     Red,
+    Retorno,
+    Salto,
     Serie,
     Variable,
 )
-from .instrucciones import definicion, tipo_plantilla, version_tipo_sistema
-from .operandos import instancia, operando
+from .instrucciones import AUTO, DefinicionCaja, definicion, definicion_libre, tipo_plantilla, version_tipo_sistema
+from .operandos import Contexto, instancia, operando
 
 NS_INTERFAZ_V17 = "http://www.siemens.com/automation/Openness/SW/Interface/v5"
 NS_FLGNET_V17 = "http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4"
@@ -34,15 +39,18 @@ _COMPARADORES = {"==": "Eq", "=": "Eq", "<>": "Ne", "!=": "Ne", ">": "Gt", ">=":
 _POWERRAIL = ("powerrail",)
 _ENTRADAS_OB_CICLO = (Variable("Initial_Call", "Bool"), Variable("Remanence", "Bool"))  # informativas
 _PRIMER_UID = 21  # TIA numera desde 21 dentro de cada red
+_SIN_CONTEXTO = Contexto()
 
 
 class _ConstructorRed:
-    def __init__(self) -> None:
+    def __init__(self, contexto: Contexto = _SIN_CONTEXTO, etiqueta: str = "") -> None:
+        self._contexto = contexto
         self._uid = _PRIMER_UID - 1
+        self._etiqueta = (etiqueta, self._nuevo_uid()) if etiqueta else None
         self._accesos: list[str] = []
         self._piezas: list[str] = []
         self._cables: dict[tuple, list[tuple]] = {}
-        # TIA exige que TODOS los pines de una caja estén cableados: los libres van a <OpenCon>.
+        # Instrucciones de librería: TIA exige sus pines de datos cableados; los libres van a <OpenCon>.
         self._pines_de_cajas: list[tuple[int, tuple[str, ...], tuple[str, ...]]] = []
 
     def _nuevo_uid(self) -> int:
@@ -54,7 +62,7 @@ class _ConstructorRed:
 
     def _acceso(self, texto: str, tipo_sugerido: str | None = None) -> tuple:
         uid = self._nuevo_uid()
-        self._accesos.append(operando(texto, tipo_sugerido).xml(uid))
+        self._accesos.append(operando(texto, tipo_sugerido, self._contexto).xml(uid))
         return ("ident", uid)
 
     def _entrada_desde(self, texto: str, uid: int, pin: str, tipo: str | None = None) -> None:
@@ -68,7 +76,8 @@ class _ConstructorRed:
         emisores = {
             Contacto: self._contacto, ContactoFlanco: self._contacto_flanco, Bobina: self._bobina,
             Comparacion: self._comparacion, Caja: self._caja, LlamadaBloque: self._llamada,
-            Serie: self._serie, Paralelo: self._paralelo,
+            Serie: self._serie, Paralelo: self._paralelo, Negacion: self._negacion, Derivacion: self._derivacion,
+            BobinaTemporizador: self._bobina_temporizador, Salto: self._salto, Retorno: self._retorno,
         }
         emisor = emisores.get(type(elemento))
         if emisor is None:
@@ -92,12 +101,49 @@ class _ConstructorRed:
         self._conectar(entrada, ("name", uid, "pre"))  # los contactos de flanco usan "pre", no "in"
         return ("name", uid, "out")
 
-    def _bobina(self, b: Bobina, entrada: tuple) -> None:
+    def _negacion(self, _: Negacion, entrada: tuple) -> tuple:
         uid = self._nuevo_uid()
-        self._piezas.append(f'<Part Name="{b.tipo}" UId="{uid}" />')
-        self._entrada_desde(b.operando, uid, "operand")
+        self._piezas.append(f'<Part Name="Not" UId="{uid}" />')
         self._conectar(entrada, ("name", uid, "in"))
-        # la bobina cierra el escalón
+        return ("name", uid, "out")
+
+    def _bobina(self, b: Bobina, entrada: tuple) -> tuple:
+        uid = self._nuevo_uid()
+        self._piezas.append(f'<Part Name="{b.tipo}" UId="{uid}"><Negated Name="operand" /></Part>' if b.negada
+                            else f'<Part Name="{b.tipo}" UId="{uid}" />')
+        self._entrada_desde(b.operando, uid, "operand")
+        if b.memoria:
+            self._entrada_desde(b.memoria, uid, "bit")
+        self._conectar(entrada, ("name", uid, "in"))
+        return ("name", uid, "out")  # tras una bobina pueden ir más bobinas en serie
+
+    def _bobina_temporizador(self, b: BobinaTemporizador, entrada: tuple) -> tuple:
+        uid = self._nuevo_uid()
+        if b.tipo == "PT":      # carga el tiempo; no arranca nada
+            self._piezas.append(f'<Part Name="PtCoil" UId="{uid}" />')
+        else:
+            self._piezas.append(f'<Part Name="Coil{b.tipo}" UId="{uid}">'
+                                '<TemplateValue Name="time_type" Type="Type">Time</TemplateValue></Part>')
+        self._entrada_desde(b.instancia, uid, "operand")
+        self._entrada_desde(b.tiempo, uid, "pt" if b.tipo == "PT" else "value", "Time")
+        self._conectar(entrada, ("name", uid, "in"))
+        return ("name", uid, "out")
+
+    def _salto(self, s: Salto, entrada: tuple) -> None:
+        uid_etiqueta, uid = self._nuevo_uid(), self._nuevo_uid()
+        self._accesos.append(f'<Access Scope="Label" UId="{uid_etiqueta}"><Label Name="{s.etiqueta}" /></Access>')
+        self._piezas.append(f'<Part Name="{"JumpNot" if s.si_no else "Jump"}" UId="{uid}" />')
+        self._conectar(("ident", uid_etiqueta), ("name", uid, "label"))
+        self._conectar(entrada, ("name", uid, "in"))
+
+    def _retorno(self, r: Retorno, entrada: tuple) -> None:
+        uid = self._nuevo_uid()
+        fijo = {None: "Return", "TRUE": "ReturnTrue", "FALSE": "ReturnFalse"}.get(
+            r.valor.upper() if isinstance(r.valor, str) else r.valor)
+        self._piezas.append(f'<Part Name="{fijo or "ReturnValue"}" UId="{uid}" />')
+        if not fijo:
+            self._entrada_desde(r.valor, uid, "operand")
+        self._conectar(entrada, ("name", uid, "in"))
 
     def _comparacion(self, c: Comparacion, entrada: tuple) -> tuple:
         if c.operador not in _COMPARADORES:
@@ -110,32 +156,42 @@ class _ConstructorRed:
         self._entrada_desde(c.b, uid, "in2", c.tipo)
         return ("name", uid, "out")
 
-    def _caja(self, caja: Caja, entrada: tuple) -> tuple:
-        d = definicion(caja.instruccion)
+    def _caja(self, caja: Caja, entrada: tuple) -> tuple | None:
+        d = definicion_libre({**caja.libre, "entradas": caja.entradas, "salidas": caja.salidas,
+                              "instancia": caja.instancia}) if caja.libre else definicion(caja.instruccion)
         if d.requiere_instancia and not caja.instancia:
             raise EntradaInvalida(f"{caja.instruccion} necesita `instancia` (#Multiinstancia o \"DB\").")
-        _exigir_pines(caja.instruccion, caja.entradas, d.entradas, "entradas")
-        _exigir_pines(caja.instruccion, caja.salidas, d.salidas, "salidas")
-        uid = self._nuevo_uid()
-        instancia_xml = instancia(caja.instancia).xml_instancia(self._nuevo_uid()) if caja.instancia else ""
+        if d.ecuacion != bool(caja.ecuacion):
+            motivo = ('falta `ecuacion` (p. ej. "(IN1 + IN2) * IN1").' if d.ecuacion
+                      else "esta instrucción no lleva `ecuacion`.")
+            raise EntradaInvalida(f"{caja.instruccion}: {motivo}")
+        _exigir_pines(caja.instruccion, d, caja.entradas, "entradas")
+        _exigir_pines(caja.instruccion, d, caja.salidas, "salidas")
         plantillas = {**d.plantillas, **caja.plantillas}
         if d.cardinalidad:
-            plantillas.setdefault("Card", str(d.cardinalidad))
-        plantillas_xml = "".join(f'<TemplateValue Name="{n}" Type="{tipo_plantilla(n)}">{escape(v)}</TemplateValue>'
-                                 for n, v in plantillas.items())
+            plantillas = {"Card": str(_cardinalidad(d, caja)), **{n: v for n, v in plantillas.items() if n != "Card"}}
+        uid = self._nuevo_uid()
+        hijos = f"<Equation>{escape(caja.ecuacion)}</Equation>" if caja.ecuacion else ""
+        if caja.instancia:
+            hijos += instancia(caja.instancia).xml_instancia(self._nuevo_uid())
+        hijos += "".join(f'<TemplateValue Name="{n}" Type="{tipo_plantilla(n)}">{escape(v)}</TemplateValue>'
+                         for n, v in plantillas.items() if v != AUTO)
+        hijos += "".join(f'<AutomaticTyped Name="{n}" />' for n, v in plantillas.items() if v == AUTO)
         version = caja.version or d.version
-        atributo_version = f' Version="{version}"' if version else ""
-        self._piezas.append(f'<Part Name="{d.parte}"{atributo_version} UId="{uid}">'
-                            f"{instancia_xml}{plantillas_xml}</Part>")
-        self._conectar(entrada, ("name", uid, d.flujo_entrada))
-        tipo_datos = plantillas.get("SrcType")
+        atributos = (f' Version="{version}"' if version else "") + f' UId="{uid}"' \
+            + (' DisabledENO="true"' if d.eno_desactivado and not caja.eno else "")
+        self._piezas.append(f'<Part Name="{d.parte}"{atributos}>{hijos}</Part>' if hijos
+                            else f'<Part Name="{d.parte}"{atributos} />')
+        if d.flujo_entrada:
+            self._conectar(entrada, ("name", uid, d.flujo_entrada))
         for pin, texto in caja.entradas.items():
-            self._entrada_desde(texto, uid, pin, tipo_datos)
+            self._entrada_desde(texto, uid, pin, d.tipo_de(pin, plantillas))
         for pin, texto in caja.salidas.items():
             self._salida_hacia(uid, pin, texto)
-        salidas_reales = tuple(p for p in (*d.salidas, d.flujo_salida) if p != "eno")
-        self._pines_de_cajas.append((uid, d.entradas, salidas_reales))
-        return ("name", uid, d.flujo_salida)
+        if d.es_libreria:
+            salidas_reales = tuple(p for p in (*d.salidas, d.flujo_salida) if p and p != "eno")
+            self._pines_de_cajas.append((uid, d.entradas, salidas_reales))
+        return ("name", uid, d.flujo_salida) if d.flujo_salida else None
 
     def _llamada(self, llamada: LlamadaBloque, entrada: tuple) -> tuple:
         if llamada.tipo_bloque == "FB" and not llamada.instancia:
@@ -158,20 +214,27 @@ class _ConstructorRed:
         pin = entrada
         for elemento in serie.elementos:
             if pin is None:
-                raise EntradaInvalida("Hay elementos después de una bobina en la misma serie.")
+                raise EntradaInvalida("Hay elementos después de una derivación, un salto, un retorno o una "
+                                      "instrucción que cierra el escalón: deben ir al final.")
             pin = self.emitir(elemento, pin)
         return pin
 
     def _paralelo(self, paralelo: Paralelo, entrada: tuple) -> tuple:
+        if any(_termina_en_salida(rama) for rama in paralelo.ramas):
+            raise EntradaInvalida("Las ramas de un paralelo son condiciones: no pueden terminar en bobina. "
+                                  "Pon la bobina después, o usa `derivar` para varias salidas.")
         salidas = [self.emitir(rama, entrada) for rama in paralelo.ramas]
-        if any(s is None for s in salidas):
-            raise EntradaInvalida("Las ramas de un paralelo no pueden terminar en bobina; pon la bobina después.")
         uid = self._nuevo_uid()
         self._piezas.append(f'<Part Name="O" UId="{uid}">'
                             f'<TemplateValue Name="Card" Type="Cardinality">{len(salidas)}</TemplateValue></Part>')
         for i, salida in enumerate(salidas, start=1):
             self._conectar(salida, ("name", uid, f"in{i}"))
         return ("name", uid, "out")
+
+    def _derivacion(self, derivacion: Derivacion, entrada: tuple) -> None:
+        for rama in derivacion.ramas:
+            self.emitir(rama, entrada)
+        # cada rama termina por su cuenta: la derivación cierra el escalón
 
     # ------------------------------------------------------------------ XML
     def _cablear_pines_libres(self) -> None:
@@ -190,7 +253,9 @@ class _ConstructorRed:
         for origen, destinos in self._cables.items():
             uid = self._nuevo_uid()
             cables.append(f'<Wire UId="{uid}">' + _conector(origen) + "".join(map(_conector, destinos)) + "</Wire>")
-        return (f'<FlgNet xmlns="{ns_flgnet}"><Parts>' + "".join(self._accesos) + "".join(self._piezas)
+        etiquetas = (f'<Labels><LabelDeclaration UId="{self._etiqueta[1]}"><Label Name="{self._etiqueta[0]}" />'
+                     "</LabelDeclaration></Labels>") if self._etiqueta else ""
+        return (f'<FlgNet xmlns="{ns_flgnet}">{etiquetas}<Parts>' + "".join(self._accesos) + "".join(self._piezas)
                 + "</Parts><Wires>" + "".join(cables) + "</Wires></FlgNet>")
 
 
@@ -204,16 +269,32 @@ def _conector(c: tuple) -> str:
     return f'<NameCon UId="{c[1]}" Name="{c[2]}" />'
 
 
-def _exigir_pines(instruccion: str, dados: dict, validos: tuple, que: str) -> None:
-    desconocidos = set(dados) - set(validos)
+def _exigir_pines(instruccion: str, d: DefinicionCaja, dados: dict, que: str) -> None:
+    desconocidos = sorted(p for p in dados if not d.acepta(p, que))
     if desconocidos:
-        raise EntradaInvalida(f"{instruccion}: {que} desconocidas {sorted(desconocidos)}. "
-                              f"Válidas: {', '.join(validos) or 'ninguna'}.")
+        validos = ", ".join(d.pines_validos(que)) or "ninguna"
+        raise EntradaInvalida(f"{instruccion}: {que} desconocidas {desconocidos}. Válidas: {validos}.")
 
 
-def flgnet(logica, ns_flgnet: str = NS_FLGNET_V17) -> str:
-    """Solo el <FlgNet> de un escalón (útil para pruebas)."""
-    constructor = _ConstructorRed()
+def _cardinalidad(d: DefinicionCaja, caja: Caja) -> int:
+    """Card = cuántos pines del abanico (in1..inN u out1..outN) se usan, con el mínimo de la instrucción."""
+    if not d.abanico:
+        return int(caja.plantillas.get("Card", d.cardinalidad))
+    dados = caja.entradas if d.abanico == "in" else caja.salidas
+    indices = [int(p[len(d.abanico):]) for p in dados if p.startswith(d.abanico) and p[len(d.abanico):].isdigit()]
+    usados = max(indices) - d.abanico_desde + 1 if indices else 0
+    return max(d.cardinalidad or 1, usados)
+
+
+def _termina_en_salida(elemento) -> bool:
+    if isinstance(elemento, (Bobina, BobinaTemporizador, Derivacion, Salto, Retorno)):
+        return True
+    return isinstance(elemento, Serie) and _termina_en_salida(elemento.elementos[-1])
+
+
+def flgnet(logica, ns_flgnet: str = NS_FLGNET_V17, contexto: Contexto = _SIN_CONTEXTO, etiqueta: str = "") -> str:
+    """Solo el <FlgNet> de un escalón; `etiqueta` lo marca como destino de saltos."""
+    constructor = _ConstructorRed(contexto, etiqueta)
     constructor.emitir(logica, _POWERRAIL)
     return constructor.xml(ns_flgnet)
 
@@ -265,10 +346,10 @@ def _interfaz(definicion_bloque: DefinicionBloque, cultura: str, ns_interfaz: st
     return f'<Interface><Sections xmlns="{ns_interfaz}">' + "".join(partes) + "</Sections></Interface>"
 
 
-def _unidades(ids: _Ids, redes: list[Red], cultura: str, ns_flgnet: str) -> str:
+def _unidades(ids: _Ids, redes: list[Red], cultura: str, ns_flgnet: str, contexto: Contexto) -> str:
     return "".join(
         f'<SW.Blocks.CompileUnit ID="{ids()}" CompositionName="CompileUnits"><AttributeList>'
-        f"<NetworkSource>{flgnet(red.logica, ns_flgnet)}</NetworkSource>"
+        f"<NetworkSource>{flgnet(red.logica, ns_flgnet, contexto, red.etiqueta)}</NetworkSource>"
         "<ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList>"
         + _texto_multilingue(ids, "Comment", red.comentario, cultura)
         + _texto_multilingue(ids, "Title", red.titulo, cultura)
@@ -278,16 +359,21 @@ def _unidades(ids: _Ids, redes: list[Red], cultura: str, ns_flgnet: str) -> str:
 
 
 def documento(bloque: DefinicionBloque, cultura: str = "es-ES", ns_interfaz: str = NS_INTERFAZ_V17,
-              ns_flgnet: str = NS_FLGNET_V17) -> str:
-    """Documento SimaticML completo de un FB, FC u OB en KOP."""
+              ns_flgnet: str = NS_FLGNET_V17, constantes_globales: frozenset[str] = frozenset()) -> str:
+    """Documento SimaticML completo de un FB, FC u OB en KOP.
+
+    `constantes_globales`: nombres de las constantes de usuario del PLC, para que `"NOMBRE"` se escriba
+    como constante y no como variable. Las de la sección Constant del bloque se detectan solas.
+    """
     ids = _Ids()
+    contexto = Contexto(frozenset(v.nombre for v in bloque.interfaz.get("Constant", [])), constantes_globales)
     atributos = (_interfaz(bloque, cultura, ns_interfaz)
                  + "<MemoryLayout>Optimized</MemoryLayout>"
                  + f"<Name>{escape(bloque.nombre)}</Name><Number>{bloque.numero}</Number>"
                  + "<ProgrammingLanguage>LAD</ProgrammingLanguage>"
                  + (f"<SecondaryType>{escape(bloque.tipo_ob)}</SecondaryType>" if bloque.tipo == "OB" else ""))
     cuerpo = (_texto_multilingue(ids, "Comment", bloque.comentario, cultura)
-              + _unidades(ids, bloque.redes, cultura, ns_flgnet)
+              + _unidades(ids, bloque.redes, cultura, ns_flgnet, contexto)
               + _texto_multilingue(ids, "Title", bloque.titulo, cultura))
     etiqueta = f"SW.Blocks.{bloque.tipo}"
     return ('<?xml version="1.0" encoding="utf-8"?>\n<Document>\n  <Engineering version="V17" />\n'

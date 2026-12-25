@@ -77,4 +77,4 @@ if ($SinRegistrar) {
 }
 
 Write-Host "`nListo. Abre Claude Code y escribe /mcp para ver 'tia-v17' conectado." -ForegroundColor Green
-Write-Host "Rutas permitidas por defecto: $env:USERPROFILE\Proyectos\_copias y $env:USERPROFILE\Proyectos\*\tia_proyecto"
+Write-Host "Rutas permitidas por defecto: ver README.md, seccion Configuracion."

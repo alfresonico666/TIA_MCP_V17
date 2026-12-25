@@ -1,0 +1,401 @@
+{
+ "tia": "TIA Portal V17",
+ "cpu": "6ES7 214-1BG40-0XB0/V4.5",
+ "fecha": "2026-12-25",
+ "instrucciones": {
+  "ABS": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "ACOS": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "ADD": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "AND": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "ASIN": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "ATAN": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "CALCULATE": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "CEIL": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "CONVERT": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "COS": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "CTD": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "CTU": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "CTUD": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "DEC": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "DECO": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "DEMUX": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "DIV": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "ENCO": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "EXP": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "EXPT": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "FILL_BLK": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "FLOOR": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "FRAC": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "F_TRIG": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "INC": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "INV": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "IN_RANGE": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "LIMIT": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "LN": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "MAX": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "MIN": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "MOD": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "MOVE": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "MOVE_BLK": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "MUL": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "MUX": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "NEG": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "NORM_X": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "NOT_OK": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "N_TRIG": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "OK": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "OR": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "OUT_RANGE": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "P_TRIG": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "RESET_BF": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "ROL": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "ROR": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "ROUND": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "RS": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "R_TRIG": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "SCALE_X": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "SEL": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "SET_BF": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "SHL": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "SHR": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "SIN": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "SQR": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "SQRT": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "SR": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "SUB": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "SWAP": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "TAN": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "TOF": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "TON": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "TONR": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "TP": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "TRUNC": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "UFILL_BLK": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "UMOVE_BLK": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "XOR": {
+   "estado": "ok",
+   "detalle": ""
+  }
+ },
+ "elementos": {
+  "ADD_3_entradas": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "ADD_real_y_eno": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "MOVE_2_salidas": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "TON_salidas_libres": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "arreglo_indice_constante": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "arreglo_indice_variable": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "bit_de_palabra": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "bobina_flanco_P_N": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "bobina_intermedia": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "bobina_negada": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "bobinas_de_temporizador": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "bobinas_en_serie": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "caja_libre_RD_SYS_T": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "cajas_en_serie": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "comparadores": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "constante_de_usuario": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "constante_local": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "constantes_con_tipo": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "contacto_nc_y_not": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "derivar": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "direccion_absoluta": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "flancos_P_N": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "paralelo_anidado": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "reset_temporizador": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "retornos": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "saltos_y_etiqueta": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "set_reset": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "variable_global_y_db": {
+   "estado": "ok",
+   "detalle": ""
+  }
+ }
+}

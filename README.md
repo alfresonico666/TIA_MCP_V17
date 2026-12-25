@@ -67,7 +67,7 @@ Habla con Claude en lenguaje natural, por ejemplo:
 - *"Lee la pantalla HOME del KTP400 y hazme una pantalla de diagnóstico con el mismo diseño"*
 - *"Haz el arranque/paro del motor como máquina de estados Moore en KOP (Reposo, Marcha, Falla)"*
 
-### Herramientas (13 herramientas, 77 acciones)
+### Herramientas (14 herramientas, 80 acciones)
 
 | Herramienta | Para qué |
 |---|---|
@@ -77,6 +77,7 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `tia_red` | PROFINET: IP, nombres, subred, sistema IO, módulos, direcciones E/S |
 | `tia_bloques` | Leer bloques (KOP como texto, SCL como fuente), XML, exportar para Git |
 | `tia_programar` | Crear KOP (JSON), **máquinas de estados Moore/Mealy**, importar SCL/XML, DB de instancia |
+| `tia_instrucciones` | Todas las instrucciones de S7-1200 de tu TIA (versiones, lenguajes) y la ficha de cada caja KOP |
 | `tia_udt` | Tipos de datos de usuario |
 | `tia_compilar` | Compilar y devolver errores con ubicación |
 | `tia_tags` | Tablas, ocupación de direcciones, siguiente libre, organizar por categorías |
@@ -93,6 +94,10 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `TIA_MCP_DIR_TIA` | `C:\Program Files\Siemens\Automation\Portal V17` | Instalación de TIA |
 | `TIA_MCP_DIR_CONOCIMIENTO` | `%USERPROFILE%\Proyectos\_conocimiento_tia` | Salida de "aprender" (código de clientes: fuera del repo) |
 | `TIA_MCP_SOLO_LECTURA` | vacío | `1` = no permite escribir |
+
+Si el repositorio está dentro de una carpeta central (`<central>\mcp\TIA_MCP_V17`, con `<central>\proyectos` y
+`<central>\agentes` al lado), los valores por defecto pasan a ser `<central>\proyectos\_copias`,
+`<central>\proyectos\*\tia_proyecto` y `<central>\agentes\plc\ejemplos\_aprendido`.
 
 Para cambiarlas: `claude mcp add --scope user -e TIA_MCP_RUTAS_PERMITIDAS="D:\Copias" tia-v17 -- <repo>\.venv\Scripts\python.exe -m tia_mcp`
 
@@ -126,7 +131,8 @@ los XSD oficiales. Formatos de KOP verificados con exports reales de V17.
 ```
 
 - Nueva regla de diagnóstico: una función en `analisis/diagnostico.py` agregada a `REGLAS`.
-- Nueva instrucción KOP: agrégala a `simaticml/kop/instrucciones.py` copiando pines de un export real de V17.
+- Nueva instrucción KOP: agrégala a `simaticml/kop/instrucciones.py` y pásala por `scripts/banco_instrucciones.py`
+  (la importa y compila en TIA; con `--variantes` se prueban formatos candidatos y TIA dice qué pin o plantilla falla).
 - Nuevo objeto HMI: exporta una pantalla que lo tenga (`tia_hmi exportar`), ejecuta
   `scripts\extraer_prototipos_hmi.py <carpeta>` y agrégalo a `TIPOS` en `simaticml/hmi/generador.py`.
 - Cada función nueva o limitación descubierta se documenta en [CAPACIDADES.md](CAPACIDADES.md).

@@ -6,12 +6,20 @@
         Caja("TON", instancia="#T_Arranque", entradas={"PT": "T#5s"}),
         Bobina("#Motor"),
     )
+
+Una bobina no cierra el escalón: pueden seguirle más bobinas en serie. Para varias salidas con
+condiciones distintas se usa Derivacion(rama1, rama2). Salto y Retorno sí cierran el escalón.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from ...errores import EntradaInvalida
+
+TIPOS_BOBINA = ("Coil", "SCoil", "RCoil", "PCoil", "NCoil", "ResetIECTimerCoil")
+TIPOS_BOBINA_TEMPORIZADOR = ("TP", "TON", "TOF", "TONR", "PT")
+_ETIQUETA = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 @dataclass(frozen=True)
@@ -34,13 +42,54 @@ class ContactoFlanco:
 
 @dataclass(frozen=True)
 class Bobina:
-    """tipo: 'Coil' (normal), 'SCoil' (set), 'RCoil' (reset)."""
+    """tipo: 'Coil' (normal), 'SCoil' (set), 'RCoil' (reset), 'PCoil' / 'NCoil' (flanco, con `memoria`),
+    'ResetIECTimerCoil' (RT: el operando es la instancia del temporizador). `negada` solo en 'Coil'."""
     operando: str
     tipo: str = "Coil"
+    negada: bool = False
+    memoria: str | None = None
 
     def __post_init__(self) -> None:
-        if self.tipo not in ("Coil", "SCoil", "RCoil"):
+        if self.tipo not in TIPOS_BOBINA:
             raise EntradaInvalida(f"Tipo de bobina no soportado: {self.tipo}")
+        if self.negada and self.tipo != "Coil":
+            raise EntradaInvalida("Solo la bobina normal puede ser negada.")
+        if (self.tipo in ("PCoil", "NCoil")) != bool(self.memoria):
+            raise EntradaInvalida("Las bobinas de flanco (y solo ellas) llevan `memoria`.")
+
+
+@dataclass(frozen=True)
+class BobinaTemporizador:
+    """Bobina que arranca un temporizador IEC (TP, TON, TOF, TONR) o le carga el tiempo (PT)."""
+    tipo: str
+    instancia: str
+    tiempo: str
+
+    def __post_init__(self) -> None:
+        if self.tipo not in TIPOS_BOBINA_TEMPORIZADOR:
+            raise EntradaInvalida(f"Bobina de temporizador '{self.tipo}' no válida. "
+                                  f"Usa: {', '.join(TIPOS_BOBINA_TEMPORIZADOR)}.")
+
+
+@dataclass(frozen=True)
+class Salto:
+    """JMP: salta a la red con esa etiqueta si hay flujo; con `si_no` (JMPN), si no lo hay."""
+    etiqueta: str
+    si_no: bool = False
+
+    def __post_init__(self) -> None:
+        _exigir_etiqueta(self.etiqueta)
+
+
+@dataclass(frozen=True)
+class Retorno:
+    """RET: termina el bloque si hay flujo. `valor` (estado que devuelve en ENO): None, "TRUE", "FALSE" u operando."""
+    valor: str | None = None
+
+
+@dataclass(frozen=True)
+class Negacion:
+    """Invierte el flujo de corriente (--|NOT|--)."""
 
 
 @dataclass(frozen=True)
@@ -54,13 +103,16 @@ class Comparacion:
 
 @dataclass(frozen=True)
 class Caja:
-    """Instrucción de caja del catálogo (TON, CTU, MOVE, ADD, PID_COMPACT, ...)."""
+    """Instrucción de caja del catálogo (TON, CTU, MOVE, ADD, PID_COMPACT, ...) o definida con `libre`."""
     instruccion: str
     instancia: str | None = None
     entradas: dict[str, str] = field(default_factory=dict)
     salidas: dict[str, str] = field(default_factory=dict)
     plantillas: dict[str, str] = field(default_factory=dict)  # p. ej. {"SrcType": "Real"}
     version: str | None = None
+    eno: bool = False                 # True: evaluar ENO (TIA inserta las operaciones básicas sin evaluarlo)
+    ecuacion: str | None = None       # solo CALCULATE
+    libre: dict | None = None         # definición propia: {"parte": ..., "version": ..., "flujo": ["en", "eno"]}
 
 
 @dataclass(frozen=True)
@@ -99,11 +151,39 @@ class Paralelo:
         self.ramas = list(ramas)
 
 
+@dataclass
+class Derivacion:
+    """Varias ramas de salida que reciben el mismo flujo (cada una termina en su bobina o caja)."""
+    ramas: list
+
+    def __init__(self, *ramas) -> None:
+        if len(ramas) < 2:
+            raise EntradaInvalida("Una derivación necesita al menos 2 ramas.")
+        self.ramas = list(ramas)
+
+
 @dataclass(frozen=True)
 class Red:
     titulo: str
     logica: object
     comentario: str = ""
+    etiqueta: str = ""           # destino de los saltos (JMP / JMPN) que la nombren
+
+    def __post_init__(self) -> None:
+        if self.etiqueta:
+            _exigir_etiqueta(self.etiqueta)
+
+
+def _exigir_etiqueta(nombre: str) -> None:
+    if not _ETIQUETA.match(str(nombre)):
+        raise EntradaInvalida(f"Etiqueta de salto no válida: {nombre!r} (letras, números y _; sin espacios).")
+
+
+def saltos_de(logica) -> list[Salto]:
+    if isinstance(logica, Salto):
+        return [logica]
+    hijos = getattr(logica, "elementos", None) or getattr(logica, "ramas", None) or []
+    return [s for hijo in hijos for s in saltos_de(hijo)]
 
 
 @dataclass(frozen=True)
@@ -142,3 +222,11 @@ class DefinicionBloque:
                                   f"Permitidas: {', '.join(permitidas)}.")
         if not self.redes:
             raise EntradaInvalida("El bloque necesita al menos una red (TIA no importa redes KOP vacías).")
+        etiquetas = [r.etiqueta for r in self.redes if r.etiqueta]
+        repetidas = sorted({e for e in etiquetas if etiquetas.count(e) > 1})
+        if repetidas:
+            raise EntradaInvalida(f"Etiquetas de salto repetidas: {', '.join(repetidas)}.")
+        sin_destino = sorted({s.etiqueta for r in self.redes for s in saltos_de(r.logica)} - set(etiquetas))
+        if sin_destino:
+            raise EntradaInvalida(f"Hay saltos a etiquetas que ninguna red declara: {', '.join(sin_destino)}. "
+                                  'Marca la red destino con "etiqueta": "NOMBRE".')

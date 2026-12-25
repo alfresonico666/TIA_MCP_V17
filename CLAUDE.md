@@ -8,6 +8,8 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
 - Linter: `.venv\Scripts\ruff check src tests`
 - Verificar instalación: `.venv\Scripts\python -m tia_mcp --verificar`
 - Prueba en vivo con TIA: `.venv\Scripts\python scripts\prueba_en_vivo.py [--interfaz]`
+- Banco de instrucciones KOP (importa y compila cada una en TIA): `.venv\Scripts\python scripts\banco_instrucciones.py`
+  (`--solo A,B` un subconjunto; `--variantes` y `--sondas` para descubrir formatos nuevos)
 
 ## Reglas de arquitectura
 1. Solo `src/tia_mcp/openness/` importa .NET/Openness. `simaticml/`, `analisis/`, `scl/` son Python puro y llevan pruebas.
@@ -15,7 +17,8 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
 3. Toda llamada a Openness pasa por `EjecutorTia` (un solo hilo STA). Nunca llamar Openness desde otro hilo.
 4. Nada de `print` en el servidor: stdout es el canal MCP. Logging a stderr.
 5. Errores esperables = subclases de `ErrorTia` con mensaje accionable en español.
-6. Nuevas instrucciones KOP: copiar pines/plantillas de un export REAL de V17 y marcar `confirmado`.
+6. Nuevas instrucciones KOP: definirlas en `simaticml/kop/instrucciones.py` y pasarlas por el banco; solo cuenta
+   como verificada la que importa y compila en TIA (`verificacion_v17.json`; una prueba lo exige).
 7. Actualizar `CAPACIDADES.md` con cada función nueva o limitación descubierta.
 
 ## Seguridad (no negociable)
@@ -31,6 +34,16 @@ Tag git + GitHub Release `vN_DescripcionSinEspaciosNiAcentos` (ej. `v1_ServidorM
 - `GenerateOptions.None` → `getattr(GenerateOptions, "None")` en Python.
 - Export no sobrescribe: borrar el archivo antes. Bloques inconsistentes no se exportan: compilar antes.
 - PContact/NContact usan el pin `pre` (no `in`). Temporizadores/contadores/PID son `<Part Version=..>` con `<Instance>`.
+- El XSD no valida nombres de instrucción ni de pines: solo la importación. TIA responde con la causa exacta
+  ("An instruction with the name 'X' cannot be found", "connection named 'p' ... does not exist", "TemplateValue ...
+  is missing/invalid"), y eso sirve para descubrir formatos: ROL/ROR = `Rl`/`Rr`, NOT_OK = `NOK`, SET_BF/RESET_BF =
+  `SBitfield`/`RBitfield` con flujo por `en`, MIN/MAX/LIMIT/SEL = plantilla `value_type`, DECO = `value_type` +
+  `return_type`, ENCO = `src_type`, saltos = pin `label` + `<Labels><LabelDeclaration>` en la red destino,
+  bobinas CoilTON/TP/TOF/TONR = `time_type` + pines `operand`/`value`, PtCoil = `operand`/`pt`.
+- Operaciones básicas: sin `Version`, `DisabledENO="true"` como las inserta TIA (SEL/MUX/DEMUX no lo admiten) y
+  pines sin usar sin cable; las de librería llevan `<OpenCon>` en los pines de datos libres.
+- Literales hexadecimales (`16#FF`) van como `LiteralConstant` con tipo Byte/Word/DWord, no como `TypedConstant`.
+- Scripts que se redirigen a archivo: fijar stdout en UTF-8 (Windows usa cp1252 y falla con → o ←).
 - OB nuevos de usuario: número libre ≥ 123 (o el fijo del tipo, p. ej. OB30 alarma cíclica).
 - Proyecto abierto en SOLO LECTURA (Secondary): **no permite Export** ("not permitted in a read-only context").
   Para leer/aprender se abre la COPIA en modo normal y se cierra sin guardar.

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tia-mcp-v17"
-version = "4.0.0"
+version = "5.0.0"
 description = "Servidor MCP para TIA Portal V17 (Openness): KOP, SCL, diagnóstico, referencias cruzadas y aprendizaje de proyectos."
 readme = "README.md"
 license = "MIT"
@@ -25,6 +25,9 @@ tia-mcp = "tia_mcp.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+tia_mcp = ["**/*.json", "**/*.xml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

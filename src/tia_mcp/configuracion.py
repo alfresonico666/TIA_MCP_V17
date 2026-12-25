@@ -15,7 +15,22 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _DIR_TIA_POR_DEFECTO = Path(r"C:\Program Files\Siemens\Automation\Portal V17")
-_PROYECTOS = Path.home() / "Proyectos"
+
+
+def _carpetas_por_defecto() -> tuple[Path, Path]:
+    """(carpeta de proyectos, carpeta de conocimiento) cuando no se indican por variables de entorno.
+
+    Si este repo vive dentro de un proyecto central (`<central>\\mcp\\<repo>`, con `proyectos` y `agentes` al
+    lado), se usan sus carpetas; si no, `~\\Proyectos` como en las primeras versiones.
+    """
+    central = Path(__file__).resolve().parents[4]
+    if (central / "proyectos").is_dir() and (central / "agentes").is_dir():
+        return central / "proyectos", central / "agentes" / "plc" / "ejemplos" / "_aprendido"
+    proyectos = Path.home() / "Proyectos"
+    return proyectos, proyectos / "_conocimiento_tia"
+
+
+_PROYECTOS, _CONOCIMIENTO = _carpetas_por_defecto()
 _RUTAS_PERMITIDAS_POR_DEFECTO = (
     str(_PROYECTOS / "_copias"),
     str(_PROYECTOS / "*" / "tia_proyecto"),
@@ -51,8 +66,7 @@ class Configuracion:
         return cls(
             dir_tia=Path(os.environ.get("TIA_MCP_DIR_TIA", _DIR_TIA_POR_DEFECTO)),
             rutas_permitidas=_separar_rutas(rutas) if rutas else _RUTAS_PERMITIDAS_POR_DEFECTO,
-            dir_conocimiento=Path(os.environ.get("TIA_MCP_DIR_CONOCIMIENTO",
-                                                 _PROYECTOS / "_conocimiento_tia")),
+            dir_conocimiento=Path(os.environ.get("TIA_MCP_DIR_CONOCIMIENTO", _CONOCIMIENTO)),
             dir_trabajo=Path(os.environ.get("TIA_MCP_DIR_TRABAJO",
                                             Path(tempfile.gettempdir()) / "tia_mcp")),
         )

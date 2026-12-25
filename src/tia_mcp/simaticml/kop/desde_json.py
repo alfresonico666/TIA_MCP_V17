@@ -4,16 +4,25 @@ Bloque:
   {"tipo": "FB", "nombre": "FB_Motor", "numero": 10, "titulo": "...", "comentario": "...",
    "interfaz": {"Input": [{"nombre": "Marcha", "tipo": "Bool", "comentario": "..."}],
                 "Static": [{"nombre": "T_Arranque", "tipo": "TON_TIME"}]},
-   "redes": [{"titulo": "...", "comentario": "...", "logica": NODO}]}
+   "redes": [{"titulo": "...", "comentario": "...", "logica": NODO, "etiqueta": "FIN"}]}   (etiqueta: opcional)
 
 NODO (una lista equivale a "serie"):
-  {"contacto": "#Marcha"}                    {"contacto": "#Paro", "negado": true}
+  {"contacto": "#Marcha"}                    {"contacto": "#Paro", "negado": true}      {"not": true}
   {"flanco": "P", "operando": "#Pulsador", "memoria": "#Pulsador_Flanco"}
-  {"bobina": "#Motor"}   {"set": "#Falla"}   {"reset": "#Falla"}
+  {"bobina": "#Motor"}   {"bobina": "#Libre", "negada": true}   {"set": "#Falla"}   {"reset": "#Falla"}
+  {"bobina_flanco": "P", "operando": "#Pulso", "memoria": "#Pulso_Mem"}   {"reset_temporizador": "#T_Arranque"}
+  {"bobina_temporizador": "TON", "instancia": "#T_Arranque", "tiempo": "T#5s"}      (TP, TON, TOF, TONR o PT)
+  {"saltar": "FIN"}   {"saltar_si_no": "FIN"}        (JMP / JMPN a la red que lleva "etiqueta": "FIN")
+  {"retornar": true}  {"retornar": "TRUE"}  {"retornar": "FALSE"}  {"retornar": "#Ok"}       (RET)
   {"comparar": ["#Nivel", ">", "50"], "tipo": "Int"}
   {"caja": "TON", "instancia": "#T_Arranque", "entradas": {"PT": "T#5s"}, "salidas": {"ET": "#Tiempo"}}
+  {"caja": "ADD", "entradas": {"in1": "#A", "in2": "#B", "in3": "5"}, "salidas": {"out": "#Suma"}}
+  {"caja": "CALCULATE", "ecuacion": "(IN1 + IN2) * IN1", "plantillas": {"SrcType": "Real"}, "entradas": {...}}
+  {"caja_libre": {"parte": "RD_SYS_T", "version": "1.0", "flujo": ["en", "eno"],
+                  "plantillas": {"date_type": "DTL"}}, "salidas": {"OUT": "#Ahora", "RET_VAL": "#Ret"}}
   {"llamar": "FB_Motor", "instancia": "DB_Motor1", "parametros": {"Marcha": "\"Marcha\""}}
-  {"serie": [NODO, ...]}   {"paralelo": [NODO, NODO, ...]}
+  {"serie": [NODO, ...]}   {"paralelo": [NODO, NODO, ...]}   (paralelo = condiciones en O)
+  {"derivar": [NODO, NODO, ...]}                              (varias salidas con el mismo flujo; va al final)
 """
 from __future__ import annotations
 
@@ -22,15 +31,20 @@ from collections.abc import Callable
 from ...errores import EntradaInvalida
 from .elementos import (
     Bobina,
+    BobinaTemporizador,
     Caja,
     Comparacion,
     Contacto,
     ContactoFlanco,
     DefinicionBloque,
+    Derivacion,
     LlamadaBloque,
+    Negacion,
     Paralelo,
     Parametro,
     Red,
+    Retorno,
+    Salto,
     Serie,
     Variable,
 )
@@ -63,10 +77,17 @@ def _variable(datos: dict) -> Variable:
 
 def _red(datos: dict, interfaz_de: InterfazDe | None) -> Red:
     return Red(titulo=datos.get("titulo", ""), comentario=datos.get("comentario", ""),
-               logica=nodo(datos["logica"], interfaz_de))
+               logica=nodo(datos["logica"], interfaz_de), etiqueta=str(datos.get("etiqueta", "")))
 
 
 def nodo(datos, interfaz_de: InterfazDe | None = None):
+    try:
+        return _nodo(datos, interfaz_de)
+    except (KeyError, ValueError) as e:
+        raise EntradaInvalida(f"Nodo KOP incompleto o mal formado ({e}): {datos!r}. Ver action='ayuda_kop'.") from e
+
+
+def _nodo(datos, interfaz_de: InterfazDe | None):  # noqa: PLR0912
     if isinstance(datos, list):
         return Serie(*(nodo(d, interfaz_de) for d in datos))
     if not isinstance(datos, dict):
@@ -75,19 +96,44 @@ def nodo(datos, interfaz_de: InterfazDe | None = None):
         return Serie(*(nodo(d, interfaz_de) for d in datos["serie"]))
     if "paralelo" in datos:
         return Paralelo(*(nodo(d, interfaz_de) for d in datos["paralelo"]))
+    if "derivar" in datos:
+        return Derivacion(*(nodo(d, interfaz_de) for d in datos["derivar"]))
     if "contacto" in datos:
         return Contacto(datos["contacto"], bool(datos.get("negado", False)))
+    if "not" in datos:
+        return Negacion()
     if "flanco" in datos:
         return ContactoFlanco(datos["operando"], datos["memoria"], str(datos["flanco"]).upper())
-    for clave, tipo in (("bobina", "Coil"), ("set", "SCoil"), ("reset", "RCoil")):
+    if "bobina_flanco" in datos:
+        return Bobina(datos["operando"], f"{str(datos['bobina_flanco']).upper()}Coil", memoria=datos["memoria"])
+    if "reset_temporizador" in datos:
+        return Bobina(datos["reset_temporizador"], "ResetIECTimerCoil")
+    if "bobina_temporizador" in datos:
+        return BobinaTemporizador(str(datos["bobina_temporizador"]).upper(), datos["instancia"], str(datos["tiempo"]))
+    if "saltar" in datos or "saltar_si_no" in datos:
+        return Salto(str(datos.get("saltar") or datos["saltar_si_no"]), si_no="saltar_si_no" in datos)
+    if "retornar" in datos:
+        valor = datos["retornar"]
+        return Retorno(None if valor is True or valor in ("", None) else str(valor))
+    if "bobina" in datos:
+        return Bobina(datos["bobina"], negada=bool(datos.get("negada", False)))
+    for clave, tipo in (("set", "SCoil"), ("reset", "RCoil")):
         if clave in datos:
             return Bobina(datos[clave], tipo)
     if "comparar" in datos:
         a, operador, b = datos["comparar"]
         return Comparacion(a, operador, b, datos.get("tipo", "Int"))
-    if "caja" in datos:
-        return Caja(datos["caja"], datos.get("instancia"), dict(datos.get("entradas", {})),
-                    dict(datos.get("salidas", {})), dict(datos.get("plantillas", {})), datos.get("version"))
+    if "caja" in datos or "caja_libre" in datos:
+        libre = datos.get("caja_libre")
+        if libre is not None and (not isinstance(libre, dict) or "parte" not in libre):
+            raise EntradaInvalida('caja_libre debe ser un objeto con al menos {"parte": "NOMBRE"}.')
+        plantillas = {**(libre or {}).get("plantillas", {}), **datos.get("plantillas", {})}
+        return Caja(datos.get("caja") or libre["parte"], datos.get("instancia"),
+                    {p: str(v) for p, v in datos.get("entradas", {}).items()},
+                    {p: str(v) for p, v in datos.get("salidas", {}).items()},
+                    {p: str(v) for p, v in plantillas.items()},
+                    datos.get("version") or (libre or {}).get("version"), bool(datos.get("eno", False)),
+                    datos.get("ecuacion"), libre)
     if "llamar" in datos:
         return _llamada(datos, interfaz_de)
     raise EntradaInvalida(f"Nodo KOP no reconocido (claves: {', '.join(datos)}). Ver la ayuda de crear_kop.")
