@@ -55,15 +55,16 @@ def buscar(plc, nombre: str):
                        difflib.get_close_matches(nombre, [str(t.Name) for t in recorrer(plc)]))
 
 
-def crear(sesion: SesionTia, plc, nombre: str, tipo: str, versiones: Sequence[str]) -> str:
-    """Crea el objeto con la primera de `versiones` que acepte la CPU (se dan de la preferida a la menos)."""
+def crear(sesion: SesionTia, plc, nombre: str, tipo: str, versiones: str | Sequence[str]) -> str:
+    """Crea el objeto con la primera de `versiones` que acepte la CPU (una sola, o de la preferida a la menos)."""
+    candidatas = [versiones] if isinstance(versiones, str) else list(versiones)
     if any(str(t.Name) == nombre for t in recorrer(plc)):
         raise EntradaInvalida(f"Ya existe el objeto tecnológico '{nombre}'.")
-    if not versiones:
+    if not candidatas:
         raise EntradaInvalida(f"No se conoce ninguna versión de {tipo} en esta instalación: indica `version`.")
     destino = implementacion(plc.TechnologicalObjectGroup).TechnologicalObjects
     rechazos = []
-    for version in versiones:
+    for version in candidatas:
         try:
             destino.Create(nombre, tipo, sesion.sis.Version(version.lstrip("Vv")))
         except Exception as e:

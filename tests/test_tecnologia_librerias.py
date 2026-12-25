@@ -198,6 +198,7 @@ def test_crear_se_queda_con_la_primera_version_que_acepta_la_cpu():
     texto = tecnologia.crear(SESION, plc, "Eje_X", "TO_PositioningAxis", ["V8.0", "V7.0", "V6.0"])
     assert "'Eje_X' creado (V7.0)" in texto and "no aceptó antes: V8.0." in texto
     assert "antes" not in tecnologia.crear(SESION, plc, "Eje_Y", "TO_PositioningAxis", ["7.0"])
+    assert "(V7.0)" in tecnologia.crear(SESION, plc, "Eje_W", "TO_PositioningAxis", "7.0")   # una sola, como texto
     with pytest.raises(EntradaInvalida, match="Ya existe"):
         tecnologia.crear(SESION, plc, "Eje_X", "TO_PositioningAxis", ["V7.0"])
     with pytest.raises(OperacionTiaFallida, match=r"V8\.0: .*not supported.*V5\.0"):

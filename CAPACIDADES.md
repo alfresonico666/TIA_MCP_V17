@@ -178,10 +178,11 @@ marca como FB pero necesita instancia: `TURCV`, `TUSEND`).
 | Tipos que hay para S7-1200 y sus versiones en la instalación (`tipos`) | ✅ | No necesita proyecto. Las versiones salen del catálogo de instrucciones de TIA |
 | Crear **PID_Compact**, PID_3Step, PID_Temp | ✅ | Con la versión indicada |
 | Crear **sin indicar la versión**: prueba las de la instalación, de la más nueva a la más antigua, y se queda con la que acepta el firmware | ⏳ | |
-| Crear un **eje de posicionamiento** (`TO_PositioningAxis`) y una **tabla de órdenes** (`TO_CommandTable`) | ⏳ | |
+| Crear un **eje de posicionamiento** (`TO_PositioningAxis`) | ✅ | Con la versión indicada (V7.0 en firmware 4.5, por el banco de plantillas). Recién creado no compila: TIA responde «No pulse generator selected» hasta que el eje tiene su accionamiento |
+| Crear una **tabla de órdenes** (`TO_CommandTable`) | ⏳ | |
 | Leer parámetros con filtro (`parametros`) | ✅ | Un eje tiene cientos: se filtra por la parte que interesa |
 | **Escribir parámetros**, uno o varios a la vez, con el valor convertido al tipo exacto del parámetro | ⏳ | Muestra de cada uno el valor anterior → el nuevo; si uno falla, dice cuál y sigue con los demás |
-| Configurar el eje completo (accionamiento, unidades, mecánica, límites, referenciado) por parámetros | ⏳ | Los nombres se leen del propio objeto. Falta comprobar en TIA cuáles admite por esta vía y si el eje compila sin tocar la configuración de la CPU |
+| Configurar el eje completo (accionamiento, unidades, mecánica, límites, referenciado) por parámetros | ⏳ | Los nombres se leen del propio objeto. Falta comprobar en TIA cuáles admite por esta vía; en particular, si el accionamiento (generador de pulsos) se puede elegir así o queda como paso del usuario |
 | Llamada al PID en OB de alarma cíclica (OB30) por SCL o KOP | ✅ | |
 | Programa de movimiento (MC_Power, MC_Home, MC_MoveAbsolute...) | ✅ | Por SCL, con la ficha de `tia_instrucciones` |
 | Autoajuste del PID, panel de mando y puesta en servicio del eje | ❌ | Son online: los hace el usuario |
