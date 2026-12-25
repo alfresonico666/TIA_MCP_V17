@@ -1,0 +1,1004 @@
+{
+ "cpu": "6ES7 214-1BG40-0XB0/V4.5",
+ "sin_tabla": {
+  "ADVANCEDCMD": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "BASICPOSCONTROL": "tecnologia: la ayuda instalada no trae su tabla de parámetros",
+  "CONFIG_DOWNLOAD": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "CONFIG_UPLOAD": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "ENS_EEM_CALC": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "ENS_EEM_REPORT": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "FILEDELETE": "extendidas: la ayuda instalada no trae su tabla de parámetros",
+  "GETSYMBOLPATH": "extendidas: la ayuda instalada no trae su tabla de parámetros",
+  "IDENT_PROFILE": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "INVENTORY": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "READ": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "READER_STATUS": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "READ_EPC_MEM": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "READ_MV": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "READ_TAGFIELD": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "READ_TID": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "READ_UID": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "RESET_MOBY_D": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "RESET_MOBY_U": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "RESET_MV": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "RESET_READER": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "RESET_RF200": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "RESET_RF300": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "RESET_RF600": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "RESET_UNIV": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "SET_ANT_RF300": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "SET_ANT_RF600": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "SET_MV_PROGRAM": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "SET_PARAM": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "SINAINFEED": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "TAG_STATUS": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "TC_CON": "comunicacion: la ayuda instalada no trae su tabla de parámetros",
+  "TC_CONFIG": "comunicacion: la ayuda instalada no trae su tabla de parámetros",
+  "TC_DISCON": "comunicacion: la ayuda instalada no trae su tabla de parámetros",
+  "TC_RECV": "comunicacion: la ayuda instalada no trae su tabla de parámetros",
+  "TC_SEND": "comunicacion: la ayuda instalada no trae su tabla de parámetros",
+  "TO_BASICPOS": "tecnologia: la ayuda instalada no trae su tabla de parámetros",
+  "USS_DRIVE_CONTROL": "comunicacion: la ayuda instalada no trae su tabla de parámetros",
+  "USS_DRV": "comunicacion: la ayuda instalada no trae su tabla de parámetros",
+  "USS_PORT_SCAN": "comunicacion: la ayuda instalada no trae su tabla de parámetros",
+  "USS_READ_PARAM": "comunicacion: la ayuda instalada no trae su tabla de parámetros",
+  "USS_WRITE_PARAM": "comunicacion: la ayuda instalada no trae su tabla de parámetros",
+  "WRITE": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "WRITE_EPC_ID": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "WRITE_EPC_MEM": "opcionales: la ayuda instalada no trae su tabla de parámetros",
+  "WRITE_TAGFIELD": "opcionales: la ayuda instalada no trae su tabla de parámetros"
+ },
+ "instrucciones": {
+  "ACK_FCT_WARN": {
+   "estado": "falla",
+   "detalle": "Data type \"ACK_FCT_WARN\" is unknown. | Invalid data type. | The formal parameter 'ACK_WARN' is invalid.",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/142297473419.htm"
+  },
+  "ACT_TINT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/20835954955.htm"
+  },
+  "ATH": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17024737547.htm"
+  },
+  "ATTACH": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17029623051.htm"
+  },
+  "ATTR_DB": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41107908107.htm"
+  },
+  "CAN_DINT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17035995915.htm"
+  },
+  "CAN_TINT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/20835952395.htm"
+  },
+  "CHARS_TO_STRG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/22874669451.htm"
+  },
+  "CONCAT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17024826507.htm"
+  },
+  "CREATE_DB": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41106876683.htm"
+  },
+  "CTRL_HSC": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgTech1200FaCoenUS.zip › 18560312459/20527851147.htm"
+  },
+  "CTRL_HSC_EXT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgTech1200FaCoenUS.zip › 18560312459/69629946891.htm"
+  },
+  "CTRL_PTO": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/84014698379.htm"
+  },
+  "CTRL_PWM": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17040043403.htm"
+  },
+  "DATALOGCLEAR": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41105410059.htm"
+  },
+  "DATALOGCLOSE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17040871179.htm"
+  },
+  "DATALOGCREATE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17040758539.htm"
+  },
+  "DATALOGDELETE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41105624587.htm"
+  },
+  "DATALOGNEWFILE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17040914699.htm"
+  },
+  "DATALOGOPEN": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17040863499.htm"
+  },
+  "DATALOGWRITE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17040866059.htm"
+  },
+  "DELETE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17024836747.htm"
+  },
+  "DELETE_DB": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41107911179.htm"
+  },
+  "DESERIALIZE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKOP2MenUS.zip › 10867183243/59069253771.htm"
+  },
+  "DETACH": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17029625611.htm"
+  },
+  "DEVICESTATES": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17038864907.htm"
+  },
+  "DIS_AIRT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17036251659.htm"
+  },
+  "DPNRM_DG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17026069643.htm"
+  },
+  "DPRD_DAT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/18361950731.htm"
+  },
+  "DPWR_DAT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/18361953291.htm"
+  },
+  "D_ACT_DP": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/40901222795.htm"
+  },
+  "ENDIS_PW": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKOP2MenUS.zip › 10867183243/52385784203.htm"
+  },
+  "EN_AIRT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17036249099.htm"
+  },
+  "FILEREADC": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/101196237067.htm"
+  },
+  "FILEWRITEC": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/101196242059.htm"
+  },
+  "FILTER_DT1": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBPIDDT1enUS.zip › 118482886539/118773673355.htm + 118482886539/118773675275.htm"
+  },
+  "FILTER_PT1": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBPIDPT1enUS.zip › 118482892427/118647664779.htm + 118482892427/118647666699.htm"
+  },
+  "FILTER_PT2": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBPIDPT2enUS.zip › 118482889483/118719770251.htm + 118482889483/118719772171.htm"
+  },
+  "FIND": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17024844427.htm"
+  },
+  "F_TRIG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgSCL2MenUS.zip › 15889037451/41685013899.htm"
+  },
+  "GEN_USRMSG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/56791239179.htm"
+  },
+  "GEO2LOG": {
+   "estado": "falla",
+   "detalle": "Parameters of the function or the function block do not match the transferred formal parameters.",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41115725323.htm"
+  },
+  "GET": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomS7Com2MenUS.zip › 15891429899/19226656651.htm"
+  },
+  "GETBLOCKNAME": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/56778130443.htm"
+  },
+  "GETCHECKSUM": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/84005519115.htm"
+  },
+  "GETINSTANCENAME": {
+   "estado": "falla",
+   "detalle": "Number of parameters passed to the function or the function block does not match. | The formal parameter 'OUT' is invalid.",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/56778127883.htm"
+  },
+  "GETINSTANCEPATH": {
+   "estado": "falla",
+   "detalle": "Number of parameters passed to the function or the function block does not match. | The formal parameter 'OUT' is invalid.",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/68062774667.htm"
+  },
+  "GETIO": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/40900048267.htm"
+  },
+  "GETIO_PART": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/40900916747.htm"
+  },
+  "GETSMCINFO": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/95340664075.htm"
+  },
+  "GETSTATIONINFO": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/51464891275.htm"
+  },
+  "GETSYMBOLNAME": {
+   "estado": "falla",
+   "detalle": "Data type Parameter is unknown. | Invalid data type.",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/56778074123.htm"
+  },
+  "GET_DIAG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17402024075.htm"
+  },
+  "GET_FEATURES": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBCMPtPenUS.zip › 39512235019/CM1500_Prog_Get_Features.htm"
+  },
+  "GET_IM_DATA": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/51501915403.htm"
+  },
+  "GET_NAME": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/46011100043.htm"
+  },
+  "HTA": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17024740107.htm"
+  },
+  "INSERT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17024839307.htm"
+  },
+  "IO2MOD": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41116126731.htm"
+  },
+  "LED": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17037657099.htm"
+  },
+  "LEFT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17024829067.htm"
+  },
+  "LEN": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17024823947.htm"
+  },
+  "LOG2GEO": {
+   "estado": "falla",
+   "detalle": "Parameters of the function or the function block do not match the transferred formal parameters.",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41115733515.htm"
+  },
+  "MAX_LEN": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/40876639499.htm"
+  },
+  "MB_CLIENT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomModbTCP2MenUS.zip › 30931262347/53749489291.htm"
+  },
+  "MB_COMM_LOAD": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomMODBUS2MenUS.zip › 20051486859/20051492235.htm"
+  },
+  "MB_MASTER": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomMODBUS2MenUS.zip › 20051486859/20051699467.htm"
+  },
+  "MB_RED_CLIENT": {
+   "estado": "falla",
+   "detalle": "Parameters of the function or the function block do not match the transferred formal parameters.",
+   "pagina": "ProgKomModbTCP2MenUS.zip › 30931262347/101031597323.htm"
+  },
+  "MB_RED_SERVER": {
+   "estado": "falla",
+   "detalle": "Parameters of the function or the function block do not match the transferred formal parameters.",
+   "pagina": "ProgKomModbTCP2MenUS.zip › 30931262347/101031820299.htm"
+  },
+  "MB_SERVER": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomModbTCP2MenUS.zip › 30931262347/53718897803.htm"
+  },
+  "MB_SLAVE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomMODBUS2MenUS.zip › 20051486859/20056318347.htm"
+  },
+  "MC_CHANGEDYNAMIC": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBBMCenUS.zip › 21125004811/82256221579.htm"
+  },
+  "MC_COMMANDTABLE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBBMCenUS.zip › 21125004811/82256139659.htm"
+  },
+  "MC_HALT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBBMCenUS.zip › 21125004811/82253835659.htm"
+  },
+  "MC_HOME": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBBMCenUS.zip › 21125004811/82253833099.htm"
+  },
+  "MC_MOVEABSOLUTE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBBMCenUS.zip › 21125004811/82256106379.htm"
+  },
+  "MC_MOVEJOG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBBMCenUS.zip › 21125004811/82256134539.htm"
+  },
+  "MC_MOVERELATIVE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBBMCenUS.zip › 21125004811/82256111499.htm"
+  },
+  "MC_MOVEVELOCITY": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBBMCenUS.zip › 21125004811/82256129419.htm"
+  },
+  "MC_POWER": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBBMCenUS.zip › 21125004811/82253825419.htm"
+  },
+  "MC_READPARAM": {
+   "estado": "falla",
+   "detalle": "Parameters of the function or the function block do not match the transferred formal parameters.",
+   "pagina": "ProgFBBMCenUS.zip › 21125004811/82256226699.htm"
+  },
+  "MC_RESET": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBBMCenUS.zip › 21125004811/82253830539.htm"
+  },
+  "MC_WRITEPARAM": {
+   "estado": "falla",
+   "detalle": "Parameters of the function or the function block do not match the transferred formal parameters.",
+   "pagina": "ProgFBBMCenUS.zip › 21125004811/82256229259.htm"
+  },
+  "MID": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17024834187.htm"
+  },
+  "MODBUS_COMM_LOAD": {
+   "estado": "falla",
+   "detalle": "Parameters of the function or the function block do not match the transferred formal parameters.",
+   "pagina": "ProgFBCMMBenUS.zip › 39512297483/CM1500_Prog_Modbus_Comm_Load.htm"
+  },
+  "MODBUS_MASTER": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBCMMBenUS.zip › 39512297483/CM1500_Prog_Modbus_Master.htm"
+  },
+  "MODBUS_SLAVE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBCMMBenUS.zip › 39512297483/CM1500_Prog_Modbus_Slave.htm"
+  },
+  "MODULESTATES": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17039174155.htm"
+  },
+  "MOVE_BLK_VARIANT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKOP2MenUS.zip › 10867183243/51935807371.htm"
+  },
+  "OPC_UA_SERVERMETHODPOST": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgTecCom2MenUS.zip › 16546228235/111997394443.htm"
+  },
+  "OPC_UA_SERVERMETHODPRE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgTecCom2MenUS.zip › 16546228235/111997392395.htm",
+   "omitidos": [
+    "UAMethodCalled"
+   ]
+  },
+  "P3964_CONFIG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBCMPtPenUS.zip › 39512235019/CM1500_Prog_P3964_Config.htm"
+  },
+  "PE_END_RSP": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41034784011.htm"
+  },
+  "PE_ERROR_RSP": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41034778891.htm"
+  },
+  "PE_GET_MODE_RSP": {
+   "estado": "falla",
+   "detalle": "The formal parameter 'Time_min_Lenght_of_stay' is invalid. | Parameters of the function or the function block do not match the transferred formal parameters. | The formal parameter 'Time_max_Lenght_of_stay' is invalid.",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41034789131.htm"
+  },
+  "PE_IDENTIFY_RSP": {
+   "estado": "falla",
+   "detalle": "Parameter 'End_Pause' has to be used.",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41034794251.htm"
+  },
+  "PE_I_DEV": {
+   "estado": "falla",
+   "detalle": "Invalid assignment.",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41034776331.htm"
+  },
+  "PE_LIST_MODES_RSP": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41034786571.htm"
+  },
+  "PE_MEASUREMENT_LIST_RSP": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41034796811.htm"
+  },
+  "PE_MEASUREMENT_VALUE_RSP": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41034799371.htm"
+  },
+  "PE_PEM_STATUS_RSP": {
+   "estado": "falla",
+   "detalle": "Parameter 'PE_MODE_ID_Destination' has to be used. | The formal parameter 'Time_to_Operate1' is invalid. | The formal parameter 'Remaining_time_to_destination1' is invalid. | The formal parameter 'Mode_Power_Consumption2' is invalid. | The formal parameter 'Energy_Consumption_to_Destination2' is invalid. | The formal parameter 'Energy_Consumption_to_operate2' is invalid.",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41034791691.htm"
+  },
+  "PE_START_RSP": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41034781451.htm"
+  },
+  "PID_3STEP": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBPID3StepenUS.zip › 17009555595/39686778123.htm + 17009555595/39686787595.htm"
+  },
+  "PID_COMPACT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBPIDCompenUS.zip › 17009548811/38851434507.htm + 17009548811/38851435275.htm"
+  },
+  "PID_TEMP": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBPIDTempenUS.zip › 65757714571/65757734667.htm + 65757714571/65757738507.htm"
+  },
+  "POLYLINE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBPIDPolylineenUS.zip › 94518964875/94519569035.htm + 94518964875/94730886283.htm"
+  },
+  "PORT_CFG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomPtP2MenUS.zip › 18560162699/19274873611.htm"
+  },
+  "PORT_CONFIG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBCMPtPenUS.zip › 39512235019/CM1500_Prog_Port_Config.htm",
+   "omitidos": [
+    "WAITIME"
+   ]
+  },
+  "PRVREC": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/40902259851.htm"
+  },
+  "PUT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomS7Com2MenUS.zip › 15891429899/19226659083.htm"
+  },
+  "QRY_CINT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17035290763.htm"
+  },
+  "QRY_DINT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17036100875.htm"
+  },
+  "QRY_TINT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/20835957515.htm"
+  },
+  "RALRM": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/18067864331.htm"
+  },
+  "RAMPFUNCTION": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBPIDRampFenUS.zip › 101193649035/101843081867.htm + 101193649035/101843161611.htm"
+  },
+  "RCVREC": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/40902257291.htm"
+  },
+  "RCV_CFG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomPtP2MenUS.zip › 18560162699/19281444875.htm"
+  },
+  "RCV_PTP": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomPtP2MenUS.zip › 18560162699/19281450123.htm"
+  },
+  "RCV_RST": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomPtP2MenUS.zip › 18560162699/19285131019.htm"
+  },
+  "RDREC": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17025977611.htm"
+  },
+  "RD_ADDR": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41116173323.htm"
+  },
+  "RD_LOC_T": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17022175627.htm"
+  },
+  "RD_SINFO": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41073359755.htm"
+  },
+  "RD_SYS_T": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17022160267.htm"
+  },
+  "READ_DBL": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17041362315.htm"
+  },
+  "RECEIVE_CONFIG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBCMPtPenUS.zip › 39512235019/CM1500_Prog_Receive_Config.htm"
+  },
+  "RECEIVE_P2P": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBCMPtPenUS.zip › 39512235019/CM1500_Prog_Receive_P2P.htm"
+  },
+  "RECEIVE_RESET": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBCMPtPenUS.zip › 39512235019/CM1500_Prog_Receive_Reset.htm"
+  },
+  "RECIPEEXPORT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41101711627.htm"
+  },
+  "RECIPEIMPORT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/41101847819.htm"
+  },
+  "REPLACE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17024841867.htm"
+  },
+  "RE_TRIGR": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKOP2MenUS.zip › 10867183243/15972276363.htm"
+  },
+  "RIGHT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17024831627.htm"
+  },
+  "RTM": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17023891211.htm"
+  },
+  "R_TRIG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgSCL2MenUS.zip › 15889037451/41685011339.htm"
+  },
+  "SEND_CFG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomPtP2MenUS.zip › 18560162699/19281440907.htm"
+  },
+  "SEND_CONFIG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBCMPtPenUS.zip › 39512235019/CM1500_Prog_Send_Config.htm"
+  },
+  "SEND_P2P": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBCMPtPenUS.zip › 39512235019/CM1500_Prog_Send_P2P.htm"
+  },
+  "SEND_PTP": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomPtP2MenUS.zip › 18560162699/19281447691.htm"
+  },
+  "SERIALIZE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKOP2MenUS.zip › 10867183243/59069256331.htm"
+  },
+  "SETIO": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/40900913931.htm"
+  },
+  "SETIO_PART": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/40900919307.htm"
+  },
+  "SET_CINT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17035288203.htm"
+  },
+  "SET_FEATURES": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBCMPtPenUS.zip › 39512235019/CM1500_Prog_Set_Features.htm"
+  },
+  "SET_TIMEZONE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/18745370251.htm"
+  },
+  "SET_TINTL": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17035633035.htm"
+  },
+  "SGN_GET": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomPtP2MenUS.zip › 18560162699/19285137675.htm"
+  },
+  "SGN_SET": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomPtP2MenUS.zip › 18560162699/19287279627.htm"
+  },
+  "SIGNAL_GET": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBCMPtPenUS.zip › 39512235019/CM1500_Prog_Signal_Get.htm"
+  },
+  "SIGNAL_SET": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBCMPtPenUS.zip › 39512235019/CM1500_Prog_Signal_Set.htm"
+  },
+  "SINAPARA": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "TIAPortalSINAenUS.zip › 113715894283/113480437771.htm + 113715894283/113480439819.htm",
+   "omitidos": [
+    "Status"
+   ]
+  },
+  "SINAPARAS": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "TIAPortalSINAenUS.zip › 113715894283/113481540619.htm"
+  },
+  "SINAPOS": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "TIAPortalSINAenUS.zip › 113715894283/113427708427.htm + 113715894283/113427782923.htm"
+  },
+  "SINASPEED": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "TIAPortalSINAenUS.zip › 113715894283/113476082187.htm + 113715894283/113476092683.htm"
+  },
+  "SPLITRANGE": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgFBPIDSplitRenUS.zip › 100031799819/100357490315.htm + 100031799819/100711679115.htm"
+  },
+  "SRT_DINT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17035993355.htm"
+  },
+  "STP": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKOP2MenUS.zip › 10867183243/15972277131.htm"
+  },
+  "STRG_TO_CHARS": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/22866324875.htm"
+  },
+  "STRG_VAL": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17024719627.htm"
+  },
+  "S_CONV": {
+   "estado": "falla",
+   "detalle": "Invalid function or invalid function block. | The formal parameter 'IN' is invalid. | Tag 'S_CONV' is not declared. | The formal parameter 'OUT' is invalid.",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17024717067.htm"
+  },
+  "TCON": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomOUC2MenUS.zip › 18560165643/46790960779.htm"
+  },
+  "TCONSETTINGS": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomOUC2MenUS.zip › 18560165643/135261935627.htm"
+  },
+  "TDISCON": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomOUC2MenUS.zip › 18560165643/19142218379.htm"
+  },
+  "TMAIL_C": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomOUC2MenUS.zip › 18560165643/41153648907.htm"
+  },
+  "TM_MAIL": {
+   "estado": "falla",
+   "detalle": "Invalid function or invalid function block. | Tag '#Inst' is not declared.",
+   "pagina": "ProgInstTeleServ2MenUS.zip › 18560156811/20025679115.htm"
+  },
+  "TRCV": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomOUC2MenUS.zip › 18560165643/51571207563.htm"
+  },
+  "TRCV_C": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomOUC2MenUS.zip › 18560165643/41150876811.htm"
+  },
+  "TSEND": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomOUC2MenUS.zip › 18560165643/19142299787.htm"
+  },
+  "TSEND_C": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomOUC2MenUS.zip › 18560165643/41150802699.htm"
+  },
+  "TURCV": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomOUC2MenUS.zip › 18560165643/20511707659.htm",
+   "instancia": true
+  },
+  "TUSEND": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomOUC2MenUS.zip › 18560165643/20511704971.htm",
+   "instancia": true
+  },
+  "T_ADD": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17022012939.htm"
+  },
+  "T_COMBINE": {
+   "estado": "falla",
+   "detalle": "Invalid function or invalid function block. | The formal parameter 'IN1' is invalid. | Tag 'T_COMBINE' is not declared. | The formal parameter 'IN2' is invalid.",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/24738284683.htm"
+  },
+  "T_CONFIG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomOUC2MenUS.zip › 18560165643/25509223947.htm"
+  },
+  "T_CONV": {
+   "estado": "falla",
+   "detalle": "Invalid function or invalid function block. | The formal parameter 'IN' is invalid. | Tag 'T_CONV' is not declared.",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17022010379.htm"
+  },
+  "T_DIAG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomOUC2MenUS.zip › 18560165643/41153519627.htm"
+  },
+  "T_DIFF": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17022018059.htm"
+  },
+  "T_RESET": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomOUC2MenUS.zip › 18560165643/41153297547.htm"
+  },
+  "T_SUB": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17022015499.htm"
+  },
+  "USS_PORT": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomUSS2MenUS.zip › 20051053707/20051438731.htm"
+  },
+  "USS_RPM": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomUSS2MenUS.zip › 20051053707/20051481995.htm"
+  },
+  "USS_WPM": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomUSS2MenUS.zip › 20051053707/20051484427.htm"
+  },
+  "VAL_STRG": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17024734987.htm"
+  },
+  "WRIT_DBL": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17041364875.htm"
+  },
+  "WRREC": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17025980171.htm"
+  },
+  "WR_LOC_T": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/40835521931.htm"
+  },
+  "WR_SYS_T": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgExtInstr2MenUS.zip › 15889165323/17022157707.htm"
+  },
+  "WWW": {
+   "estado": "ok",
+   "detalle": "",
+   "pagina": "ProgKomWEBServ2MenUS.zip › 20051710475/20053078027.htm"
+  }
+ }
+}

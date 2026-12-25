@@ -66,6 +66,7 @@ Habla con Claude en lenguaje natural, por ejemplo:
 - *"Aprende del proyecto `C:\...\_copias\Prensa2023.zap17` y programa igual"*
 - *"Lee la pantalla HOME del KTP400 y hazme una pantalla de diagnóstico con el mismo diseño"*
 - *"Haz el arranque/paro del motor como máquina de estados Moore en KOP (Reposo, Marcha, Falla)"*
+- *"¿Qué parámetros lleva RDREC y cómo se llama en SCL? Úsalo para leer el registro 47 del variador"*
 
 ### Herramientas (14 herramientas, 80 acciones)
 
@@ -77,7 +78,7 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `tia_red` | PROFINET: IP, nombres, subred, sistema IO, módulos, direcciones E/S |
 | `tia_bloques` | Leer bloques (KOP como texto, SCL como fuente), XML, exportar para Git |
 | `tia_programar` | Crear KOP o FUP (JSON), **máquinas de estados Moore/Mealy**, importar SCL/XML, DB de instancia |
-| `tia_instrucciones` | Todas las instrucciones de S7-1200 de tu TIA (versiones, lenguajes) y la ficha de cada caja KOP |
+| `tia_instrucciones` | Todas las instrucciones de S7-1200 de tu TIA (versiones, lenguajes) y la ficha de cualquiera: parámetros con tipo y descripción (de la ayuda instalada), llamada en SCL y caja para KOP |
 | `tia_udt` | Tipos de datos de usuario |
 | `tia_compilar` | Compilar y devolver errores con ubicación |
 | `tia_tags` | Tablas, ocupación de direcciones, siguiente libre, organizar por categorías |
@@ -112,6 +113,8 @@ src/tia_mcp/
 │   └─ estilos/    máquinas de estados Moore/Mealy → KOP, FUP o SCL + diagrama Mermaid
 ├─ analisis/       Python puro: referencias, árbol de llamadas, diagnóstico, direcciones, estilo, organizar tags
 ├─ scl/            Python puro: verificación previa y usos de operandos en SCL
+├─ catalogo/       Python puro: paleta de instrucciones y tablas de parámetros leídas de la instalación de TIA,
+│                  llamada SCL y caja KOP de cada instrucción de librería, resultado del banco SCL
 ├─ seguridad.py    guardia de rutas (solo copias)
 └─ servidor.py     arma el servidor y registra las herramientas
 ```
@@ -134,6 +137,9 @@ los XSD oficiales. Formatos de KOP verificados con exports reales de V17.
 - Nueva instrucción KOP: agrégala a `simaticml/kop/instrucciones.py` y pásala por `scripts/banco_instrucciones.py`
   (la importa y compila en TIA; con `--variantes` se prueban formatos candidatos y TIA dice qué pin o plantilla falla).
 - Cambio en el generador FUP: `scripts\banco_fup.py` importa y compila sus 32 patrones en TIA.
+- Cambio en el lector de la ayuda o en las llamadas SCL: `scripts\banco_scl_instrucciones.py` compila en TIA la
+  llamada de cada instrucción de librería (`--fallidas` repite solo las que fallaron) y actualiza
+  `catalogo/verificacion_scl_v17.json`.
 - Ejemplos de código en Markdown (SCL o JSON de `crear_kop`): `scripts\banco_plantillas.py <archivos .md>` los
   importa y compila en TIA e informa errores y advertencias por archivo.
 - Nuevo objeto HMI: exporta una pantalla que lo tenga (`tia_hmi exportar`), ejecuta

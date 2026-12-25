@@ -28,7 +28,8 @@ class ResultadoCompilacion:
 
     def resumen(self) -> str:
         cabecera = f"Compilación: {self.estado} | errores: {self.errores} | advertencias: {self.advertencias}"
-        detalle = [f"  [{m.gravedad}] {m.ubicacion}: {m.texto}" for m in self.mensajes]
+        ordenados = sorted(self.mensajes, key=lambda m: m.gravedad != "Error")   # errores primero; dentro, como TIA
+        detalle = [f"  [{m.gravedad}] {m.ubicacion}: {m.texto}" for m in ordenados]
         return "\n".join([cabecera, *detalle])
 
 

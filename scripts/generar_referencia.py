@@ -14,7 +14,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from tia_mcp import __version__
-from tia_mcp.catalogo import paleta
+from tia_mcp.catalogo import paleta, verificacion_scl
 from tia_mcp.configuracion import Configuracion
 from tia_mcp.simaticml.kop import instrucciones as cat
 
@@ -89,14 +89,17 @@ def referencia_paleta(dir_tia: Path) -> str:
               CABECERA.format(version=__version__),
               f"Total: {len(todas)}. Entre paréntesis, la versión más alta que trae la instalación; la que acepta "
               "una CPU concreta\ndepende de su firmware (TIA la elige sola si no se indica). `[sin SCL]` = solo "
-              "KOP/FUP; `[solo SCL]` = no existe como\ncaja. La ficha de cualquiera: "
+              "KOP/FUP; `[solo SCL]` = no existe como\ncaja. **✔** = su llamada en SCL, con los parámetros de la "
+              "ayuda de TIA, se compiló en TIA V17; **✘** = esa llamada no\ncompiló (la ficha dice qué respondió "
+              "TIA). La ficha de cualquiera, con parámetros y llamada:\n"
               "`tia_instrucciones(action=\"ayuda\", nombre=...)`.", ""]
     grupos: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
     for i in todas:
         solo_scl = i.lenguajes == ("SCL",)
         marca = "" if {"LAD", "SCL"} <= set(i.lenguajes) else (" [solo SCL]" if solo_scl else " [sin SCL]")
         version = f" ({i.versiones[-1]})" if i.versiones and i.versiones[-1] else ""
-        grupos[i.paleta][i.grupo].append(f"{i.nombre}{version}{marca}")
+        llamada = {"ok": " ✔", "falla": " ✘"}.get(verificacion_scl.estado(i.nombre), "")
+        grupos[i.paleta][i.grupo].append(f"{i.nombre}{version}{marca}{llamada}")
     for clave, titulo in PALETAS.items():
         if clave not in grupos:
             continue

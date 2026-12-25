@@ -67,11 +67,11 @@ Leyenda: ✅ disponible · 🧪 disponible pero sin verificar en todos los casos
 | KOP · JMP_LIST, SWITCH, SERIALIZE, DESERIALIZE, VARIANT_*, MOVE_BLK_VARIANT | ❌ | Por diseño: en SCL son más claras (CASE, acceso directo); la herramienta lo indica |
 | **Máquinas de estados Moore / Mealy** → FB en KOP (comparadores + MOVE), FUP o SCL (CASE) + diagrama Mermaid | ✅ | `crear_maquina_estados`; un salto por ciclo; prioridad = orden de las transiciones; set/reset como banderas |
 | Programación por **banderas** (S/R, retenciones) | ✅ | Con `crear_kop` (set/reset/contactos) |
-| **Importar SCL** (FB, FC, OB, DB, varios bloques a la vez) | ✅ | Con verificación previa (bloques sin cerrar, acentos); el texto libre de `REGION` y `TITLE` no cuenta como palabra clave |
+| **Importar SCL** (FB, FC, OB, DB, varios bloques a la vez) | ✅ | Con verificación previa que dice la línea de cada fallo: bloque, sección `VAR` / `STRUCT` o estructura de control sin cerrar o mal anidada, `END_…` que sobra, paréntesis y corchetes sin pareja, comentario `(*` sin terminar, acentos en identificadores. No cuentan como código los textos, los comentarios, los nombres de variable ni el texto libre de `REGION`, `END_REGION` y `TITLE` |
 | Importar XML SimaticML | ✅ | |
 | Crear DB de instancia, borrar bloques, carpetas de bloques | ✅ | |
 | **Respaldo automático**: si un bloque existente no compila tras cambiarlo, se restaura | ✅ | |
-| **Compilar** y devolver errores con ubicación (bloque › red) | ✅ | Claude los corrige y reintenta |
+| **Compilar** y devolver la lista completa de mensajes con ubicación (bloque › red), los errores antes que las advertencias | ✅ | Claude los corrige y reintenta. Openness V17 no da el número de línea |
 | **Crear FB/FC/OB en FUP** desde el mismo JSON que KOP (`crear_fup`) | ✅ | Generador básico (FUP se usa poco: la prioridad es KOP y SCL). Serie = caja `&`, paralelo = caja `>=1`, negación en el pin, asignaciones, set/reset, flancos, comparadores, temporizadores, contadores, cajas del catálogo y llamadas |
 | FUP · Límites | ❌ | `not` al inicio de una red; una misma señal negada y sin negar en la misma red; ramas en paralelo que terminan en asignación (usar `derivar`). La herramienta lo indica con el motivo |
 | GRAPH, STL nuevo, bloques de seguridad (F) | ❌ | No existen en S7-1200 (GRAPH, STL) o no los edita Openness V17 de forma fiable |
@@ -101,8 +101,20 @@ habilidades de los agentes): importa cada bloque SCL o JSON, compila e informa e
 |---|---|---|
 | **Listar todas las instrucciones de S7-1200** de la instalación (390: básicas 163, extendidas 105, comunicación 61, opcionales 36, tecnología 25) con grupo, lenguajes (KOP/FUP/SCL) y versiones | ✅ | Se lee de la paleta que instala TIA; no se copia nada de Siemens al repositorio. No necesita proyecto abierto |
 | **Ficha de una instrucción**: qué hace, pines con su tipo, plantillas, instancia, ejemplo JSON y si está verificada | ✅ | Cajas KOP y elementos básicos (JMP, RET, RT...) |
-| Indicar cómo usar las que no son cajas del catálogo (`caja_libre` o SCL) | ✅ | |
-| Tabla de parámetros de instrucciones extendidas, de tecnología y de comunicación | 🗺️ | v7, desde la ayuda instalada de TIA |
+| **Parámetros de cualquier instrucción** (RDREC, WRREC, TSEND_C, MB_CLIENT, MC_Power, GET_DIAG, PID_Compact, SinaPos…): nombre, declaración, tipo para S7-1200 y descripción | ✅ | Se leen al momento de la ayuda que instala TIA (`Help\en-US`, en inglés); ese texto no se copia al repositorio. 287 de las 390 instrucciones de la paleta tienen tabla. Se descartan los parámetros que la ayuda marca como inexistentes en S7-1200 |
+| **Llamada en SCL** lista para completar de cada instrucción de librería (FB con su instancia, o función con su valor devuelto) y **caja para KOP** (`caja_libre`) | ✅ | **169 de 188** llamadas verificadas compilando en TIA V17. La ficha dice el resultado de cada una, los parámetros que la CPU del banco no acepta y, si falló, lo que respondió TIA |
+| Llamadas que TIA no acepta como las documenta la ayuda (19) | ❌ | La ficha muestra la respuesta de TIA. TIA no reconoce el nombre como llamada en SCL: `S_CONV`, `T_CONV`, `T_COMBINE`; no reconoce el tipo de la instancia con esta CPU: `TM_MAIL`, `ACK_FCT_WARN`; un parámetro pide un dato del proyecto real que el banco no puede inventar: `Modbus_Comm_Load` (su `MB_DB` es el de la instancia de `Modbus_Master`: así sí compila), `MC_ReadParam` / `MC_WriteParam` (una variable del objeto tecnológico), `MB_RED_CLIENT` / `MB_RED_SERVER`, `GEO2LOG` / `LOG2GEO`, `GetInstanceName` / `GetInstancePath` / `GetSymbolName` y cuatro de PROFIenergy (`PE_*`) |
+| Instrucciones de librería sin tabla en la ayuda instalada (46) | ❌ | SIMATIC Ident / RFID (29), USS de segunda generación y `USS_DRV` (5), GPRS `TC_*` (5), Energy Suite (2), `SinaInfeed`, `BasicPosControl` / `TO_BasicPos`, `GetSymbolPath`, `FileDelete`. La ficha lo indica; su interfaz se ve insertándolas en TIA o con F1 |
+
+**Llamadas SCL verificadas igual.** `scripts/banco_scl_instrucciones.py` toma cada instrucción de librería con SCL,
+genera un FB que la llama con todos sus parámetros conectados a variables del tipo que indica la ayuda, lo importa y
+lo compila en TIA Portal V17 (CPU 1214C, firmware 4.5). El resultado queda en
+`src/tia_mcp/catalogo/verificacion_scl_v17.json` (estado, mensaje del compilador y referencia de la página de ayuda;
+una prueba impide guardar otra cosa). Cuando la ayuda documenta varias versiones de una instrucción se prueba cada
+una y se anota la que acepta la CPU. Las correcciones salen de las respuestas de TIA, no de suposiciones:
+`The formal parameter 'X' is invalid` (esa versión no lo tiene: no va en la llamada), `Data type T is not allowed
+here` (`REMOTE`, `MB_BASE`, `USS_BASE`: solo como parámetro del bloque) e `Invalid function name` (la paleta no la
+marca como FB pero necesita instancia: `TURCV`, `TUSEND`).
 
 ## 4. Tipos de datos de usuario (UDT) — `tia_udt`
 
@@ -127,7 +139,7 @@ habilidades de los agentes): importa cada bloque SCL o JSON, compila e informa e
 | └ Reglas propias o sugeridas | ✅ | `reglas_sugeridas` muestra las de fábrica |
 | Renombrar tags | ❌ | Openness V17 no lo permite (nombre de solo lectura) |
 | Constantes de usuario | 🧪 | Se leen para escribirlas bien en KOP; crearlas o editarlas, planeado |
-| Tablas de observación/forzado | 🗺️ | |
+| Tablas de observación | 🗺️ | Solo observación; las de forzado quedan fuera por seguridad |
 
 ## 6. Regulación PID y objetos tecnológicos — `tia_tecnologia`
 
@@ -201,7 +213,7 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
 
 ## 11. Planeado 🗺️
 
-- Tablas de observación y de forzado (solo edición offline).
+- Tablas de observación (edición offline; las de forzado quedan fuera por seguridad).
 - Librerías globales y tipos de librería.
 - Textos de alarma (las listas de textos HMI ya están).
 - Ejes de movimiento y objetos tecnológicos de conteo.
@@ -218,3 +230,4 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
 | v4_HmiKtp700YTarjetas | Tamaño de pantalla configurable (KTP700 800x480), rectángulos redondeados (`RoundCornerWidth/Height`; antes heredaban 10x15 del prototipo) y vista previa coherente |
 | v5_CatalogoInstruccionesKop | Catálogo KOP de 19 a 71 cajas (bits, temporizadores, contadores, comparación, matemáticas, transferencia, conversión, lógica de palabras, desplazamiento), todas verificadas importando y compilando en TIA V17 con `scripts/banco_instrucciones.py`; elementos nuevos (NOT, bobina negada y de flanco, bobinas en serie, `derivar`, RT, PT, bobinas de temporizador, JMP/JMPN/LABEL/RET); operandos con arreglos, bits de palabra, constantes locales/de usuario y hexadecimales; `caja_libre` para cualquier instrucción de librería; herramienta `tia_instrucciones` (390 instrucciones de la instalación con versiones y fichas); cajas con `ENO` y tipo automático como las inserta TIA; pines de datos opcionales; rutas por defecto que detectan la carpeta central; corrección: CTUD y F_TRIG ahora verificados, índices de arreglo ya soportados |
 | v6_GeneradorFup | `crear_fup`: FB/FC/OB en FUP con el mismo JSON que KOP, y máquinas de estados en FUP; 32 patrones verificados importando y compilando en TIA V17 (`scripts/banco_fup.py`); el lector entiende cajas AND / OR / XOR y pines negados. HMI: se lee una lista de textos y el texto conserva su color en los rangos de apariencia. SCL: el verificador previo ya no confunde el texto de `REGION` / `TITLE` con palabras clave. `scripts/banco_plantillas.py` (compila en TIA los bloques de ejemplo de archivos Markdown) y `scripts/generar_referencia.py` (tabla de instrucciones desde el catálogo) |
+| v7_SclExperto | `tia_instrucciones` da ahora los **parámetros de cualquier instrucción** (leídos de la ayuda instalada de TIA: 287 de las 390), su **llamada en SCL** y su caja para KOP; 169 de 188 llamadas de instrucciones de librería verificadas importando y compilando en TIA V17 (`scripts/banco_scl_instrucciones.py`), con la versión documentada que acepta la CPU, los parámetros que no existen en S7-1200 y las que necesitan instancia según respondió TIA. Verificador previo de SCL con la línea de cada fallo (secciones, estructuras, paréntesis, comentarios sin terminar) y sin falsos errores por nombres de variable, texto tras `END_REGION` o `//` dentro de un texto. La compilación devuelve la lista completa con los errores primero. La referencia generada marca las llamadas SCL verificadas |

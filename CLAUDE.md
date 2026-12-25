@@ -11,6 +11,8 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
 - Banco de instrucciones KOP (importa y compila cada una en TIA): `.venv\Scripts\python scripts\banco_instrucciones.py`
   (`--solo A,B` un subconjunto; `--variantes` y `--sondas` para descubrir formatos nuevos)
 - Banco FUP (32 patrones): `.venv\Scripts\python scripts\banco_fup.py`
+- Banco SCL de instrucciones de librería (una llamada por instrucción): `.venv\Scripts\python
+  scripts\banco_scl_instrucciones.py` (`--solo A,B`, `--fallidas`, `--simular`)
 - Banco de ejemplos en Markdown (bloques SCL y JSON): `.venv\Scripts\python scripts\banco_plantillas.py <archivo.md>`
 - Los bancos abren su propia instancia de TIA: **uno a la vez** (comprobar que no haya `Siemens.Automation.Portal`).
 
@@ -23,6 +25,8 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
 6. Nuevas instrucciones KOP: definirlas en `simaticml/kop/instrucciones.py` y pasarlas por el banco; solo cuenta
    como verificada la que importa y compila en TIA (`verificacion_v17.json`; una prueba lo exige).
 7. Actualizar `CAPACIDADES.md` con cada función nueva o limitación descubierta.
+8. El texto de la ayuda de TIA se lee de la instalación al momento (`catalogo/ayuda.py`): nunca se copia al
+   repositorio. `verificacion_scl_v17.json` solo guarda estado, mensaje del compilador y la referencia de la página.
 
 ## Seguridad (no negociable)
 - Nunca agregar descarga al PLC, ir online, forzar ni RUN/STOP.
@@ -53,6 +57,14 @@ Tag git + GitHub Release `vN_DescripcionSinEspaciosNiAcentos` (ej. `v1_ServidorM
   entrada de flujo sin condición (IN de un TON, entrada de una bobina) = constante `TRUE`. El lenguaje de un bloque
   no se cambia por API (`ProgrammingLanguage` es de solo lectura) ni reetiquetando XML de KOP.
 - La cultura de edición se lee del proyecto (`cultura_edicion`): fijar `es-ES` hace que TIA rechace la importación.
+- Ayuda instalada (`Help\en-US\Prog*.zip`, solo en inglés): una página `.htm` por instrucción, título
+  `NOMBRE: descripción (S7-1200, S7-1500)`; otras llevan `Description of NOMBRE`, `Input parameters of NOMBRE Vn` o,
+  en los bloques SINAMICS, `Input interface of the NOMBRE`. La interfaz es la PRIMERA tabla con columna
+  `Declaration`; las siguientes son variantes o estructuras. Varias versiones de una instrucción = varias páginas:
+  el banco SCL compila cada una y anota cuál acepta la CPU.
+- SCL con instrucciones de librería: instancia sin atributos (`Inst : RDREC;`); en una función el valor devuelto es
+  el parámetro `Return` o `RET_VAL`. TIA dice qué corregir: "The formal parameter 'X' is invalid" (esa versión no
+  lo tiene) y "Data type T is not allowed here" (REMOTE, MB_BASE, USS_BASE, TO_...: solo como parámetro del bloque).
 - SCL: "might not be initialized" solo se evita con una escritura incondicional antes de leer la salida (estado en
   Static y una sola asignación al final). Un FC que asigna su retorno solo dentro de un IF sin ELSE no compila.
 - Scripts que se redirigen a archivo: fijar stdout en UTF-8 (Windows usa cp1252 y falla con → o ←).

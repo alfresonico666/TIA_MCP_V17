@@ -49,6 +49,25 @@ def test_instrucciones_de_la_instalacion(preguntar):
     assert "PID_Compact" in listado and "TSEND_C" not in listado
 
 
+@pytest.mark.skipif(not HAY_TIA, reason="TIA Portal V17 no instalado")
+def test_ficha_de_una_instruccion_de_libreria_con_parametros_y_llamadas(preguntar):
+    ficha = preguntar(action="ayuda", nombre="rdrec")
+    assert "RECORD  InOut   VARIANT" in ficha                                 # tabla leída de la ayuda de TIA
+    assert "#Inst_RDREC(REQ := <BOOL>," in ficha and "Inst_RDREC : RDREC;" in ficha
+    assert '"caja_libre": {"parte": "RDREC"' in ficha
+    funcion = preguntar(action="ayuda", nombre="LED")
+    assert "<INT> := LED(LADDR := <HW_IO>," in funcion and "sin instancia" in funcion
+    assert "Llamada en SCL" not in preguntar(action="ayuda", nombre="TON")    # básica: su sintaxis está en plc-scl
+
+
+@pytest.mark.skipif(not HAY_TIA, reason="TIA Portal V17 no instalado")
+def test_la_ficha_aplica_lo_que_respondio_tia_en_el_banco(preguntar):
+    udp = preguntar(action="ayuda", nombre="TURCV")           # la paleta no dice que es FB; TIA sí lo exige
+    assert "FB: necesita instancia" in udp and "#Inst_TURCV(EN_R := " in udp
+    maestro = preguntar(action="ayuda", nombre="Modbus_Master")
+    assert "DONE => <Bool>" in maestro and "COM_RST" not in maestro      # "Out" abreviado; COM_RST no es de S7-1200
+
+
 def test_todo_el_catalogo_esta_verificado_en_tia():
     pendientes = [c for c in cat.CATALOGO if c != "PID_COMPACT" and cat.estado_verificacion(c) != "ok"]
     assert pendientes == [], f"sin verificar en TIA V17 (ejecutar scripts/banco_instrucciones.py): {pendientes}"
