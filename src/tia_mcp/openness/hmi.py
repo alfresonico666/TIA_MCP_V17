@@ -2,9 +2,10 @@
 
 Límites de Openness V17 (documentación oficial, comprobados en vivo):
   - NO puede crear la **conexión HMI integrada** (HMI_Connection_1, acceso simbólico al PLC). Se crea una vez
-    a mano en "Dispositivos y redes" y se reutiliza desde un proyecto/plantilla base.
+    a mano en "Dispositivos y redes" y se reutiliza desde un proyecto/plantilla base o una copia maestra.
   - NO expone la **pantalla de inicio** del runtime: se elige una vez a mano.
-  - Visor de alarmas, popups y alarmas HMI no se pueden importar en paneles Basic.
+  - Visor de avisos, de curvas, de recetas y de diagnóstico, popups y avisos HMI no entran por XML: una pantalla
+    que los lleve se trae de una librería como copia maestra (`hmi_proyecto.desde_libreria`).
   - Un import fallido puede dejar inválidos (disposed) los objetos del proyecto: se detecta y se avisa.
 """
 from __future__ import annotations
@@ -17,15 +18,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..errores import EntradaInvalida, ErrorTia, NoEncontrado, OperacionTiaFallida
+from ..simaticml.hmi import desde_plc, especificacion, extraccion, revision
 from ..simaticml.hmi.lector import (
     leer_lista_textos,
     leer_pantalla,
     leer_tabla_tags,
     lista_textos_como_texto,
+    nombres_de_documento,
     pantalla_como_texto,
     tabla_tags_como_texto,
 )
-from . import red
+from ..simaticml.lector import leer_bloque
+from . import bloques, red, tipos, vigilar
 from .cargador import implementacion, tipo_hmi_target
 from .compilacion import MensajeCompilacion, ResultadoCompilacion, compilar
 from .hardware import items_recursivos, todos_los_dispositivos
@@ -33,7 +37,12 @@ from .proyecto import detalle_error
 from .sesion import SesionTia
 
 log = logging.getLogger(__name__)
-TIPOS_IMPORTABLES = ("pantalla", "plantilla", "tags", "lista_textos", "conexion")
+TIPOS_IMPORTABLES = ("pantalla", "plantilla", "tags", "lista_textos", "lista_graficos", "conexion", "ciclo",
+                     "global", "vista_general")
+TIPOS_LEGIBLES = (*TIPOS_IMPORTABLES, "grafico")
+_SIN_NOMBRE = {"global": "ScreenGlobalElements", "vista_general": "ScreenOverview"}
+_COLECCIONES = {"lista_textos": ("TextLists", "la lista de textos"), "lista_graficos": ("GraphicLists",
+                "la lista de gráficos"), "ciclo": ("Cycles", "el ciclo"), "conexion": ("Connections", "la conexión")}
 _SEGURO = re.compile(r'[<>:"/\\|?*]')
 INSTRUCCIONES_CONEXION = (
     "Openness V17 no puede crear la conexión HMI integrada. Hazlo UNA vez en TIA: 'Dispositivos y redes' → "
@@ -50,6 +59,8 @@ class ContenidoHmi:
     tablas_tags: list[str]
     listas_textos: list[str]
     conexiones: list[str]
+    listas_graficos: list[str]
+    ciclos: list[str]
 
 
 # --------------------------------------------------------------------------- localizar
@@ -93,6 +104,8 @@ def contenido(hmi) -> ContenidoHmi:
         tablas_tags=["/".join(r) for _, r in _recorrer(hmi.TagFolder, "TagTables")],
         listas_textos=[str(t.Name) for t in hmi.TextLists],
         conexiones=[str(c.Name) for c in hmi.Connections] or ["(ninguna visible: las integradas no se listan)"],
+        listas_graficos=[str(g.Name) for g in hmi.GraphicLists],
+        ciclos=[str(c.Name) for c in hmi.Cycles],
     )
 
 
@@ -121,7 +134,8 @@ def conectar_a_plc(sesion: SesionTia, nombre_panel: str, nombre_plc: str, subred
 
 # --------------------------------------------------------------------------- exportar / leer
 def exportar(sesion: SesionTia, hmi, carpeta: Path) -> list[str]:
-    """Pantallas, plantillas, tablas de tags, listas de textos y conexiones (no integradas) a XML."""
+    """Pantallas, plantillas, tablas de tags, listas de textos y de gráficos, ciclos, conexiones (no integradas),
+    pantalla global y vista general a XML."""
     informe, errores = [], []
     grupos = (("pantallas", hmi.ScreenFolder, "Screens"), ("plantillas", hmi.ScreenTemplateFolder, "ScreenTemplates"),
               ("tags", hmi.TagFolder, "TagTables"))
@@ -133,54 +147,151 @@ def exportar(sesion: SesionTia, hmi, carpeta: Path) -> list[str]:
             if _exportar_objeto(sesion, objeto, destino, errores):
                 cuentas[subcarpeta] += 1
     for subcarpeta, coleccion in (("listas_texto", hmi.TextLists), ("listas_graficos", hmi.GraphicLists),
-                                  ("conexiones", hmi.Connections)):
+                                  ("conexiones", hmi.Connections), ("ciclos", hmi.Cycles)):
         cuentas[subcarpeta] = sum(_exportar_objeto(sesion, o, carpeta / subcarpeta / f"{_seguro(str(o.Name))}.xml",
                                                    errores) for o in coleccion)
+    for tipo, propiedad in _SIN_NOMBRE.items():
+        objeto = getattr(hmi, propiedad, None)
+        if objeto is not None:
+            cuentas[tipo] = int(_exportar_objeto(sesion, objeto, carpeta / f"{tipo}.xml", errores))
     informe.append(f"  HMI {hmi.Name}: " + ", ".join(f"{k} {v}" for k, v in cuentas.items()))
     informe += [f"    no exportado: {e}" for e in errores]
     return informe
 
 
 def leer(sesion: SesionTia, hmi, tipo: str, nombre: str) -> str:
-    objeto = _buscar(hmi, tipo, nombre)
-    temporal = Path(tempfile.gettempdir()) / "tia_mcp" / f"hmi_{_seguro(nombre)}.xml"
-    errores: list[str] = []
-    if not _exportar_objeto(sesion, objeto, temporal, errores):
-        raise OperacionTiaFallida(f"No se pudo exportar {tipo} '{nombre}': {errores[0]}")
-    xml = temporal.read_bytes()
+    xml = xml_de(sesion, hmi, tipo, nombre).encode("utf-8")
     if tipo == "tags":
         return tabla_tags_como_texto(*leer_tabla_tags(xml))
     if tipo == "lista_textos":
         return lista_textos_como_texto(*leer_lista_textos(xml))
+    if tipo not in ("pantalla", "plantilla"):
+        return xml.decode("utf-8")
     return pantalla_como_texto(leer_pantalla(xml))
 
 
+def especificacion_de(sesion: SesionTia, hmi, tipo: str, nombre: str) -> especificacion.Leida:
+    """La pantalla o plantilla `nombre` como especificación JSON que el generador vuelve a escribir igual."""
+    if tipo not in ("pantalla", "plantilla"):
+        raise EntradaInvalida("Solo una pantalla o una plantilla se convierte en especificación (tipo='pantalla').")
+    return especificacion.de_xml(xml_de(sesion, hmi, tipo, nombre))
+
+
+def aprender_objetos(sesion: SesionTia, hmi, destino: Path, nombre: str | None = None) -> list[str]:
+    """Saca un prototipo neutro de cada tipo de objeto que aún no lo tiene, mirando la pantalla `nombre` (o todas
+    las pantallas y plantillas del panel). Los guarda en `destino`, fuera del repositorio del servidor."""
+    if nombre:
+        origenes = [xml_de(sesion, hmi, "pantalla", nombre)]
+    else:
+        origenes = []
+        for raiz, coleccion in ((hmi.ScreenFolder, "Screens"), (hmi.ScreenTemplateFolder, "ScreenTemplates")):
+            for objeto, partes in _recorrer(raiz, coleccion):
+                temporal = Path(tempfile.gettempdir()) / "tia_mcp" / f"aprender_{_seguro('_'.join(partes))}.xml"
+                if _exportar_objeto(sesion, objeto, temporal, []):
+                    origenes.append(temporal.read_text(encoding="utf-8-sig"))
+    hallados: dict = {}
+    for xml in origenes:
+        for tipo, prototipo in extraccion.de_pantalla(xml).items():
+            hallados.setdefault(tipo, prototipo)
+    return extraccion.guardar(hallados, destino, solo_nuevos=True)
+
+
+def para_revisar(sesion: SesionTia, hmi, inicial: str | None = None) -> tuple[list, revision.Panel]:
+    """Todo lo que la revisión de diseño necesita del panel: pantallas, plantillas, variables, listas e imágenes."""
+    pantallas, variables = [], []
+    for raiz, coleccion in ((hmi.ScreenFolder, "Screens"), (hmi.ScreenTemplateFolder, "ScreenTemplates")):
+        for objeto, partes in _recorrer(raiz, coleccion):
+            temporal = Path(tempfile.gettempdir()) / "tia_mcp" / f"revisar_{_seguro('_'.join(partes))}.xml"
+            if _exportar_objeto(sesion, objeto, temporal, []):
+                pantallas.append(leer_pantalla(temporal.read_bytes()))
+    for tabla, partes in _recorrer(hmi.TagFolder, "TagTables"):
+        temporal = Path(tempfile.gettempdir()) / "tia_mcp" / f"revisar_tags_{_seguro('_'.join(partes))}.xml"
+        if _exportar_objeto(sesion, tabla, temporal, []):
+            variables += leer_tabla_tags(temporal.read_bytes())[1]
+    return pantallas, revision.Panel(
+        variables=variables, listas_textos=tuple(str(t.Name) for t in hmi.TextLists),
+        imagenes=tuple(str(g.Name) for g in sesion.proyecto.Graphics), inicial=inicial)
+
+
+def tags_de_db(sesion: SesionTia, plc, nombre_db: str, conexion: str, filtro: list[str] | None = None,
+               ciclo: str = "100 ms", prefijo: str | None = None) -> tuple[list[dict], list[str]]:
+    """Variables HMI (para `generador.generar_tags`) de los datos elementales del bloque de datos `nombre_db`."""
+    leido = leer_bloque(bloques.xml_de(sesion, bloques.buscar(plc, nombre_db)))
+    if "DB" not in leido.tipo:
+        raise EntradaInvalida(f"'{nombre_db}' es un {leido.tipo}: las variables HMI salen de un bloque de datos.")
+    miembros = [m for seccion in desde_plc.SECCIONES for m in leido.interfaz.get(seccion, [])]
+    udts: dict[str, list] = {}
+
+    def cargar(lista) -> None:
+        for miembro in lista:
+            nombre = miembro.tipo.strip().strip('"')
+            if miembro.tipo.strip().startswith('"') and not miembro.hijos and nombre not in udts:
+                try:
+                    interfaz = leer_bloque(tipos.xml_de(sesion, tipos.buscar(plc, nombre))).interfaz
+                except ErrorTia:
+                    continue
+                udts[nombre] = [m for seccion in interfaz.values() for m in seccion]
+                cargar(udts[nombre])
+            cargar(miembro.hijos)
+
+    cargar(miembros)
+    return desde_plc.tags_de_db(nombre_db, miembros, conexion, udts, filtro, ciclo, prefijo)
+
+
 def xml_de(sesion: SesionTia, hmi, tipo: str, nombre: str) -> str:
+    """SimaticML del objeto, tal como lo exporta TIA. Leerlo cuenta como "visto" para poder escribir encima."""
     objeto = _buscar(hmi, tipo, nombre)
     temporal = Path(tempfile.gettempdir()) / "tia_mcp" / f"hmi_{_seguro(nombre)}.xml"
     errores: list[str] = []
     if not _exportar_objeto(sesion, objeto, temporal, errores):
         raise OperacionTiaFallida(f"No se pudo exportar {tipo} '{nombre}': {errores[0]}")
+    if tipo not in _SIN_NOMBRE:
+        vigilar.visto_hmi(sesion, hmi, tipo, objeto)
     return temporal.read_text(encoding="utf-8-sig")
 
 
+def existente(hmi, tipo: str, nombre: str):
+    """El objeto `nombre` del panel, o None si no existe todavía."""
+    try:
+        return _buscar(hmi, tipo, nombre)
+    except NoEncontrado:
+        return None
+
+
 # --------------------------------------------------------------------------- importar
-def importar(sesion: SesionTia, hmi, tipo: str, xml: str) -> list[str]:
-    """Importa (reemplazando si existe) una pantalla, plantilla, tabla de tags, lista de textos o conexión."""
+def importar(sesion: SesionTia, hmi, tipo: str, xml: str, sin_leer: bool = False) -> list[str]:
+    """Importa (reemplazando si existe) una pantalla, plantilla, tabla de tags, lista, ciclo o conexión.
+
+    Lo que ya estaba en el panel solo se reemplaza si se leyó antes en esta sesión, o con `sin_leer` (cuando el
+    usuario pidió reemplazarlo sin más)."""
     if tipo not in TIPOS_IMPORTABLES:
         raise EntradaInvalida(f"tipo '{tipo}' no válido. Usa: {', '.join(TIPOS_IMPORTABLES)}.")
-    composicion = {"pantalla": hmi.ScreenFolder.Screens, "plantilla": hmi.ScreenTemplateFolder.ScreenTemplates,
-                   "tags": hmi.TagFolder.TagTables, "lista_textos": hmi.TextLists,
-                   "conexion": hmi.Connections}[tipo]
+    if tipo not in _SIN_NOMBRE and not sin_leer:
+        for nombre in nombres_de_documento(xml):
+            anterior = existente(hmi, tipo, nombre)
+            if anterior is not None:
+                vigilar.exigir_hmi_leido(sesion, hmi, tipo, anterior)
     if tipo == "pantalla":
         _validar_numero_pantalla(sesion, hmi, xml)
     archivo = Path(tempfile.gettempdir()) / "tia_mcp" / f"importar_hmi_{tipo}.xml"
     archivo.parent.mkdir(parents=True, exist_ok=True)
     archivo.write_text(xml, encoding="utf-8")
+    origen, reemplazar = sesion.sis.FileInfo(str(archivo)), sesion.eng.ImportOptions.Override
     try:
-        importados = composicion.Import(sesion.sis.FileInfo(str(archivo)), sesion.eng.ImportOptions.Override)
+        if tipo == "global":
+            hmi.ImportScreenGlobalElements(origen, reemplazar)
+            return ["pantalla global"]
+        if tipo == "vista_general":
+            hmi.ImportScreenOverview(origen, reemplazar)
+            return ["vista general"]
+        composicion = (hmi.ScreenFolder.Screens if tipo == "pantalla"
+                       else hmi.ScreenTemplateFolder.ScreenTemplates if tipo == "plantilla"
+                       else hmi.TagFolder.TagTables if tipo == "tags" else getattr(hmi, _COLECCIONES[tipo][0]))
+        importados = list(composicion.Import(origen, reemplazar))
     except Exception as e:
         raise _error_importacion(sesion, tipo, e) from e
+    for objeto in importados:
+        vigilar.visto_hmi(sesion, hmi, tipo, objeto)
     return [str(o.Name) for o in importados]
 
 
@@ -266,13 +377,19 @@ def _recorrer(carpeta, coleccion: str, ruta: tuple[str, ...] = ()):
 def _buscar(hmi, tipo: str, nombre: str):
     origen = {"pantalla": (hmi.ScreenFolder, "Screens"), "plantilla": (hmi.ScreenTemplateFolder, "ScreenTemplates"),
               "tags": (hmi.TagFolder, "TagTables")}
-    if tipo == "lista_textos":
-        objeto = hmi.TextLists.Find(nombre)
+    if tipo in _SIN_NOMBRE:
+        objeto = getattr(hmi, _SIN_NOMBRE[tipo], None)
         if objeto is None:
-            raise NoEncontrado("la lista de textos", nombre, [str(t.Name) for t in hmi.TextLists])
+            raise NoEncontrado(f"en este panel {tipo.replace('_', ' ')}", "", None)
+        return objeto
+    if tipo in _COLECCIONES:
+        coleccion, que = getattr(hmi, _COLECCIONES[tipo][0]), _COLECCIONES[tipo][1]
+        objeto = coleccion.Find(nombre)
+        if objeto is None:
+            raise NoEncontrado(que, nombre, [str(o.Name) for o in coleccion])
         return objeto
     if tipo not in origen:
-        raise EntradaInvalida(f"tipo '{tipo}' no válido para leer. Usa: pantalla, plantilla, tags, lista_textos.")
+        raise EntradaInvalida(f"tipo '{tipo}' no válido para leer. Usa: {', '.join(TIPOS_LEGIBLES)}.")
     todos = list(_recorrer(*origen[tipo]))
     for objeto, partes in todos:
         if nombre in (str(objeto.Name), "/".join(partes)):

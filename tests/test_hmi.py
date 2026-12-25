@@ -96,7 +96,7 @@ def test_lineas_usan_coordenadas_de_inicio_y_fin():
 @pytest.mark.parametrize("objeto, mensaje", [
     ({"tipo": "pulsador"}, "no soportado"),
     ({"tipo": "boton", "fondo": "300, 0, 0"}, "Color no válido"),
-    ({"tipo": "boton", "al_click": [["Logoff"]]}, "no soportada"),
+    ({"tipo": "boton", "al_click": [["FuncionInventada"]]}, "no soportada"),
     ({"tipo": "campo_es"}, "Falta `tag`"),
 ])
 def test_especificaciones_invalidas(objeto, mensaje):

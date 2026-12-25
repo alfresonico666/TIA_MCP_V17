@@ -78,6 +78,26 @@ def exigir_sobrescribibles(sesion: SesionTia, plc, nombres: Iterable[str]) -> No
         sesion.vigilancia.exigir_sobrescribible(ruta, _clave(plc, objeto), _sello(objeto))
 
 
+# --------------------------------------------------------------------------- objetos de un panel HMI
+_LEER_HMI = ("Léelo antes (tia_hmi action='leer' o 'especificacion') y trabaja sobre lo que hay. Solo si el usuario "
+             "pidió reemplazarlo sin más: repite con sobrescribir=true.")
+
+
+def visto_hmi(sesion: SesionTia, hmi, tipo: str, objeto) -> None:
+    """El agente acaba de leer (o de escribir) esta pantalla, plantilla, tabla de variables o lista del panel."""
+    sesion.vigilancia.visto(ruta_proyecto(sesion.proyecto), _clave_hmi(hmi, tipo, objeto), _sello(objeto))
+
+
+def exigir_hmi_leido(sesion: SesionTia, hmi, tipo: str, objeto) -> None:
+    """Antes de importar encima de un objeto del panel que ya existe: tiene que haberse leído en esta sesión."""
+    sesion.vigilancia.exigir_leido(ruta_proyecto(sesion.proyecto), _clave_hmi(hmi, tipo, objeto), _sello(objeto),
+                                   _LEER_HMI)
+
+
+def _clave_hmi(hmi, tipo: str, objeto) -> str:
+    return f"{hmi.Name}/{tipo} {objeto.Name}"
+
+
 # --------------------------------------------------------------------------- informes
 def resumen(sesion: SesionTia) -> str:
     """Una línea para `tia_sesion estado`: dónde está el respaldo y la bitácora del proyecto activo."""

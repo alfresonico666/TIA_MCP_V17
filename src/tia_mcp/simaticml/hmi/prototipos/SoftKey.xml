@@ -1,0 +1,8 @@
+<Hmi.Screen.SoftKey ID="126" CompositionName="SoftKeys">
+  <AttributeList>
+    <GlobalAssignment>true</GlobalAssignment>
+    <KeyCode>220</KeyCode>
+    <LEDTagBitNumber>0</LEDTagBitNumber>
+    <ObjectName>PROTOTIPO</ObjectName>
+  </AttributeList>
+</Hmi.Screen.SoftKey>

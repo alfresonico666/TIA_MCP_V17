@@ -85,7 +85,7 @@ Habla con Claude en lenguaje natural, por ejemplo:
 - *"Te dejé la medición del Trace en `salida\cilindro.csv`: ¿cuánto tarda el sensor desde la orden?"*
 - *"Busca los equipos de la red y dime cuál falta por nombrar; ponle `variador-bomba` al que parpadee"*
 
-### Herramientas (18 herramientas, 115 acciones)
+### Herramientas (19 herramientas, 135 acciones)
 
 | Herramienta | Para qué |
 |---|---|
@@ -103,7 +103,8 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `tia_libreria` | Librerías globales (solo lectura) y del proyecto: contenido, copiar al PLC, guardar copias maestras |
 | `tia_analisis` | Referencias cruzadas, árbol de llamadas, diagnóstico, código limpio |
 | `tia_conocimiento` | Aprender de proyectos anteriores (PLC + HMI) y leer su perfil de estilo |
-| `tia_hmi` | Paneles HMI: agregar, red, pantallas/tags/listas desde JSON, leer diseño, vista previa PNG, compilar, exportar |
+| `tia_hmi` | Paneles HMI: pantallas, plantillas, variables y listas desde JSON, leer a JSON, revisión de diseño, mapa, estilo, vista previa PNG, compilar, exportar |
+| `tia_hmi_proyecto` | HMI a nivel de proyecto: librería base, idiomas, textos, imágenes, avisos por Excel, captura del simulador |
 | `tia_online` | Solo lectura, con el usuario ya en línea: TIA abiertos, estado de conexión, comparación proyecto ↔ PLC, captura de la ventana |
 | `tia_trace` | Medición de Trace exportada a CSV: formato, resumen, flancos, tiempo entre señales, respuesta al escalón |
 | `tia_dcp` | Equipos PROFINET reales: tarjetas de red, buscar, comparar con el proyecto, parpadear, dar el nombre de dispositivo |

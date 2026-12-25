@@ -163,5 +163,11 @@ Tag git + GitHub Release `vN_DescripcionSinEspaciosNiAcentos` (ej. `v1_ServidorM
   `family`. La librería no tiene cierre público: `dcp.conexion` cierra su socket al terminar cada operación.
 - Importar tags HMI externos cuya conexión NO existe **cierra la instancia de TIA** (no solo falla): nunca
   "tantear"; `crear_tags` exige `conexion_confirmada=true`. Guardar el proyecto antes de pasos HMI arriesgados.
+- HMI v13 (**falta probar en TIA**): los hijos de un objeto se exportan por orden alfabético de `CompositionName`
+  y los eventos por nombre; las animaciones, en orden de creación. Textos con formato llevan siempre
+  `<body><p>` (también vacíos; salto de línea = `<br/>`). Parámetro de función sin asignar =
+  `<Value TargetID="#0"/>`. Un error fuera de `ctx.ejecutar` llega al agente sin mensaje: toda acción, también
+  las que no usan TIA, pasa por `ctx.ejecutar`. Prototipos aprendidos en esta PC: carpeta `_prototipos_hmi` del
+  conocimiento (nunca en el repo). Avisos, recetas y usuarios no tienen API.
 - `Hmi.Screen.Screen` no expone `Number` por GetAttribute: se lee del export. Números de pantalla únicos.
 - Valores válidos de `FlashingType` en rangos de apariencia: `No`, `Medium` (no `Yes`).

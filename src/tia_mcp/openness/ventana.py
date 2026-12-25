@@ -32,7 +32,7 @@ class _CabeceraBitmap(ctypes.Structure):
 
 def capturar_proceso(pid: int, carpeta: Path) -> Path:
     """Guarda en `carpeta` la ventana principal del proceso `pid` y devuelve la ruta del PNG."""
-    ventana = _ventana_principal(pid)
+    ventana = ventana_principal(pid)
     if not ventana:
         raise EntradaInvalida(f"El proceso {pid} no tiene ventana visible (¿TIA sin interfaz?).")
     carpeta.mkdir(parents=True, exist_ok=True)
@@ -71,7 +71,7 @@ def capturar(ventana: int, destino: Path) -> Path:
     return destino
 
 
-def _ventana_principal(pid: int) -> int:
+def ventana_principal(pid: int) -> int:
     """Ventana visible, con título y sin dueña, más grande del proceso."""
     usuario, _ = _apis()
     mejores: list[tuple[int, int]] = []

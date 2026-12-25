@@ -255,6 +255,34 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
 | Visor de alarmas, popups, alarmas HMI | ❌ | No soportados por Openness en paneles Basic |
 | WinCC Unified, RT Professional | ❌ | Otra API |
 
+## 8.1 HMI completo (v13) — `tia_hmi`, `tia_hmi_proyecto`
+
+Todo lo de esta tabla está escrito y pasa el linter y las pruebas que ya existían, pero **no se ha probado contra
+TIA Portal** y sus pruebas automáticas propias están por escribir. Lo comprobado sin TIA: 34 de 34 pantallas y
+plantillas reales salen idénticas tras leerlas a JSON y volver a generarlas.
+
+| Función | Estado | Notas |
+|---|---|---|
+| Generador por prototipos: cualquier objeto con prototipo, `atributos`, `enlaces`, `propiedades`, `textos`, `capa` | ⏳ | Prototipos neutros sacados de exportaciones reales; lo no visto en una exportación sale con aviso |
+| Objetos nuevos: barra, visor de gráficos, botón gráfico e invisible, teclas de función, eventos de pantalla | ⏳ | |
+| Animaciones: apariencia por rangos, visibilidad, movimiento horizontal y vertical | ⏳ | |
+| Textos en varios idiomas y de varias líneas; plantillas (`crear_plantilla`) | ⏳ | El enlace pantalla → plantilla no se ha visto en una exportación |
+| Todas las funciones de sistema de Basic (`funciones`): 96, leídas de la ayuda de WinCC instalada | ⏳ | 12 vistas en exportaciones reales; el resto se genera con la misma regla |
+| `especificacion`: pantalla o plantilla existente → JSON que la regenera igual | ⏳ | Dice lo que no pudo convertir |
+| `aprender_objetos`: prototipos de tipos nuevos desde una pantalla del usuario o un panel exportado | ⏳ | Se guardan en la carpeta de conocimiento, fuera del repo |
+| Variables HMI: absolutas, modo de adquisición, escala lineal, valor inicial; `tags_de_db` desde un DB del PLC | ⏳ | Los arreglos no se expanden |
+| Listas de textos con rangos; lectura y exportación de listas de gráficos, ciclos, pantalla global y vista general | ⏳ | |
+| `revisar`, `mapa`, `estilo`: revisión de diseño, navegación y perfil de estilo (panel, JSON o carpeta exportada) | ⏳ | Sin TIA para JSON y carpetas |
+| `vista_previa` con `estado`: colores y visibilidad como con las variables en 0 o 1 | ⏳ | |
+| `juego_base` y `bloque_equipo` (motor, válvula, analógica, PID) | ⏳ | Rejillas de 480×272 y 800×480 |
+| No pisar pantallas, plantillas, tablas ni listas que ya estaban sin leerlas (`sobrescribir`) | ⏳ | |
+| `tia_hmi_proyecto desde_libreria`: panel, grupo PLC + panel, pantalla, plantilla o tabla desde una copia maestra | ⏳ | Vía para conexión HMI, pantalla inicial, visor de avisos, usuarios |
+| Idiomas del proyecto, exportar e importar textos para traducir | ⏳ | |
+| `importar_imagen` a los gráficos del proyecto | ⏳ | Aprende el formato de una imagen ya exportada por TIA |
+| `avisos`: un bit por aviso, SCL del DB y la función, variables HMI y Excel para el editor de TIA | ⏳ | El Excel parte de uno exportado por el usuario; lo importa él |
+| `captura_simulador`: PNG del simulador del panel | ⏳ | Lo arranca el usuario |
+| Avisos HMI, recetas y usuarios por API | ❌ | Openness V17 no los tiene. Recetas: estructura a mano en el editor; contraseñas, siempre el usuario |
+
 ## 9. Aprender de proyectos anteriores — `tia_conocimiento`
 
 | Función | Estado | Notas |
@@ -330,10 +358,8 @@ presente.
 
 ## 14. Planeado 🗺️
 
-- **v13, HMI completo de inicio a fin:** todos los objetos, eventos y funciones de un KTP Basic, plantillas y pantalla
-  global, variables HMI completas, listas de gráficos e imágenes, traducciones, avisos y recetas (por Excel para el
-  editor de TIA), revisión automática del diseño, mapa de navegación y arranque sin pasos manuales desde una
-  librería base.
+- **Cierre de v13:** pruebas automáticas de los módulos HMI nuevos, banco `scripts/banco_hmi.py`, muestrario y
+  librería base del usuario, generación de listas de gráficos y del CSV de recetas (falta una exportación real).
 - Librería global propia del equipo (crearla, publicar versiones, actualizar proyectos).
 - Plantillas propias de bloques KOP a partir de proyectos aprendidos.
 
@@ -353,6 +379,7 @@ presente.
 | v10_TraceYDcp | Herramienta nueva `tia_trace`: lee una medición de Trace exportada a CSV y calcula tiempos entre señales, pulsos y la respuesta a un escalón (también el modelo del proceso). Herramienta nueva `tia_dcp`: buscar equipos PROFINET en la red, compararlos con el proyecto, hacer parpadear uno y darle su nombre de dispositivo con la MAC confirmada. Nunca cambia la IP, ni un CPU, ni restablece de fábrica |
 | v11_TecnologiaYLibrerias | Ejes de posicionamiento y tablas de órdenes; los objetos tecnológicos se crean sin tener que saber la versión; se cambian varios parámetros a la vez con el tipo exacto de cada uno. Herramienta nueva `tia_libreria`: abrir librerías globales en solo lectura (LGF), ver su contenido, copiar bloques y tipos al PLC y guardar copias maestras en la librería del proyecto |
 | v12_Robustez | Respaldo automático del proyecto antes del primer cambio, bitácora de cambios por proyecto (`tia_proyecto bitacora`), protección de bloques y UDT que ya estaban (leer antes de escribir encima o borrar; aviso si cambiaron en TIA), y no perder cambios sin guardar al cerrar o desconectar |
+| v13_HmiCompleto | HMI de inicio a fin (sección 8.1): generador por prototipos, todas las funciones de sistema, lector a JSON, revisión de diseño, mapa, estilo, bloques de equipo y juego base, variables desde un DB, plantillas, y la herramienta nueva `tia_hmi_proyecto` (librería base, idiomas, textos, imágenes, avisos por Excel, captura del simulador). Dependencia nueva: `openpyxl`. Publicada sin pruebas propias ni prueba en TIA |
 
 ## Pendiente de prueba en TIA real
 
@@ -369,3 +396,4 @@ Se prueba todo junto al final; hasta entonces no cuenta como comprobado.
 | v11 | Objetos tecnológicos sin indicar versión, eje y tabla de órdenes, escritura de parámetros de cada tipo, compilación con un eje | `scripts/banco_tecnologia.py` |
 | v11 | Librería del proyecto (guardar y copiar) y una librería global en solo lectura: abrir, contenido, copiar un bloque y compilarlo | `scripts/banco_tecnologia.py --libreria <archivo .al17>` (la LGF) |
 | v12 | Respaldo antes del primer cambio (que `Archive` funcione en ese momento), bitácora, bloque que no se pisa ni se borra sin leerlo, dos escrituras seguidas sin falsa alarma (fecha de cambio que da TIA), desconectar con cambios sin guardar | `scripts/banco_robustez.py` |
+| v13 | Todo lo de la sección 8.1: importar y compilar cada objeto, evento, función y animación; plantilla y su enlace; copias maestras de panel y de grupo; idiomas y textos; imagen; variables desde un DB; no pisar pantallas; Excel de avisos en el editor; captura del simulador | Banco `scripts/banco_hmi.py` (por escribir) con un KTP400 y un KTP700; con el usuario: librería base, muestrario, importar el Excel y simulador |

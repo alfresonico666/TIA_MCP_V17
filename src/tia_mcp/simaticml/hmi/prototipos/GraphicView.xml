@@ -1,0 +1,21 @@
+<Hmi.Screen.GraphicView ID="2C" CompositionName="ScreenItems">
+  <AttributeList>
+    <AutoSizing>StretchPicture</AutoSizing>
+    <BackColor>173, 174, 181</BackColor>
+    <BackFillStyle>Transparent</BackFillStyle>
+    <BorderColor>0, 0, 0</BorderColor>
+    <BorderWidth>0</BorderWidth>
+    <EdgeStyle>Solid</EdgeStyle>
+    <FitToLargest>false</FitToLargest>
+    <Flashing>None</Flashing>
+    <Height>101</Height>
+    <Left>0</Left>
+    <ObjectName>PROTOTIPO</ObjectName>
+    <TabIndex>-1</TabIndex>
+    <Top>0</Top>
+    <TransparentColor>255, 0, 255</TransparentColor>
+    <UseTransparentColor>false</UseTransparentColor>
+    <Width>130</Width>
+  </AttributeList>
+  <ObjectList/>
+</Hmi.Screen.GraphicView>

@@ -201,7 +201,7 @@ def _global_abierta(sesion: SesionTia, nombre: str):
 
 def _copias(carpeta, ruta: str) -> Iterator[Elemento]:
     for copia in carpeta.MasterCopies:
-        partes = [f"{d.ContentName}: {_clase(d.ContentType)}" for d in copia.ContentDescriptions]
+        partes = [f"{d.ContentName}: {clase_de(d.ContentType)}" for d in copia.ContentDescriptions]
         yield Elemento(f"{ruta}{copia.Name}", False, "; ".join(partes) or "vacía", copia)
     for sub in carpeta.Folders:
         yield from _copias(sub, f"{ruta}{sub.Name}/")
@@ -223,7 +223,7 @@ def _copiar_maestra(plc, elemento: Elemento, carpeta: str | None) -> str:
         raise EntradaInvalida(
             f"La copia maestra '{elemento.ruta}' agrupa {len(descripciones)} objetos ({elemento.detalle}). Openness "
             f"solo copia las de un objeto: arrástrala en TIA desde la librería, o pide copias sueltas.")
-    nombre, clase = str(descripciones[0].ContentName), _clase(descripciones[0].ContentType)
+    nombre, clase = str(descripciones[0].ContentName), clase_de(descripciones[0].ContentType)
     if clase in _BLOQUES:
         _exigir_libre(bloques.buscar_o_nada(plc, nombre), "el bloque", nombre)
         creado = bloques.grupo_por_ruta(plc, carpeta, crear=True).Blocks.CreateFrom(elemento.objeto)
@@ -282,7 +282,7 @@ def _exigir_libre(existente, que: str, nombre: str) -> None:
                               f"copiarlo; si es otro, renómbralo o bórralo antes.")
 
 
-def _clase(tipo_net) -> str:
+def clase_de(tipo_net) -> str:
     return str(getattr(tipo_net, "Name", tipo_net) or "?")
 
 

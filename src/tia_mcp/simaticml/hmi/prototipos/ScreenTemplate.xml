@@ -1,0 +1,21 @@
+<Hmi.Screen.ScreenTemplate ID="0">
+  <AttributeList>
+    <ActiveLayer>0</ActiveLayer>
+    <BackColor>182, 182, 182</BackColor>
+    <GridColor>0, 0, 0</GridColor>
+    <Height>272</Height>
+    <Name>PROTOTIPO</Name>
+    <SetTabOrderInFront>true</SetTabOrderInFront>
+    <Width>480</Width>
+  </AttributeList>
+  <ObjectList>
+    <Hmi.Screen.ScreenLayer ID="1" CompositionName="Layers">
+      <AttributeList>
+        <Index>0</Index>
+        <Name/>
+        <VisibleES>true</VisibleES>
+      </AttributeList>
+      <ObjectList/>
+    </Hmi.Screen.ScreenLayer>
+  </ObjectList>
+</Hmi.Screen.ScreenTemplate>

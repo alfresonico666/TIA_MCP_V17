@@ -2,7 +2,8 @@
 
 Sirve para revisar el diseño (posiciones, colores, textos, solapes) antes de importar, documentar el proyecto
 y mostrárselo al usuario. Es una aproximación: los objetos animados se dibujan en el estado del primer rango
-(`estado`=0 por defecto) o en el que se pida.
+(`estado`=0 por defecto) o en el que se pida; una imagen se dibuja como un marco con su nombre, y un objeto que
+el dibujante no conoce, como un marco punteado con su tipo.
 """
 from __future__ import annotations
 
@@ -13,6 +14,8 @@ from PIL import Image, ImageDraw, ImageFont
 from .lector import ObjetoHmi, PantallaHmi, leer_pantalla
 
 _FUENTES = Path(r"C:\Windows\Fonts")
+_CAJAS = ("Rectangle", "Button", "IOField", "SymbolicIOField", "DateTimeField", "TextField")
+_GRIS = (150, 150, 150)
 
 
 def png_de_xml(xml: str | bytes, destino: Path, escala: int = 2, estado: int | None = None) -> Path:
@@ -23,18 +26,27 @@ def dibujar(pantalla: PantallaHmi, destino: Path, escala: int = 2, estado: int |
     ancho, alto = (pantalla.ancho or 480) * escala, (pantalla.alto or 272) * escala
     imagen = Image.new("RGB", (ancho, alto), _rgb(pantalla.fondo, (0, 0, 0)))
     lienzo = ImageDraw.Draw(imagen)
-    for objeto in pantalla.objetos:  # orden de capa = orden en el XML
-        _dibujar_objeto(lienzo, objeto, escala, estado)
+    for objeto in sorted(pantalla.objetos, key=lambda o: o.capa):  # dentro de una capa, el orden del XML
+        if _se_ve(objeto, estado):
+            _dibujar_objeto(lienzo, objeto, escala, estado)
     destino.parent.mkdir(parents=True, exist_ok=True)
     imagen.save(destino)
     return destino
+
+
+def _se_ve(o: ObjetoHmi, estado: int | None) -> bool:
+    """Sin `estado` se dibuja todo; con él, lo que estaría a la vista si todas las variables valieran `estado`."""
+    if estado is None or o.visible_en is None:
+        return True
+    desde, hasta, visible = o.visible_en
+    return (desde <= estado <= hasta) == visible
 
 
 def _dibujar_objeto(d: ImageDraw.ImageDraw, o: ObjetoHmi, k: int, estado: int | None) -> None:
     c = o.crudos
     caja = (o.x * k, o.y * k, (o.x + o.ancho) * k, (o.y + o.alto) * k)
     fondo, texto_color = _colores(o, estado)
-    transparente = c.get("BackFillStyle") == "Transparent"
+    transparente = c.get("BackFillStyle") == "Transparent" or (o.tipo == "Button" and c.get("Mode") == "Invisible")
     borde = _rgb(c.get("BorderColor"), None)
     grosor = int(c.get("BorderWidth") or 0) * k
     radio = int(c.get("CornerRadius") or c.get("RoundCornerWidth") or 0) * k
@@ -45,8 +57,16 @@ def _dibujar_objeto(d: ImageDraw.ImageDraw, o: ObjetoHmi, k: int, estado: int | 
     if o.tipo == "Circle":
         d.ellipse(caja, fill=None if transparente else fondo, outline=borde, width=max(grosor, 1 if borde else 0))
         return
-    if o.tipo in ("Rectangle", "Button", "IOField", "SymbolicIOField", "DateTimeField", "TextField") and (
-            not transparente or (grosor and borde)):
+    if o.tipo == "Bar":
+        _barra(d, o, caja, k, estado)
+        return
+    if o.tipo == "GraphicView":
+        _marco(d, caja, k, o.enlaces.get("Picture", "imagen"), punteado=False)
+        return
+    if o.tipo not in _CAJAS:
+        _marco(d, caja, k, o.tipo, punteado=True)
+        return
+    if not transparente or (grosor and borde):
         d.rounded_rectangle(caja, radius=min(radio, (caja[3] - caja[1]) // 2),
                             fill=None if transparente else fondo,
                             outline=borde if grosor else None, width=grosor)
@@ -57,12 +77,46 @@ def _dibujar_objeto(d: ImageDraw.ImageDraw, o: ObjetoHmi, k: int, estado: int | 
         _texto(d, caja, contenido, fuente, texto_color, centrado, derecha=c.get("HorizontalAlignment") == "Right")
 
 
+def _barra(d: ImageDraw.ImageDraw, o: ObjetoHmi, caja, k: int, estado: int | None) -> None:
+    """Una barra llena al 60 % (o al valor de `estado`, entre su mínimo y su máximo)."""
+    c = o.crudos
+    d.rectangle(caja, fill=_rgb(c.get("BarBackColor"), (224, 224, 224)), outline=_rgb(c.get("BorderColor"), _GRIS))
+    minimo, maximo = _decimal(c.get("MinimumValue"), 0.0), _decimal(c.get("MaximumValue"), 100.0)
+    lleno = 0.6 if estado is None or maximo <= minimo else min(1.0, max(0.0, (estado - minimo) / (maximo - minimo)))
+    x0, y0, x1, y1 = caja
+    color = _rgb(c.get("ForeColor"), (0, 112, 192))
+    orientacion = c.get("BarOrientation", "Up")
+    if orientacion in ("Up", "Down"):
+        alto = (y1 - y0) * lleno
+        d.rectangle((x0, y1 - alto, x1, y1) if orientacion == "Up" else (x0, y0, x1, y0 + alto), fill=color)
+    else:
+        ancho = (x1 - x0) * lleno
+        d.rectangle((x0, y0, x0 + ancho, y1) if orientacion == "Right" else (x1 - ancho, y0, x1, y1), fill=color)
+
+
+def _marco(d: ImageDraw.ImageDraw, caja, k: int, rotulo: str, punteado: bool) -> None:
+    x0, y0, x1, y1 = caja
+    if punteado:
+        paso = 6 * k
+        for x in range(int(x0), int(x1), paso):
+            d.line((x, y0, min(x + paso // 2, x1), y0), fill=_GRIS, width=k)
+            d.line((x, y1, min(x + paso // 2, x1), y1), fill=_GRIS, width=k)
+        for y in range(int(y0), int(y1), paso):
+            d.line((x0, y, x0, min(y + paso // 2, y1)), fill=_GRIS, width=k)
+            d.line((x1, y, x1, min(y + paso // 2, y1)), fill=_GRIS, width=k)
+    else:
+        d.rectangle(caja, outline=_GRIS, width=k)
+        d.line((x0, y0, x1, y1), fill=_GRIS, width=1)
+        d.line((x0, y1, x1, y0), fill=_GRIS, width=1)
+    _texto(d, caja, rotulo, _fuente("8", k), _GRIS, centrado=True)
+
+
 def _colores(o: ObjetoHmi, estado: int | None) -> tuple[tuple, tuple]:
     fondo = _rgb(o.crudos.get("BackColor"), (200, 200, 200))
     texto = _rgb(o.crudos.get("ForeColor"), (0, 0, 0))
     if o.rangos:
         elegido = next((r for r in o.rangos if estado is not None and r[0] == str(estado)), o.rangos[0])
-        fondo = _rgb(elegido[1], fondo)
+        fondo, texto = _rgb(elegido[1], fondo), _rgb(elegido[2], texto)
     return fondo, texto
 
 
@@ -75,6 +129,8 @@ def _texto_a_mostrar(o: ObjetoHmi) -> str:
     if o.tipo == "DateTimeField":
         fecha, hora = o.crudos.get("ShowDate") == "true", o.crudos.get("ShowTime") == "true"
         return " ".join(p for p, v in (("07/11/2026", fecha), ("12:00:00", hora)) if v)
+    if o.tipo == "Button" and not o.texto and o.enlaces.get("PictureOff"):
+        return f"[{o.enlaces['PictureOff']}]"
     return o.texto.split(" / ")[0] if o.texto else ""
 
 
@@ -103,9 +159,27 @@ def _fuente(descripcion: str, k: int):
         return ImageFont.load_default()
 
 
+def medir_texto(contenido: str, descripcion_fuente: str) -> tuple[int, int]:
+    """(ancho, alto) en píxeles del panel que ocupa un texto con esa fuente: para saber si cabe en su objeto."""
+    lienzo = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    fuente = _fuente(descripcion_fuente, 1)
+    ancho = alto = 0
+    for linea in contenido.split("\n"):
+        caja = lienzo.textbbox((0, 0), linea or " ", font=fuente)
+        ancho, alto = max(ancho, caja[2] - caja[0]), alto + (caja[3] - caja[1]) + 2
+    return int(ancho), int(alto)
+
+
 def _rgb(texto: str | None, por_defecto):
     try:
         partes = tuple(int(p) for p in str(texto).split(","))
         return partes if len(partes) == 3 else por_defecto
+    except (TypeError, ValueError):
+        return por_defecto
+
+
+def _decimal(texto: str | None, por_defecto: float) -> float:
+    try:
+        return float(texto)
     except (TypeError, ValueError):
         return por_defecto

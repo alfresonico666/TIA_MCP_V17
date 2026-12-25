@@ -126,6 +126,23 @@ class Vigilancia:
                     f"action='leer') y trabaja sobre lo que hay. Solo si el usuario pidió reemplazarlo o quitarlo "
                     f"sin más: tia_programar con sobrescribir=true.")
             return
+        self._exigir_sin_cambios(estado, clave, sello_actual)
+
+    def exigir_leido(self, proyecto: Path, clave: str, sello_actual: str | None, como_leer: str) -> None:
+        """Para lo que no se anota al primer cambio (objetos de un panel) y ya existe: tiene que haberse leído o
+        escrito en esta sesión. En un proyecto creado en esta sesión no hay nada ajeno que cuidar."""
+        estado = self.de(proyecto)
+        if estado.previos is None or estado.origen == NUEVO:
+            return
+        if clave not in estado.sellos:
+            raise CambioAjeno(
+                f"'{clave.split('/', 1)[-1]}' ya está en el proyecto y no se ha leído en esta sesión: escribir "
+                f"encima destruiría el trabajo de otra persona. {como_leer}")
+        self._exigir_sin_cambios(estado, clave, sello_actual)
+
+    @staticmethod
+    def _exigir_sin_cambios(estado: EstadoProyecto, clave: str, sello_actual: str | None) -> None:
+        nombre = clave.split("/", 1)[-1]
         leido = estado.sellos[clave]
         if leido is not None and sello_actual is not None and leido != sello_actual:
             raise CambioAjeno(

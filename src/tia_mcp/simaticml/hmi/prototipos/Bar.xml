@@ -1,0 +1,68 @@
+<Hmi.Screen.Bar ID="2E" CompositionName="ScreenItems">
+  <AttributeList>
+    <BackColor>128, 128, 0</BackColor>
+    <BarBackColor>0, 255, 255</BarBackColor>
+    <BarEdgeStyle>Solid</BarEdgeStyle>
+    <BarOrientation>Up</BarOrientation>
+    <BorderBackColor>255, 153, 0</BorderBackColor>
+    <BorderColor>51, 51, 51</BorderColor>
+    <BorderWidth>4</BorderWidth>
+    <CompatibilityMode>false</CompatibilityMode>
+    <CornerRadius>12</CornerRadius>
+    <CountSubDivisions>5</CountSubDivisions>
+    <EdgeStyle>Solid</EdgeStyle>
+    <Flashing>None</Flashing>
+    <FlashingOnLimitViolation>false</FlashingOnLimitViolation>
+    <ForeColor>255, 255, 0</ForeColor>
+    <Height>133</Height>
+    <IntegerDigits>3</IntegerDigits>
+    <LargeTickLabelingStep>1</LargeTickLabelingStep>
+    <Left>0</Left>
+    <MaximumValue>100</MaximumValue>
+    <MinimumValue>0</MinimumValue>
+    <ObjectName>PROTOTIPO</ObjectName>
+    <Precision>0</Precision>
+    <RangeLower1Color>241, 161, 44</RangeLower1Color>
+    <RangeLower1Enabled>false</RangeLower1Enabled>
+    <RangeLower2Color>241, 161, 44</RangeLower2Color>
+    <RangeLower2Enabled>false</RangeLower2Enabled>
+    <RangeNormalColor>56, 195, 70</RangeNormalColor>
+    <RangeNormalEnabled>true</RangeNormalEnabled>
+    <RangeUpper1Color>241, 161, 44</RangeUpper1Color>
+    <RangeUpper1Enabled>false</RangeUpper1Enabled>
+    <RangeUpper2Color>237, 88, 97</RangeUpper2Color>
+    <RangeUpper2Enabled>false</RangeUpper2Enabled>
+    <ScaleColor>0, 0, 0</ScaleColor>
+    <ScaleGradation>25</ScaleGradation>
+    <ScaleLabelingDoubleLined>false</ScaleLabelingDoubleLined>
+    <ScalePosition>LeftUp</ScalePosition>
+    <SegmentColoring>Segmented</SegmentColoring>
+    <ShowLimitLines>false</ShowLimitLines>
+    <ShowLimitMarkers>false</ShowLimitMarkers>
+    <ShowLimitRanges>false</ShowLimitRanges>
+    <ShowProcessValue>false</ShowProcessValue>
+    <ShowScale>true</ShowScale>
+    <ShowTickLabels>true</ShowTickLabels>
+    <TabIndex>-1</TabIndex>
+    <Top>0</Top>
+    <Unit/>
+    <UseAutoScaling>false</UseAutoScaling>
+    <UseDesignColorSchema>false</UseDesignColorSchema>
+    <UseExponentialFormat>false</UseExponentialFormat>
+    <Width>75</Width>
+  </AttributeList>
+  <ObjectList>
+    <Hmi.Globalization.MultiLingualFont ID="2F" CompositionName="Font">
+      <ObjectList>
+        <Hmi.Globalization.FontItem ID="30" CompositionName="Items">
+          <AttributeList>
+            <Culture>en-US</Culture>
+            <FontFamily>Tahoma</FontFamily>
+            <FontSize>11</FontSize>
+            <FontStyle>Bold</FontStyle>
+          </AttributeList>
+        </Hmi.Globalization.FontItem>
+      </ObjectList>
+    </Hmi.Globalization.MultiLingualFont>
+  </ObjectList>
+</Hmi.Screen.Bar>

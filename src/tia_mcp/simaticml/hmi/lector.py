@@ -22,6 +22,8 @@ _ATRIBUTOS_RESUMEN = ("BackColor", "ForeColor", "BorderColor", "BorderWidth", "C
 class Evento:
     nombre: str                       # Click, Press, Release, Loaded...
     funciones: list[str] = field(default_factory=list)   # "SetBit(Cmd_Marcha)", "ActivateScreen(HOME)"
+    # (función, parámetro, objeto al que apunta); el destino vacío es un parámetro que quedó sin asignar
+    destinos: list[tuple[str, str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -40,6 +42,20 @@ class ObjetoHmi:
     tags: list[str] = field(default_factory=list)          # tags de proceso / enlaces
     crudos: dict[str, str] = field(default_factory=dict)   # todos los atributos tal como los exporta TIA
     rangos: list[tuple[str, str, str]] = field(default_factory=list)  # (valor, fondo, texto) de RangeAppearance
+    capa: int = 0
+    enlaces: dict[str, str] = field(default_factory=dict)       # Picture, TextList, Authorization...
+    propiedades: dict[str, str] = field(default_factory=dict)   # propiedad conectada -> variable
+    variables: list[str] = field(default_factory=list)          # las de animaciones y propiedades
+    visible_en: tuple[float, float, bool] | None = None         # visibilidad animada: (desde, hasta, visible)
+    textos: dict[str, dict[str, str]] = field(default_factory=dict)   # composición -> idioma -> texto
+
+
+@dataclass
+class TeclaHmi:
+    nombre: str                       # Softkey_F1
+    codigo: str
+    es_global: bool
+    eventos: list[Evento] = field(default_factory=list)
 
 
 @dataclass
@@ -52,6 +68,8 @@ class PantallaHmi:
     fondo: str
     plantilla: str = ""
     objetos: list[ObjetoHmi] = field(default_factory=list)
+    eventos: list[Evento] = field(default_factory=list)
+    teclas: list[TeclaHmi] = field(default_factory=list)
 
 
 @dataclass
@@ -63,6 +81,7 @@ class TagHmi:
     acceso: str = ""                  # Symbolic | Absolute
     direccion: str = ""
     ciclo: str = ""
+    adquisicion: str = ""             # Visible | Continuous
 
 
 # --------------------------------------------------------------------------- pantallas
@@ -76,21 +95,34 @@ def leer_pantalla(xml: str | bytes) -> PantallaHmi:
         tipo=local(nodo).removeprefix(_PREFIJO_OBJETO), nombre=texto(attrs, "Name"),
         numero=texto(attrs, "Number"), ancho=_entero(texto(attrs, "Width")), alto=_entero(texto(attrs, "Height")),
         fondo=texto(attrs, "BackColor"), plantilla=_enlace(nodo, "Template"))
-    for obj in _objetos_de(nodo):
-        pantalla.objetos.append(_leer_objeto(obj))
+    for obj, capa in _objetos_de(nodo):
+        objeto = _leer_objeto(obj)
+        objeto.capa = capa
+        pantalla.objetos.append(objeto)
+    for directo in hijos_todos(hijo(nodo, "ObjectList")):
+        if local(directo) == "Hmi.Event.Event":
+            pantalla.eventos.append(_leer_evento(directo))
+        elif local(directo) == "Hmi.Screen.SoftKey":
+            atributos = hijo(directo, "AttributeList")
+            pantalla.teclas.append(TeclaHmi(
+                nombre=texto(atributos, "ObjectName"), codigo=texto(atributos, "KeyCode"),
+                es_global=texto(atributos, "GlobalAssignment") == "true",
+                eventos=[_leer_evento(e) for e in hijos_todos(hijo(directo, "ObjectList"))
+                         if local(e) == "Hmi.Event.Event"]))
     return pantalla
 
 
 def _objetos_de(nodo):
-    """Objetos de la pantalla: cuelgan de las capas (Hmi.Screen.ScreenLayer, CompositionName='Layers')."""
+    """(objeto, capa) de la pantalla: cuelgan de las capas (Hmi.Screen.ScreenLayer, CompositionName='Layers')."""
     for capa in hijos_todos(hijo(nodo, "ObjectList")):
         if local(capa) != "Hmi.Screen.ScreenLayer":
             if local(capa).startswith(_PREFIJO_OBJETO) and capa.get("CompositionName") == "ScreenItems":
-                yield capa
+                yield capa, 0
             continue
+        indice = _entero(texto(hijo(capa, "AttributeList"), "Index"))
         for e in hijos_todos(hijo(capa, "ObjectList")):
             if local(e).startswith(_PREFIJO_OBJETO) and e.get("CompositionName") == "ScreenItems":
-                yield e
+                yield e, indice
 
 
 def hijos_todos(padre) -> list:
@@ -110,20 +142,43 @@ def _leer_objeto(nodo) -> ObjetoHmi:
     objetos = hijo(nodo, "ObjectList")
     objeto.texto = _texto_visible(objetos)
     objeto.fuente = _fuente(objetos)
+    for multilingue in hijos(objetos, "MultilingualText"):
+        objeto.textos[multilingue.get("CompositionName") or ""] = {
+            texto(hijo(item, "AttributeList"), "Culture"): texto_de(hijo(hijo(item, "AttributeList"), "Text")).strip()
+            for item in multilingue.iter("{*}MultilingualTextItem", "MultilingualTextItem")}
     for enlace in hijos_todos(hijo(nodo, "LinkList")):
         nombre = texto(enlace, "Name")
         if nombre:
             objeto.tags.append(f"{local(enlace)}={nombre}")
+            objeto.enlaces[local(enlace)] = nombre
     for hijo_obj in hijos_todos(objetos):
         etiqueta = local(hijo_obj)
         if etiqueta == "Hmi.Event.Event":
             objeto.eventos.append(_leer_evento(hijo_obj))
+        elif etiqueta == "Hmi.Screen.Property":
+            variable = next((texto(t, "Name") for t in hijo_obj.iter("{*}Tag", "Tag") if texto(t, "Name")), "")
+            objeto.propiedades[texto(hijo(hijo_obj, "AttributeList"), "Name")] = variable
+            if variable:
+                objeto.tags.append(f"{texto(hijo(hijo_obj, 'AttributeList'), 'Name')}={variable}")
+                objeto.variables.append(variable)
         elif etiqueta.startswith("Hmi.Dynamic."):
             objeto.animaciones.append(_leer_animacion(hijo_obj))
+            if etiqueta == "Hmi.Dynamic.VisibilityAnimation":
+                a = hijo(hijo_obj, "AttributeList")
+                objeto.visible_en = (_decimal(texto(a, "RangeStart"), 1), _decimal(texto(a, "RangeEnd"), 1),
+                                     texto(a, "Visible") != "false")
+            objeto.variables += [texto(t, "Name") for t in hijo_obj.iter("{*}Tag", "Tag") if texto(t, "Name")]
             for rango in hijo_obj.iter("{*}Hmi.Dynamic.Range", "Hmi.Dynamic.Range"):
                 a = {local(x): (x.text or "") for x in hijos_todos(hijo(rango, "AttributeList"))}
                 objeto.rangos.append((a.get("LowerLimit", ""), a.get("BackColor", ""), a.get("ForeColor", "")))
     return objeto
+
+
+def _decimal(valor: str, por_defecto: float) -> float:
+    try:
+        return float(valor)
+    except ValueError:
+        return por_defecto
 
 
 def _leer_evento(nodo) -> Evento:
@@ -135,6 +190,8 @@ def _leer_evento(nodo) -> Evento:
             valor = _enlace(p, "Value") or texto(hijo(p, "AttributeList"), "Value")
             if valor:
                 parametros.append(valor)
+            if hijo(p, "LinkList") is not None:
+                evento.destinos.append((nombre, texto(hijo(p, "AttributeList"), "Name"), _enlace(p, "Value")))
         evento.funciones.append(f"{nombre}({', '.join(parametros)})")
     return evento
 
@@ -157,11 +214,23 @@ def _texto_visible(objetos) -> str:
         if mt.get("CompositionName") not in ("Text", "TextOff", "TextOn", "Text Off", "Text On"):
             continue
         for item in mt.iter("{*}Text", "Text"):
-            contenido = "".join(item.itertext()).strip()
+            contenido = texto_de(item).strip()
             if contenido and contenido != "Text":
                 partes.append(contenido)
                 break
     return " / ".join(dict.fromkeys(partes))
+
+
+def texto_de(nodo) -> str:
+    """El texto de un <Text> de TIA: los <br/> son saltos de línea."""
+    if nodo is None:
+        return ""
+    partes = [nodo.text or ""]
+    for hijo_texto in nodo:
+        if isinstance(hijo_texto.tag, str):
+            partes.append("\n" if local(hijo_texto) == "br" else texto_de(hijo_texto))
+        partes.append(hijo_texto.tail or "")
+    return "".join(partes)
 
 
 def _fuente(objetos) -> str:
@@ -181,9 +250,16 @@ def _enlace(nodo, nombre_enlace: str) -> str:
 def pantalla_como_texto(p: PantallaHmi) -> str:
     lineas = [f"{p.tipo} '{p.nombre}' n.º {p.numero}  {p.ancho}x{p.alto}  fondo={p.fondo}"
               + (f"  plantilla={p.plantilla}" if p.plantilla else "")]
-    for o in sorted(p.objetos, key=lambda o: (o.y, o.x)):
+    lineas += [f"  evento de pantalla {e.nombre}: {'; '.join(e.funciones)}" for e in p.eventos]
+    for tecla in p.teclas:
+        uso = "; ".join(f"{e.nombre}: {'; '.join(e.funciones)}" for e in tecla.eventos)
+        lineas.append(f"  tecla {tecla.nombre.removeprefix('Softkey_')}: "
+                      + (uso or ("asignación global" if tecla.es_global else "sin función en esta pantalla")))
+    for o in sorted(p.objetos, key=lambda o: (o.capa, o.y, o.x)):
         extra = ", ".join(f"{k}={v}" for k, v in o.atributos.items())
         linea = f"  {o.tipo:<16} {o.nombre:<22} ({o.x},{o.y}) {o.ancho}x{o.alto}"
+        if o.capa:
+            linea += f"  capa {o.capa}"
         if o.texto:
             linea += f'  "{o.texto}"'
         if o.fuente:
@@ -211,7 +287,8 @@ def leer_tabla_tags(xml: str | bytes) -> tuple[str, list[TagHmi]]:
         resultado.append(TagHmi(
             nombre=texto(a, "Name"), tipo=_enlace(tag, "DataType"), conexion=_enlace(tag, "Connection"),
             tag_plc=_enlace(tag, "ControllerTag"), acceso=texto(a, "AddressAccessMode"),
-            direccion=texto(a, "LogicalAddress"), ciclo=_enlace(tag, "AcquisitionCycle")))
+            direccion=texto(a, "LogicalAddress"), ciclo=_enlace(tag, "AcquisitionCycle"),
+            adquisicion=texto(a, "AcquisitionTriggerMode")))
     return nombre_tabla, resultado
 
 
@@ -246,6 +323,17 @@ def lista_textos_como_texto(nombre: str, entradas: list[tuple[str, str, str]]) -
 
 
 # --------------------------------------------------------------------------- internos
+def nombres_de_documento(xml: str | bytes) -> list[str]:
+    """Nombres de los objetos que trae un documento de exportación (pantallas, tablas, listas...)."""
+    nombres = []
+    for nodo in _parsear(xml):
+        if isinstance(nodo.tag, str) and hijo(nodo, "AttributeList") is not None:
+            nombre = texto(hijo(nodo, "AttributeList"), "Name")
+            if nombre:
+                nombres.append(nombre)
+    return nombres
+
+
 def _parsear(xml: str | bytes):
     datos = xml.encode("utf-8") if isinstance(xml, str) else xml
     return etree.fromstring(datos.lstrip(b"\xef\xbb\xbf"))

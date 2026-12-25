@@ -105,6 +105,8 @@ def _tipos_sistema() -> SimpleNamespace:
     import System  # noqa: PLC0415
     from System import Array, Object, String, Type, Version  # noqa: PLC0415
     from System.Collections.Generic import List  # noqa: PLC0415
+    from System.Diagnostics import Process  # noqa: PLC0415
+    from System.Globalization import CultureInfo  # noqa: PLC0415
     from System.IO import DirectoryInfo, FileInfo  # noqa: PLC0415
     from System.Linq import Enumerable  # noqa: PLC0415
 
@@ -113,7 +115,7 @@ def _tipos_sistema() -> SimpleNamespace:
     reales = {"System.Single": System.Single, "System.Double": System.Double}
     return SimpleNamespace(Version=Version, List=List, DirectoryInfo=DirectoryInfo, FileInfo=FileInfo, Array=Array,
                            Object=Object, String=String, Type=Type, Enumerable=Enumerable, enteros=enteros,
-                           reales=reales)
+                           reales=reales, CultureInfo=CultureInfo, Process=Process)
 
 
 def implementacion(objeto):
