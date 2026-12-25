@@ -1,3 +1,3 @@
 """Servidor MCP para TIA Portal V17 (Openness)."""
 
-__version__ = "9.0.0"
+__version__ = "10.0.0"

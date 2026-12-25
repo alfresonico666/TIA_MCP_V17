@@ -29,6 +29,9 @@ PROHIBIDO = {
     "SetPlcMasterSecret": "manejar contraseñas",
     ".Protect(": "poner contraseñas",
     "ChangePassword": "cambiar contraseñas",
+    "set_ip_address": "cambiar la IP de un equipo real",
+    "reset_to_factory": "restablecer de fábrica un equipo real",
+    "factory_reset": "restablecer de fábrica un equipo real",
 }
 
 

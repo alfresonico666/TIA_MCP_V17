@@ -3,10 +3,22 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import MCPServer
 
-from . import analisis, hardware_red, hmi, instrucciones, online, programa, sesion_proyecto, tecnologia, variables
+from . import (
+    analisis,
+    campo,
+    hardware_red,
+    hmi,
+    instrucciones,
+    online,
+    programa,
+    sesion_proyecto,
+    tecnologia,
+    variables,
+)
 from .contexto import Contexto
 
-_MODULOS = (sesion_proyecto, hardware_red, programa, instrucciones, variables, tecnologia, analisis, hmi, online)
+_MODULOS = (sesion_proyecto, hardware_red, programa, instrucciones, variables, tecnologia, analisis, hmi, online,
+            campo)
 
 
 def registrar_todas(servidor: MCPServer, ctx: Contexto) -> None:

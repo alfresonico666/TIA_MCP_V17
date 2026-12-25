@@ -17,6 +17,9 @@ proyectos de **Siemens TIA Portal V17** (S7-1200 / S7-1500) usando **TIA Opennes
 - **Diagnóstico**: cada error conocido de TIA sale con su arreglo, revisión de **código limpio** y **tablas de
   observación** para tus pruebas. Cuando tú ya estás en línea, **mira** tu TIA (estado, comparación con el PLC,
   captura de pantalla) sin cambiar nada.
+- **Trace**: analiza la medición que exportas a CSV (tiempos entre señales, pulsos, respuesta al escalón de un PID).
+- **Puesta en marcha PROFINET**: busca los equipos reales de la red, los compara con el proyecto, hace parpadear
+  uno y le da su nombre de dispositivo (con confirmación por MAC).
 - **Seguro por diseño**: solo trabaja sobre copias; nunca descarga, se conecta a un PLC, fuerza ni escribe valores.
 
 👉 Lista completa de lo que puede y no puede hacer: **[CAPACIDADES.md](CAPACIDADES.md)**
@@ -30,6 +33,7 @@ proyectos de **Siemens TIA Portal V17** (S7-1200 / S7-1500) usando **TIA Opennes
 | Usuario en el grupo **"Siemens TIA Openness"** | Luego cerrar sesión de Windows |
 | Python **3.10 – 3.13** | https://www.python.org (marcar "Add to PATH") |
 | [Claude Code](https://claude.com/claude-code) | El cliente que usa el MCP |
+| [Npcap](https://npcap.com) (opcional) | Solo para `tia_dcp` (equipos PROFINET reales). Suele estar ya instalado con TIA o Wireshark |
 
 ## Instalación (una vez por PC)
 
@@ -72,8 +76,10 @@ Habla con Claude en lenguaje natural, por ejemplo:
 - *"¿Qué parámetros lleva RDREC y cómo se llama en SCL? Úsalo para leer el registro 47 del variador"*
 - *"Hazme una tabla de observación con las señales de la bomba para probarla en PLCSIM"*
 - *"Ya estoy en línea: ¿está cargado lo último? Mira mi pantalla y dime por qué no arranca el motor"*
+- *"Te dejé la medición del Trace en `salida\cilindro.csv`: ¿cuánto tarda el sensor desde la orden?"*
+- *"Busca los equipos de la red y dime cuál falta por nombrar; ponle `variador-bomba` al que parpadee"*
 
-### Herramientas (15 herramientas, 98 acciones)
+### Herramientas (17 herramientas, 108 acciones)
 
 | Herramienta | Para qué |
 |---|---|
@@ -92,6 +98,8 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `tia_conocimiento` | Aprender de proyectos anteriores (PLC + HMI) y leer su perfil de estilo |
 | `tia_hmi` | Paneles HMI: agregar, red, pantallas/tags/listas desde JSON, leer diseño, vista previa PNG, compilar, exportar |
 | `tia_online` | Solo lectura, con el usuario ya en línea: TIA abiertos, estado de conexión, comparación proyecto ↔ PLC, captura de la ventana |
+| `tia_trace` | Medición de Trace exportada a CSV: formato, resumen, flancos, tiempo entre señales, respuesta al escalón |
+| `tia_dcp` | Equipos PROFINET reales: tarjetas de red, buscar, comparar con el proyecto, parpadear, dar el nombre de dispositivo |
 
 ## Configuración (variables de entorno opcionales)
 
@@ -118,7 +126,8 @@ src/tia_mcp/
 │   ├─ hmi/        pantallas, tags HMI y listas (prototipos neutros copiados de exports V17)
 │   └─ estilos/    máquinas de estados Moore/Mealy → KOP, FUP o SCL + diagrama Mermaid
 ├─ analisis/       Python puro: referencias, árbol de llamadas, diagnóstico, código limpio, errores conocidos,
-│                  direcciones, estilo, organizar tags
+│                  direcciones, estilo, organizar tags, mediciones de Trace
+├─ campo/          red real de la máquina, sin TIA: PROFINET DCP (buscar, parpadear, nombre de dispositivo)
 ├─ scl/            Python puro: verificación previa y usos de operandos en SCL
 ├─ catalogo/       Python puro: paleta de instrucciones y tablas de parámetros leídas de la instalación de TIA,
 │                  llamada SCL y caja KOP de cada instrucción de librería, resultado del banco SCL,

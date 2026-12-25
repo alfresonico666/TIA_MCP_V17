@@ -7,6 +7,8 @@ Leyenda: ✅ disponible y probado en TIA real · ⏳ implementado, falta su prue
 > Todo trabaja sobre **copias** de proyectos y **offline**. El MCP **nunca** descarga a un PLC, ni se conecta a
 > uno, ni escribe o fuerza valores, ni cambia RUN/STOP: eso lo hace siempre una persona desde TIA Portal.
 > Cuando el usuario ya está en línea con su TIA, el MCP puede **mirar** (estado, comparación, captura): sección 11.
+> Lo único que se escribe en un equipo real es su **nombre de dispositivo PROFINET**, con la MAC confirmada y nunca
+> en un CPU: sección 13.
 
 ## 1. Sesión y proyecto — `tia_sesion`, `tia_proyecto`
 
@@ -47,7 +49,7 @@ Leyenda: ✅ disponible y probado en TIA real · ⏳ implementado, falta su prue
 | **Identificadores de hardware** (`identificadores`): constantes de sistema de cada módulo, interfaz y equipo | ✅ | Es el valor de `ID` / `LADDR` en RDREC, WRREC, contadores rápidos, DPRD_DAT |
 | **Compilar el hardware** de un equipo (`tia_compilar`, `hardware`) con qué hacer ante los mensajes conocidos | ⏳ | La compilación se probó en vivo (CPU + módulos + equipo GSDML: 0 errores); falta el recorrido por la herramienta |
 | Marcas de sistema y de ciclo, arranque, tiempo de ciclo máximo, filtros de entrada, activar contadores rápidos y generadores de pulsos | ❌ | Openness V17 no expone esas propiedades del CPU: se ajustan en TIA (Propiedades del CPU) |
-| Asignar nombre PROFINET al equipo real / buscar equipos en la red | 🗺️ | No es de Openness: previsto por DCP |
+| Asignar nombre PROFINET al equipo real / buscar equipos en la red | ⏳ | No es de Openness: se hace por DCP con `tia_dcp` (sección 13) |
 | Parámetros internos de drives (Startdrive, V-ASSISTANT) | ❌ | No los expone Openness V17 |
 
 **Verificación en TIA real.** Los servicios de esta sección se ejecutaron contra TIA Portal V17 (CPU 1214C,
@@ -246,6 +248,10 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
   agregarán. Una prueba automática revisa que el código no contenga ninguna de esas llamadas.
 - ✅ La observación online **no cambia nada**: mira el TIA que el usuario tiene abierto, no guarda ni cierra su
   proyecto, y ese proyecto nunca pasa a ser el de trabajo del servidor (las herramientas que escriben no lo ven).
+- ✅ En la red real (`tia_dcp`) solo existe **buscar, parpadear y dar el nombre de dispositivo**. No se cambia la IP
+  ni se restablece de fábrica (una prueba automática lo vigila). El nombre se escribe solo si el equipo responde en
+  ese momento, no es un CPU, el nombre es válido, ningún otro equipo lo tiene y se repite la MAC como confirmación;
+  sin esa confirmación la llamada es una simulación. El modo solo lectura del servidor también lo bloquea.
 
 ## 11. Observación online, solo lectura — `tia_online`
 
@@ -261,13 +267,43 @@ establece ni corta la conexión: si el PLC no está en línea, lo dice y no hace
 | Leer valores del CPU real por su servidor web | 🗺️ | **Requiere tu decisión**: hay que activar el servidor web del CPU, crear un usuario de solo lectura y cargarlo una vez. No se implementa hasta que lo autorices. PLCSIM V17 no tiene servidor web |
 | Poner en línea, cargar, forzar, modificar valores, RUN/STOP | ❌ | No existen y no se agregarán |
 
-## 12. Planeado 🗺️
+## 12. Mediciones de Trace — `tia_trace`
 
+Openness V17 no da acceso a los Trace (ni crearlos ni leerlos). El usuario configura y registra el Trace en TIA con
+la receta que le da el agente, exporta la medición a CSV y el MCP calcula. No necesita TIA abierto.
+
+| Función | Estado | Notas |
+|---|---|---|
+| Leer la medición exportada (`cabecera`): separador, decimal, columna de tiempo y su unidad, paso entre muestras, señales | ⏳ | El formato no se da por supuesto: se detecta y se enseña para comprobarlo; `opciones` lo corrige. Falta ajustarlo con una medición real exportada de TIA |
+| `resumen`: flancos y tiempos en 1 y en 0 de las binarias; mínimo, máximo, media y desviación de las analógicas | ⏳ | Probado con mediciones sintéticas de resultado conocido |
+| `flancos` de una señal y **tiempo `entre` dos señales** (de la orden al sensor, de un paso al siguiente) | ⏳ | Con su resolución (± una muestra). Analógicas, con umbral |
+| **Respuesta al escalón** (`escalon`): sobreimpulso, tiempo de subida, establecimiento, oscilación y error final; con el regulador en manual, ganancia, constante de tiempo y tiempo muerto del proceso | ⏳ | Modelo de primer orden con tiempo muerto por el método de dos puntos |
+| Crear, transferir o activar un Trace; leer un `.ttrecx` | ❌ | Sin API en V17. Lo hace el usuario en TIA |
+
+## 13. Equipos PROFINET reales (DCP) — `tia_dcp`
+
+No usa TIA ni Openness: habla con los equipos por una tarjeta de red de la PC (librería libre `pnio-dcp`; necesita
+Npcap). Es lo que hace TIA en "Dispositivos accesibles" y "Asignar nombre de dispositivo". Se usa con el usuario
+presente.
+
+| Función | Estado | Notas |
+|---|---|---|
+| Tarjetas de red de la PC (`adaptadores`) | ✅ | No envía nada a la red |
+| **Buscar equipos** (`buscar`): nombre de dispositivo, MAC, IP, tipo | ⏳ | Falta probar con equipos reales |
+| **Comparar el proyecto con la red** (`comparar`): qué equipos están con su nombre, cuáles faltan, cuáles no tienen nombre, nombres repetidos | ⏳ | La comparación está probada con datos simulados |
+| **Parpadear** el LED de un equipo (`parpadear`) | ⏳ | Para que el usuario confirme cuál es |
+| **Dar el nombre de dispositivo** (`asignar_nombre`) | ⏳ | Simulación por defecto. Se ejecuta solo con la MAC repetida, la máquina detenida y la autorización del usuario. Las protecciones están probadas con un equipo simulado |
+| Cambiar la IP de un equipo, restablecer de fábrica, cambiar el nombre de un CPU | ❌ | No existen y no se agregarán |
+
+## 14. Planeado 🗺️
+
+- **v13, HMI completo de inicio a fin:** todos los objetos, eventos y funciones de un KTP Basic, plantillas y pantalla
+  global, variables HMI completas, listas de gráficos e imágenes, traducciones, avisos y recetas (por Excel para el
+  editor de TIA), revisión automática del diseño, mapa de navegación y arranque sin pasos manuales desde una
+  librería base.
 - Librerías globales y tipos de librería.
-- Textos de alarma (las listas de textos HMI ya están).
 - Ejes de movimiento y objetos tecnológicos de conteo.
 - Plantillas propias de bloques KOP a partir de proyectos aprendidos.
-- Más objetos HMI (imágenes, barras, interruptores) y plantillas de pantalla.
 
 ## Historial de versiones
 
@@ -282,6 +318,7 @@ establece ni corta la conexión: si el PLC no está en línea, lo dice y no hace
 | v7_SclExperto | `tia_instrucciones` da ahora los **parámetros de cualquier instrucción** (leídos de la ayuda instalada de TIA: 287 de las 390), su **llamada en SCL** y su caja para KOP; 169 de 188 llamadas de instrucciones de librería verificadas importando y compilando en TIA V17 (`scripts/banco_scl_instrucciones.py`), con la versión documentada que acepta la CPU, los parámetros que no existen en S7-1200 y las que necesitan instancia según respondió TIA. Verificador previo de SCL con la línea de cada fallo (secciones, estructuras, paréntesis, comentarios sin terminar) y sin falsos errores por nombres de variable, texto tras `END_REGION` o `//` dentro de un texto. La compilación devuelve la lista completa con los errores primero. La referencia generada marca las llamadas SCL verificadas |
 | v8_HardwareProfinet | `tia_hardware`: versiones de una referencia, GSDML instalados con sus módulos e identificadores, posiciones válidas, atributos con valor anterior → nuevo (tiempos PROFINET, router, nombres), protección del CPU, identificadores de hardware, borrar equipos. `tia_red`: router y quitar módulos. OB de cualquier clase del S7-1200 con su número, tiempo de ciclo de la alarma cíclica y `crear_ob` para OB en SCL. `tia_compilar(hardware)`. Corregido: escribir un número entero en un atributo cerraba TIA |
 | v9_DiagnosticoYOnline | Catálogo de errores conocidos con "Qué hacer" en los informes de compilación e importación. `tia_analisis(codigo_limpio)` con 10 reglas de simplicidad. `tia_tags`: tablas de observación (listar, leer, crear, borrar), solo para observar. Herramienta nueva `tia_online` (instancias, estado, comparar, captura) para mirar el TIA del usuario cuando él ya está en línea, sin cambiar nada. Prueba automática que impide llamadas de descarga, forzado, conexión o contraseñas. Bancos con módulo común (`scripts/banco_comun.py`) y `scripts/banco_diagnostico.py` |
+| v10_TraceYDcp | Herramienta nueva `tia_trace`: lee una medición de Trace exportada a CSV y calcula tiempos entre señales, pulsos y la respuesta a un escalón (también el modelo del proceso). Herramienta nueva `tia_dcp`: buscar equipos PROFINET en la red, compararlos con el proyecto, hacer parpadear uno y darle su nombre de dispositivo con la MAC confirmada. Nunca cambia la IP, ni un CPU, ni restablece de fábrica |
 
 ## Pendiente de prueba en TIA real
 
@@ -293,3 +330,5 @@ Se prueba todo junto al final; hasta entonces no cuenta como comprobado.
 | v8 | Recorrido completo de hardware por las herramientas: CPU, módulo, panel, equipo GSDML, red, atributos, protección, OB por clase con su número y tiempo de ciclo, `crear_ob` + SCL, lista de bloques con la clase, compilación de hardware con sus indicaciones, renombrado de equipos | `scripts\banco_hardware.py` |
 | v9 | Sin PLC: tablas de observación (el XML que acepta TIA se ajusta comparándolo con una tabla exportada), "Qué hacer" en un error real, `codigo_limpio` sobre un proyecto, `tia_online` instancias y estado sin conexión, captura de la ventana de TIA | `scripts\banco_diagnostico.py` y `scripts\banco_diagnostico.py --interfaz` |
 | v9 | Con el usuario en línea (PLCSIM o CPU): `tia_online` estado, comparar (antes y después de cargar un cambio) y captura de una tabla de observación con valores | A mano, con el usuario: él abre su TIA, pone en línea y pide el diagnóstico |
+| v10 | `tia_trace` con una medición real exportada de TIA (ajustar el lector a su formato exacto) | Con el usuario: registra un Trace, lo exporta a CSV y se analiza |
+| v10 | `tia_dcp` con equipos reales: buscar, comparar con el proyecto, parpadear y dar un nombre | Con el usuario y un equipo PROFINET, máquina detenida |

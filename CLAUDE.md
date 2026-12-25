@@ -41,6 +41,10 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
 - `tia_online` solo **mira** el TIA del usuario cuando él ya está en línea: no pone en línea, no desconecta, no
   guarda ni cierra su proyecto, y ese proyecto nunca queda como proyecto de trabajo (`online.observar`).
 - Tablas de observación: solo observar. Nada de valores de modificación ni tablas de forzado.
+- Red real (`campo/dcp.py`): solo buscar, parpadear y dar el nombre de dispositivo. Nunca añadir cambio de IP,
+  restablecer de fábrica ni escritura a un CPU (`tests/test_dcp.py` lo vigila). El nombre se escribe solo con la
+  MAC confirmada; sin confirmación es simulación. Ninguna prueba automática envía tramas a la red, y los bancos
+  tampoco: DCP se prueba con el usuario presente.
 - Las contraseñas no pasan por el servidor: `proteccion` solo deja un CPU sin protección, por decisión del usuario.
 - Atributos de hardware: solo se cambian los de `atributos.COMPROBADOS` (cambiados y leídos de vuelta en TIA real).
 - Nombres de GSDML instalados en esta PC (archivo, fabricante, módulos): nunca en el repo, las pruebas ni las notas.
@@ -125,6 +129,11 @@ Tag git + GitHub Release `vN_DescripcionSinEspaciosNiAcentos` (ej. `v1_ServidorM
   (`Name`, `Address`, `DisplayFormat`...) son de solo lectura, así que la tabla se crea importando XML
   (`simaticml/observacion.py`). El formato del XML es el supuesto por la API: `banco_diagnostico.py` exporta una
   tabla hecha por TIA a `.pruebas/observacion_export` para ajustarlo.
+- Trace: Openness V17 no los expone. `analisis/trace.py` lee el CSV exportado detectando el formato (falta
+  ajustarlo con una medición real). Una señal llamada `Tiempo_…` no es el eje de tiempo: la columna de tiempo es la
+  que está al principio o trae la unidad entre corchetes.
+- DCP: `pnio_dcp.DCP(ip_de_la_tarjeta)`; `identify_all()` da `name_of_station`, `MAC`, `IP`, `netmask`, `gateway`,
+  `family`. La librería no tiene cierre público: `dcp.conexion` cierra su socket al terminar cada operación.
 - Importar tags HMI externos cuya conexión NO existe **cierra la instancia de TIA** (no solo falla): nunca
   "tantear"; `crear_tags` exige `conexion_confirmada=true`. Guardar el proyecto antes de pasos HMI arriesgados.
 - `Hmi.Screen.Screen` no expone `Number` por GetAttribute: se lee del export. Números de pantalla únicos.
