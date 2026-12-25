@@ -30,7 +30,7 @@ class Opciones:
     delimitador: str | None = None      # ";", ",", "TAB"
     decimal: str | None = None          # "," o "."
     fila_cabecera: int | None = None    # fila de los nombres, contando desde 1
-    columna_tiempo: str | None = None
+    columna_tiempo: str | None = None   # nombre de la columna, o "ninguna" si la detección tomó una señal
     unidad: str | None = None           # s, ms, us, ns
     periodo: float | None = None        # segundos entre muestras, si el archivo no trae tiempo
 
@@ -353,7 +353,8 @@ def _nombres(fila: list[str], cantidad: int) -> list[str]:
 
 def _eje_tiempo(columnas, datos, nombres: list[str], op: Opciones):
     """(columna de tiempo, tiempos, unidad). Sin columna ni periodo, el tiempo es el número de muestra."""
-    columna = op.columna_tiempo or _columna_tiempo(nombres)
+    sin_columna = (op.columna_tiempo or "").strip().lower() == "ninguna"
+    columna = None if sin_columna else (op.columna_tiempo or _columna_tiempo(nombres))
     if columna is None:
         if op.periodo:
             return None, [k * op.periodo for k in range(len(datos))], "s"

@@ -69,6 +69,13 @@ def test_sin_columna_de_tiempo_cuenta_muestras_o_usa_el_periodo():
     assert con_periodo.unidad_tiempo == "s" and con_periodo.paso == pytest.approx(0.002)
 
 
+def test_una_senal_tomada_por_tiempo_se_corrige_con_ninguna():
+    csv = "Tiempo_Ciclo;Motor\n12;0\n14;1\n13;1\n12;0\n"
+    assert trace.interpretar(csv).senales == ["Motor"]                       # la detección se equivoca...
+    m = trace.interpretar(csv, trace.Opciones.desde_json({"columna_tiempo": "ninguna", "periodo": 0.01}))
+    assert m.senales == ["Tiempo_Ciclo", "Motor"] and m.paso == pytest.approx(0.01)   # ...y se puede corregir
+
+
 def test_tiempo_como_hora_del_dia():
     csv = "Timestamp;Motor\n10:15:02,000;0\n10:15:02,250;1\n10:15:02,500;1\n10:15:02,750;0\n"
     m = trace.interpretar(csv)

@@ -45,8 +45,9 @@ def _registrar_trace(servidor: MCPServer, ctx: Contexto) -> None:
         - escalon: respuesta de `senal` (la medida) a un escalón. Con `consigna` (lazo cerrado): sobreimpulso,
           tiempo de subida, establecimiento (±`banda` %), oscilación y error final. Con `salida` (regulador en
           manual): además ganancia, constante de tiempo y tiempo muerto del proceso.
-        `opciones`: {"delimitador": ";" | "," | "TAB", "decimal": "," | ".", "fila_cabecera": n, "columna_tiempo",
-        "unidad": "s" | "ms" | "us" | "ns", "periodo": segundos entre muestras si el archivo no trae tiempo}.
+        `opciones`: {"delimitador": ";" | "," | "TAB", "decimal": "," | ".", "fila_cabecera": n,
+        "columna_tiempo": nombre o "ninguna", "unidad": "s" | "ms" | "us" | "ns",
+        "periodo": segundos entre muestras si el archivo no trae tiempo}.
         Las señales se nombran como en la cabecera (sin comillas; vale una parte única del nombre).
         """
         def ejecutar():
