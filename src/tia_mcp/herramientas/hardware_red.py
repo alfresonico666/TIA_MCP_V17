@@ -84,7 +84,7 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
             if action == "borrar_dispositivo":
                 return hardware.borrar_dispositivo(s, requerido(nombre, "nombre", action))
             raise accion_desconocida(action, _ACCIONES_HARDWARE)
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_hardware", action)
 
     @servidor.tool(annotations=ESCRITURA)
     async def tia_red(action: Literal["interfaces", "configurar", "subred", "asignar_plc", "agregar_dispositivo",
@@ -145,7 +145,7 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
                                                 requerido(tipo_io, "tipo_io", action),
                                                 requerido(inicio, "inicio", action))
             raise accion_desconocida(action, _ACCIONES_RED)
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_red", action)
 
 
 def _dispositivos(lista: list[hardware.Dispositivo]) -> str:

@@ -44,4 +44,4 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
                 destino = Path(carpeta).expanduser() if carpeta else ctx.config.dir_trabajo / "capturas"
                 return online.captura(s, destino, pid)
             raise accion_desconocida(action, _ACCIONES)
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_online", action)

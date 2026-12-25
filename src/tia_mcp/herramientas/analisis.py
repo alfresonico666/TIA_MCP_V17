@@ -54,7 +54,7 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
                 return formato.lineas("FB/FC no llamados", arbol_llamadas.no_llamados(leidos))
             raise accion_desconocida(action, ["referencias", "llamadores", "arbol", "no_llamados", "diagnostico",
                                               "codigo_limpio"])
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_analisis", action)
 
     @servidor.tool(annotations=ESCRITURA)
     async def tia_conocimiento(action: Literal["aprender", "listar", "perfil"], ruta: str | None = None,
@@ -76,4 +76,4 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
             if action == "perfil":
                 return conocimiento.leer_perfil(ctx.sesion, requerido(nombre, "nombre", action))
             raise accion_desconocida(action, ["aprender", "listar", "perfil"])
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_conocimiento", action)

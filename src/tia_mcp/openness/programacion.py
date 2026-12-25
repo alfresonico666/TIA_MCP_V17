@@ -5,6 +5,7 @@ bloque ya existía, se restaura la versión anterior y se devuelven los errores 
 """
 from __future__ import annotations
 
+import contextlib
 import re
 import uuid
 from collections.abc import Callable
@@ -18,7 +19,7 @@ from ..simaticml.kop.fup import documento_fup
 from ..simaticml.kop.generador import NS_FLGNET_V17, NS_INTERFAZ_V17, documento
 from ..simaticml.lector import leer_bloque
 from ..simaticml.validador_xsd import ValidadorXsd
-from . import atributos, bloques
+from . import atributos, bloques, vigilar
 from .compilacion import compilar
 from .proyecto import cultura_edicion
 from .sesion import SesionTia, ruta_proyecto
@@ -34,6 +35,7 @@ class Programador:
         self._sesion = sesion
         self._validador = ValidadorXsd(sesion.config.dir_esquemas)
         self._ns_interfaz: dict[str, str] = {}
+        self.sobrescribir_sin_leer = False      # permiso para una llamada: reemplazar un bloque ajeno sin leerlo
 
     # ------------------------------------------------------------------ KOP y FUP
     def crear_kop(self, plc, especificacion: dict, carpeta: str | None = None, compilar_despues: bool = True,
@@ -156,19 +158,25 @@ class Programador:
     # ------------------------------------------------------------------ flujo común
     def _importar(self, plc, nombres: list[str], importar: Callable[[Path], list[str]], contenido: str,
                   extension: str, compilar_despues: bool, restaurar_si_falla: bool) -> str:
+        if not self.sobrescribir_sin_leer:
+            vigilar.exigir_sobrescribibles(self._sesion, plc, nombres)
         archivo = self._escribir_temporal(contenido, extension)
         respaldo = bloques.RespaldoBloques(self._sesion, plc, nombres)
+        creados: list[str] = []
         try:
             creados = importar(archivo)
-        except Exception:
-            respaldo.descartar()
-            raise
+            return self._compilar_importados(plc, nombres, creados, respaldo, compilar_despues, restaurar_si_falla)
         finally:
             archivo.unlink(missing_ok=True)
+            respaldo.descartar()
+            with contextlib.suppress(Exception):        # si TIA cayó, que se vea el error de la importación
+                vigilar.vistos(self._sesion, plc, {*nombres, *creados})
+
+    def _compilar_importados(self, plc, nombres: list[str], creados: list[str], respaldo: bloques.RespaldoBloques,
+                             compilar_despues: bool, restaurar_si_falla: bool) -> str:
         lineas = [f"Importado: {', '.join(creados) or ', '.join(nombres)}"
                   + (f" (sobrescribió: {', '.join(respaldo.respaldados)})" if respaldo.respaldados else "")]
         if not compilar_despues:
-            respaldo.descartar()
             return "\n".join([*lineas, "Sin compilar (compilar_despues=false)."])
         resultado = compilar(self._sesion, plc)
         lineas.append(resultado.resumen())
@@ -178,7 +186,6 @@ class Programador:
                           f"vuelve a intentarlo.")
         elif not resultado.correcto:
             lineas.append("El bloque quedó en el proyecto con errores: corrígelos y vuelve a importarlo.")
-        respaldo.descartar()
         return "\n".join(lineas)
 
     def _escribir_temporal(self, contenido: str, extension: str) -> Path:

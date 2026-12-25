@@ -20,6 +20,10 @@ Leyenda: ✅ disponible y probado en TIA real · ⏳ implementado, falta su prue
 | Crear proyecto nuevo | ✅ | Nombres sin acentos ni espacios |
 | Desarchivar `.zap17` → copia en ruta permitida | ✅ | El `.zap17` original no se toca |
 | Guardar, cerrar, archivar `.zap17` (entregas / GitHub Release) | ✅ | |
+| **Respaldo automático**: antes del primer cambio en un proyecto que ya existía, el servidor lo archiva en `_mcp\<Proyecto>\respaldos`, junto a la carpeta del proyecto | ⏳ | Una vez desde que se abre el proyecto. Un proyecto creado o desarchivado en la sesión no lo necesita. Si no se puede archivar, no se cambia nada. Se conservan los 10 respaldos automáticos más recientes. Se desactiva con `TIA_MCP_RESPALDO_AUTOMATICO=0` |
+| **Bitácora** por proyecto (`bitacora`): fecha, herramienta, acción y resultado de cada cambio hecho con el servidor, también los que fallaron | ⏳ | Archivo `_mcp\<Proyecto>\bitacora.txt`. `tia_sesion estado` dice dónde está y cuál es el respaldo de la sesión. Las lecturas no se anotan |
+| No **desconectar** (cerrando el TIA que inició el servidor) con cambios sin guardar | ⏳ | Pide guardar, o cerrar el proyecto para descartarlos |
+| No cambiar ni cerrar un proyecto abierto en **el TIA del usuario** que tenga cambios suyos sin guardar | ⏳ | Solo cuando el servidor se conectó a un TIA que no inició él |
 | Bloqueo si TIA tiene abierto un proyecto que no es copia | ✅ | Regla de seguridad |
 | Proyectos V13–V16 (actualizar a V17) | ❌ | El equipo solo usa V17 |
 
@@ -97,7 +101,8 @@ está escrito y **pendiente de ejecutar** (ver la lista del final).
 | **Importar SCL** (FB, FC, OB, DB, varios bloques a la vez) | ✅ | Con verificación previa que dice la línea de cada fallo: bloque, sección `VAR` / `STRUCT` o estructura de control sin cerrar o mal anidada, `END_…` que sobra, paréntesis y corchetes sin pareja, comentario `(*` sin terminar, acentos en identificadores. No cuentan como código los textos, los comentarios, los nombres de variable ni el texto libre de `REGION`, `END_REGION` y `TITLE` |
 | Importar XML SimaticML | ✅ | |
 | Crear DB de instancia, borrar bloques, carpetas de bloques | ✅ | |
-| **Respaldo automático**: si un bloque existente no compila tras cambiarlo, se restaura | ✅ | |
+| **Restauración automática**: si un bloque existente no compila tras cambiarlo, se restaura | ✅ | |
+| **No pisar lo ajeno**: un bloque o UDT que ya estaba en el proyecto no se sobrescribe ni se borra sin haberlo leído, ni si cambió en TIA después de leerlo | ⏳ | `sobrescribir=true` lo reemplaza o lo borra sin leer, solo por orden del usuario. Lo creado en la sesión no tiene esa traba. Cubre bloques y UDT; variables, tablas de observación, hardware y pantallas HMI solo tienen el respaldo del proyecto (las pantallas, en v13). Falta comprobar en TIA que la fecha de cambio del bloque no se mueve al compilar otros |
 | **Compilar** y devolver la lista completa de mensajes con ubicación (bloque › red), los errores antes que las advertencias | ✅ | Claude los corrige y reintenta. Openness V17 no da el número de línea |
 | **Compilar el hardware** (`hardware`) | ⏳ | Ver la sección 2 |
 | **Crear FB/FC/OB en FUP** desde el mismo JSON que KOP (`crear_fup`) | ✅ | Generador básico (FUP se usa poco: la prioridad es KOP y SCL). Serie = caja `&`, paralelo = caja `>=1`, negación en el pin, asignaciones, set/reset, flancos, comparadores, temporizadores, contadores, cajas del catálogo y llamadas |
@@ -264,6 +269,9 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
   una carpeta central (`<central>\mcp\TIA_MCP_V17`), las rutas por defecto son las de esa carpeta.
 - ✅ Se niega a tocar un proyecto abierto que no sea copia.
 - ✅ Modo **solo lectura** del servidor (`TIA_MCP_SOLO_LECTURA=1`) para diagnosticar sin riesgo.
+- ⏳ **Red de seguridad de cada sesión** (v12): el proyecto se archiva antes del primer cambio, cada cambio queda en
+  la bitácora y lo que ya estaba no se pisa sin leerlo. El servidor solo borra archivos suyos: sus temporales y
+  los respaldos automáticos que pasan de 10.
 - ✅ Las **contraseñas del CPU no pasan por el servidor**: solo puede dejar un CPU sin protección, y solo por decisión
   del usuario. Poner o cambiar una contraseña se hace en TIA.
 - ✅ Los atributos de hardware que se pueden cambiar son una **lista cerrada** de los comprobados en TIA real.
@@ -344,6 +352,7 @@ presente.
 | v9_DiagnosticoYOnline | Catálogo de errores conocidos con "Qué hacer" en los informes de compilación e importación. `tia_analisis(codigo_limpio)` con 10 reglas de simplicidad. `tia_tags`: tablas de observación (listar, leer, crear, borrar), solo para observar. Herramienta nueva `tia_online` (instancias, estado, comparar, captura) para mirar el TIA del usuario cuando él ya está en línea, sin cambiar nada. Prueba automática que impide llamadas de descarga, forzado, conexión o contraseñas. Bancos con módulo común (`scripts/banco_comun.py`) y `scripts/banco_diagnostico.py` |
 | v10_TraceYDcp | Herramienta nueva `tia_trace`: lee una medición de Trace exportada a CSV y calcula tiempos entre señales, pulsos y la respuesta a un escalón (también el modelo del proceso). Herramienta nueva `tia_dcp`: buscar equipos PROFINET en la red, compararlos con el proyecto, hacer parpadear uno y darle su nombre de dispositivo con la MAC confirmada. Nunca cambia la IP, ni un CPU, ni restablece de fábrica |
 | v11_TecnologiaYLibrerias | Ejes de posicionamiento y tablas de órdenes; los objetos tecnológicos se crean sin tener que saber la versión; se cambian varios parámetros a la vez con el tipo exacto de cada uno. Herramienta nueva `tia_libreria`: abrir librerías globales en solo lectura (LGF), ver su contenido, copiar bloques y tipos al PLC y guardar copias maestras en la librería del proyecto |
+| v12_Robustez | Respaldo automático del proyecto antes del primer cambio, bitácora de cambios por proyecto (`tia_proyecto bitacora`), protección de bloques y UDT que ya estaban (leer antes de escribir encima o borrar; aviso si cambiaron en TIA), y no perder cambios sin guardar al cerrar o desconectar |
 
 ## Pendiente de prueba en TIA real
 
@@ -359,3 +368,4 @@ Se prueba todo junto al final; hasta entonces no cuenta como comprobado.
 | v10 | `tia_dcp` con equipos reales: buscar, comparar con el proyecto, parpadear y dar un nombre | Con el usuario y un equipo PROFINET, máquina detenida |
 | v11 | Objetos tecnológicos sin indicar versión, eje y tabla de órdenes, escritura de parámetros de cada tipo, compilación con un eje | `scripts/banco_tecnologia.py` |
 | v11 | Librería del proyecto (guardar y copiar) y una librería global en solo lectura: abrir, contenido, copiar un bloque y compilarlo | `scripts/banco_tecnologia.py --libreria <archivo .al17>` (la LGF) |
+| v12 | Respaldo antes del primer cambio (que `Archive` funcione en ese momento), bitácora, bloque que no se pisa ni se borra sin leerlo, dos escrituras seguidas sin falsa alarma (fecha de cambio que da TIA), desconectar con cambios sin guardar | `scripts/banco_robustez.py` |

@@ -7,7 +7,7 @@ from mcp.server.mcpserver import MCPServer
 
 from .. import formato
 from ..errores import EntradaInvalida
-from ..openness import bloques, conocimiento, hardware, tipos
+from ..openness import bloques, conocimiento, hardware, tipos, vigilar
 from ..openness.compilacion import compilar
 from ..simaticml import ob
 from ..simaticml.estilos import maquina_estados
@@ -68,7 +68,8 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
 
         - listar: bloques con tipo, número, lenguaje, consistencia y carpeta (`filtro` por texto); de cada OB,
           su clase y, si es de alarma cíclica, cada cuántos ms se ejecuta.
-        - leer: `nombre` → KOP/FUP como lógica en texto + interfaz; SCL/STL/DB como fuente.
+        - leer: `nombre` → KOP/FUP como lógica en texto + interfaz; SCL/STL/DB como fuente. Un bloque que ya
+          existía hay que leerlo (leer, xml o fuente) antes de escribir encima con tia_programar.
         - xml: SimaticML crudo del bloque `nombre` (para copiar formato o editar a mano).
         - fuente: fuente SCL/STL/DB generada por TIA.
         - exportar_todo: XML + .scl + .txt + UDT + tags a `carpeta` (para versionar en Git) y perfil de estilo.
@@ -85,17 +86,13 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
             if action == "exportar_todo":
                 destino = requerido(carpeta, "carpeta", action)
                 return conocimiento.exportar_programa(s, destino)
+            if action not in ("leer", "xml", "fuente"):
+                raise accion_desconocida(action, ["listar", "leer", "xml", "fuente", "exportar_todo"])
             bloque = bloques.buscar(sw, requerido(nombre, "nombre", action))
-            if action == "xml":
-                return bloques.xml_de(s, bloque)
-            if action == "fuente":
-                return bloques.fuente_de(s, sw, bloque)
-            if action == "leer":
-                if str(bloque.ProgrammingLanguage) in ("SCL", "STL"):
-                    return bloques.fuente_de(s, sw, bloque)
-                return bloque_como_texto(leer_bloque(bloques.xml_de(s, bloque)))
-            raise accion_desconocida(action, ["listar", "leer", "xml", "fuente", "exportar_todo"])
-        return await ctx.ejecutar(ejecutar)
+            contenido = _contenido(s, sw, bloque, action)
+            vigilar.visto(s, sw, bloque)
+            return contenido
+        return await ctx.ejecutar(ejecutar, "tia_bloques", action)
 
     @servidor.tool(annotations=ESCRITURA)
     async def tia_programar(action: Literal["crear_kop", "crear_fup", "importar_scl", "importar_xml", "crear_ob",
@@ -104,9 +101,14 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
                             plc: str | None = None, especificacion: dict[str, Any] | None = None,
                             codigo: str | None = None, xml: str | None = None, carpeta: str | None = None,
                             nombre: str | None = None, fb: str | None = None, numero: int | None = None,
-                            compilar_despues: bool = True, restaurar_si_falla: bool = True) -> str:
+                            compilar_despues: bool = True, restaurar_si_falla: bool = True,
+                            sobrescribir: bool = False) -> str:
         """Escribir programa. Cada escritura valida, respalda el bloque si existía, importa y COMPILA;
         si no compila y el bloque existía, lo restaura. Devuelve los errores para corregirlos.
+
+        Un bloque o UDT que ya estaba en el proyecto antes de esta sesión no se pisa sin haberlo leído
+        (tia_bloques / tia_udt leer), ni si cambió en TIA después de leerlo; borrarlo pide lo mismo.
+        `sobrescribir`=true lo reemplaza o lo borra sin leer: solo cuando el usuario lo pidió así.
 
         - ayuda_kop: formato JSON de los bloques KOP y catálogo de cajas. La ficha de cada instrucción
           (pines, tipos, ejemplo) está en tia_instrucciones(action='ayuda', nombre=...).
@@ -123,7 +125,7 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
           (comparadores + MOVE) o SCL (CASE), más su diagrama de estados (Mermaid) para documentar.
           Ver action='ayuda_maquina_estados'. Para programación por BANDERAS (S/R) usa crear_kop.
         - crear_db_instancia: `nombre` del DB + `fb` [+ `numero`].
-        - borrar_bloque: `nombre`.
+        - borrar_bloque: `nombre`. Si ya estaba en el proyecto, hay que haberlo leído (o `sobrescribir`=true).
         `carpeta` = carpeta de bloques destino ('Motores/Bombas'), se crea si no existe.
         """
         def ejecutar():
@@ -136,6 +138,7 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
             ctx.exigir_escritura()
             sw = hardware.plc(ctx.sesion, plc)
             p = ctx.programador
+            p.sobrescribir_sin_leer = sobrescribir
             if action == "crear_kop":
                 return p.crear_kop(sw, requerido(especificacion, "especificacion", action), carpeta,
                                    compilar_despues, restaurar_si_falla)
@@ -157,11 +160,12 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
                 return bloques.crear_db_instancia(sw, requerido(nombre, "nombre", action),
                                                   requerido(fb, "fb", action), numero)
             if action == "borrar_bloque":
-                return bloques.borrar(bloques.buscar(sw, requerido(nombre, "nombre", action)))
+                return _borrar(ctx.sesion, sw, bloques.buscar(sw, requerido(nombre, "nombre", action)),
+                               bloques.borrar, sobrescribir)
             raise accion_desconocida(action, ["crear_kop", "crear_fup", "importar_scl", "importar_xml", "crear_ob",
                                               "crear_db_instancia", "borrar_bloque", "ayuda_kop", "ayuda_ob",
                                               "crear_maquina_estados", "ayuda_maquina_estados"])
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_programar", action)
 
     @servidor.tool(annotations=ESCRITURA)
     async def tia_udt(action: Literal["listar", "leer", "crear", "borrar"], plc: str | None = None,
@@ -171,7 +175,7 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
         - listar | leer: `nombre` → estructura con tipos, valores iniciales y comentarios.
         - crear: `codigo` SCL, p. ej. TYPE "UDT_Motor" VERSION : 0.1 STRUCT Marcha : Bool; ... END_STRUCT;
           END_TYPE (varios TYPE en un mismo código; también sirve para modificar uno existente).
-        - borrar: `nombre`.
+        - borrar: `nombre`. Si ya estaba en el proyecto, hay que haberlo leído antes.
         Para usar un UDT en una interfaz o tag, escribe el tipo entre comillas: "UDT_Motor".
         """
         def ejecutar():
@@ -181,14 +185,17 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
                                               for n, c, ok in tipos.listar(sw)])
             if action == "leer":
                 udt = tipos.buscar(sw, requerido(nombre, "nombre", action))
-                return bloque_como_texto(leer_bloque(tipos.xml_de(ctx.sesion, udt)))
+                texto = bloque_como_texto(leer_bloque(tipos.xml_de(ctx.sesion, udt)))
+                vigilar.visto(ctx.sesion, sw, udt)
+                return texto
             ctx.exigir_escritura()
             if action == "crear":
                 return ctx.programador.importar_scl(sw, requerido(codigo, "codigo", action))
             if action == "borrar":
-                return tipos.borrar(sw, requerido(nombre, "nombre", action))
+                return _borrar(ctx.sesion, sw, tipos.buscar(sw, requerido(nombre, "nombre", action)),
+                               lambda udt: tipos.borrar(sw, str(udt.Name)))
             raise accion_desconocida(action, ["listar", "leer", "crear", "borrar"])
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_udt", action)
 
     _registrar_compilar(servidor, ctx)
 
@@ -213,7 +220,23 @@ def _registrar_compilar(servidor: MCPServer, ctx: Contexto) -> None:
             sw = hardware.plc(s, plc)
             objetivo = bloques.buscar(sw, requerido(nombre, "nombre", action)) if action == "bloque" else sw
             return compilar(s, objetivo).resumen()
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_compilar", action)
+
+
+def _borrar(sesion, sw, objeto, borrar, sin_leer: bool = False) -> str:
+    """Borra un bloque o un UDT; si ya estaba en el proyecto, solo después de haberlo leído (o con permiso)."""
+    if not sin_leer:
+        vigilar.exigir_sobrescribibles(sesion, sw, [str(objeto.Name)])
+    return borrar(objeto)
+
+
+def _contenido(sesion, sw, bloque, action: str) -> str:
+    """El bloque como lo pide `action`: SimaticML crudo, fuente de TIA, o texto legible (leer)."""
+    if action == "xml":
+        return bloques.xml_de(sesion, bloque)
+    if action == "fuente" or str(bloque.ProgrammingLanguage) in ("SCL", "STL"):
+        return bloques.fuente_de(sesion, sw, bloque)
+    return bloque_como_texto(leer_bloque(bloques.xml_de(sesion, bloque)))
 
 
 def _crear_maquina_estados(programador, sw, especificacion: dict, carpeta: str | None, compilar_despues: bool,

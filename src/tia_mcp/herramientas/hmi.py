@@ -127,7 +127,7 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
             tipo_import, contenido = _xml_a_importar(action, parametros, hmi.culturas_proyecto(s), acciones)
             importados = hmi.importar(s, h, tipo_import, contenido)
             return f"Importado en {h.Name} ({tipo_import}): {', '.join(importados)}. Compila con action='compilar'."
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_hmi", action)
 
 
 def _xml_a_importar(action: str, p: dict, culturas: tuple[str, ...], acciones: list[str]) -> tuple[str, str]:

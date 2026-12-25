@@ -19,6 +19,8 @@ proyectos de **Siemens TIA Portal V17** (S7-1200 / S7-1500) usando **TIA Opennes
   captura de pantalla) sin cambiar nada.
 - **Ejes y reguladores**: crea el eje de posicionamiento o el PID y ajusta sus parámetros.
 - **Librerías**: abre la LGF u otra librería global en solo lectura y copia al PLC los bloques que hagan falta.
+- **Red de seguridad**: archiva el proyecto antes del primer cambio, anota cada cambio en una bitácora y no pisa
+  un bloque que ya estaba sin haberlo leído.
 - **Trace**: analiza la medición que exportas a CSV (tiempos entre señales, pulsos, respuesta al escalón de un PID).
 - **Puesta en marcha PROFINET**: busca los equipos reales de la red, los compara con el proyecto, hace parpadear
   uno y le da su nombre de dispositivo (con confirmación por MAC).
@@ -83,12 +85,12 @@ Habla con Claude en lenguaje natural, por ejemplo:
 - *"Te dejé la medición del Trace en `salida\cilindro.csv`: ¿cuánto tarda el sensor desde la orden?"*
 - *"Busca los equipos de la red y dime cuál falta por nombrar; ponle `variador-bomba` al que parpadee"*
 
-### Herramientas (18 herramientas, 114 acciones)
+### Herramientas (18 herramientas, 115 acciones)
 
 | Herramienta | Para qué |
 |---|---|
 | `tia_sesion` | Conectar / estado / desconectar |
-| `tia_proyecto` | Abrir, crear, desarchivar, guardar, cerrar, archivar |
+| `tia_proyecto` | Abrir, crear, desarchivar, guardar, cerrar, archivar; bitácora de cambios |
 | `tia_hardware` | Equipos y catálogo: versiones de una referencia, GSDML instalados con sus módulos, posiciones válidas, atributos (valor anterior → nuevo), protección del CPU, identificadores de hardware |
 | `tia_red` | PROFINET: IP, máscara, router, nombres, subred, sistema IO, poner y quitar módulos, direcciones E/S |
 | `tia_bloques` | Leer bloques (KOP como texto, SCL como fuente), XML, exportar para Git |
@@ -114,6 +116,7 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `TIA_MCP_DIR_TIA` | `C:\Program Files\Siemens\Automation\Portal V17` | Instalación de TIA |
 | `TIA_MCP_DIR_CONOCIMIENTO` | `%USERPROFILE%\Proyectos\_conocimiento_tia` | Salida de "aprender" (código de clientes: fuera del repo) |
 | `TIA_MCP_SOLO_LECTURA` | vacío | `1` = no permite escribir |
+| `TIA_MCP_RESPALDO_AUTOMATICO` | `1` | `0` = no archivar el proyecto antes del primer cambio |
 
 Si el repositorio está dentro de una carpeta central (`<central>\mcp\TIA_MCP_V17`, con `<central>\proyectos` y
 `<central>\agentes` al lado), los valores por defecto pasan a ser `<central>\proyectos\_copias`,

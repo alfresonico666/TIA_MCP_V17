@@ -18,6 +18,8 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
   scripts\banco_hardware.py`
 - Banco de tecnología y librerías (PID y eje sin versión, parámetros de cada tipo, librería del proyecto y, con
   `--libreria <archivo .al17>`, una global en solo lectura): `.venv\Scripts\python scripts\banco_tecnologia.py`
+- Banco de robustez (respaldo antes del primer cambio, bitácora, no pisar un bloque sin leerlo, desconectar con
+  cambios sin guardar): `.venv\Scripts\python scripts\banco_robustez.py`
 - Banco de diagnóstico (errores conocidos, código limpio, tablas de observación, `tia_online` sin PLC):
   `.venv\Scripts\python scripts\banco_diagnostico.py [--interfaz]`
 - Los bancos abren su propia instancia de TIA: **uno a la vez** (comprobar que no haya `Siemens.Automation.Portal`).
@@ -50,6 +52,12 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
 - Librerías globales (`openness/librerias.py`): solo `OpenMode.ReadOnly`. Nunca guardar, convertir
   (`OpenWithUpgrade`), archivar ni actualizar una librería (`tests/test_tecnologia_librerias.py` lo vigila). Su
   ruta llega como parámetro: no se escribe en el repo.
+- Red de seguridad de la sesión (`vigilancia.py` las reglas, `openness/vigilar.py` el lado TIA): toda herramienta
+  que cambia el proyecto llama antes a `ctx.exigir_escritura()` (archiva antes del primer cambio y hace que la
+  llamada quede en la bitácora); las que escriben en otra parte, `exigir_escritura(cambia_proyecto=False)`. Todo
+  lo que importa bloques pasa por `Programador._importar`, que no pisa lo que ya estaba sin haberse leído; borrar
+  un bloque o un UDT pide lo mismo (`vigilar.exigir_sobrescribibles`). El servidor solo borra archivos suyos
+  (temporales y respaldos automáticos sobrantes); nunca un archivo del usuario.
 - Las contraseñas no pasan por el servidor: `proteccion` solo deja un CPU sin protección, por decisión del usuario.
 - Atributos de hardware: solo se cambian los de `atributos.COMPROBADOS` (cambiados y leídos de vuelta en TIA real).
 - Nombres de GSDML instalados en esta PC (archivo, fabricante, módulos): nunca en el repo, las pruebas ni las notas.
@@ -143,6 +151,11 @@ Tag git + GitHub Release `vN_DescripcionSinEspaciosNiAcentos` (ej. `v1_ServidorM
   `Blocks.CreateFrom(MasterCopy | CodeBlockLibraryTypeVersion)`, `Types.CreateFrom(MasterCopy |
   PlcTypeLibraryTypeVersion)`, `Groups.CreateFrom(MasterCopy)`, `TagTables.CreateFrom(MasterCopy)`. Una copia
   maestra dice lo que lleva en `ContentDescriptions` (`ContentName`, `ContentType`).
+- Robustez (**falta probar en TIA**): el respaldo usa `Project.Archive` antes del primer cambio, cuando el
+  proyecto aún no tiene cambios sin guardar; si TIA se niega, no se cambia nada y el mensaje pide guardar y
+  repetir. La fecha de cambio de un bloque o UDT es el atributo `ModifiedDate` (se guarda como texto y solo se
+  compara consigo misma); si un objeto no la da, basta con haberlo leído. `Project.IsModified` dice si hay cambios
+  sin guardar. Los bancos llaman a `Programador` directamente y crean proyectos nuevos: no pasan por esta red.
 - Trace: Openness V17 no los expone. `analisis/trace.py` lee el CSV exportado detectando el formato (falta
   ajustarlo con una medición real). Una señal llamada `Tiempo_…` no es el eje de tiempo: la columna de tiempo es la
   que está al principio o trae la unidad entre corchetes.

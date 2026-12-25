@@ -36,6 +36,9 @@ Flujo: tia_sesion(conectar) → tia_proyecto(abrir/crear, solo COPIAS) → leer/
   Pídele que deje a la vista lo que hay que leer (tabla de observación, red en Observar, búfer de diagnóstico).
 - Antes de escribir una función general, mira si ya está en una librería: tia_libreria(contenido, filtro).
 - Ejes y PID: tia_tecnologia(crear) sin versión; los nombres de los parámetros se copian de `parametros`.
+- Proyecto que ya existía: el primer cambio lo archiva solo, y un bloque o UDT que ya estaba hay que leerlo antes
+  de escribir encima (tia_bloques / tia_udt leer). tia_proyecto(bitacora) dice qué se cambió y dónde está el respaldo.
+- Al terminar: tia_proyecto(guardar) antes de tia_sesion(desconectar); cerrar sin guardar descarta los cambios.
 - Trace: dale al usuario la receta (señales, OB, disparo); cuando exporte la medición a CSV, analízala con
   tia_trace (primero cabecera).
 - Equipos reales de la red: tia_dcp(buscar / comparar / parpadear) con el usuario presente. asignar_nombre solo

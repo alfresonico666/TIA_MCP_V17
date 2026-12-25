@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 
 from ..errores import EntradaInvalida, ErrorTia, OperacionTiaFallida
+from ..vigilancia import NUEVO, CambioAjeno
 from .sesion import SesionTia, ruta_proyecto
 
 _NOMBRE_VALIDO = re.compile(r"^[A-Za-z0-9_\-]+$")  # TIA falla con nombres no ASCII
@@ -42,6 +43,7 @@ def crear(sesion: SesionTia, carpeta: str, nombre: str) -> str:
     destino.mkdir(parents=True, exist_ok=True)
     proyecto = sesion.tia.Projects.Create(sesion.sis.DirectoryInfo(str(destino)), nombre)
     sesion.usar_proyecto(proyecto)
+    sesion.vigilancia.de(ruta_proyecto(proyecto)).origen = NUEVO
     return f"Proyecto creado: {ruta_proyecto(proyecto)}"
 
 
@@ -57,6 +59,7 @@ def desarchivar(sesion: SesionTia, archivo_zap: str, carpeta_destino: str) -> st
     proyecto = sesion.tia.Projects.Retrieve(sesion.sis.FileInfo(str(zap)),
                                             sesion.sis.DirectoryInfo(str(destino)))
     sesion.usar_proyecto(proyecto)
+    sesion.vigilancia.de(ruta_proyecto(proyecto)).origen = f"el archivo del que se desarchivó en esta sesión: {zap}"
     return f"Desarchivado en {ruta_proyecto(proyecto)}"
 
 
@@ -68,9 +71,14 @@ def guardar(sesion: SesionTia) -> str:
 def cerrar(sesion: SesionTia, guardar_cambios: bool = False) -> str:
     proyecto = sesion.proyecto
     ruta = ruta_proyecto(proyecto)
+    if not guardar_cambios and sesion.pid_propio is None and modificado(proyecto):
+        raise CambioAjeno(
+            f"{ruta} está abierto en el TIA del usuario y tiene cambios sin guardar: cerrarlo así los descartaría. "
+            f"Cierra con guardar_cambios=true si el usuario lo autoriza, o deja que lo cierre él en TIA.")
     if guardar_cambios:
         proyecto.Save()
     proyecto.Close()
+    sesion.vigilancia.olvidar(ruta)
     sesion.olvidar_proyecto()
     return f"Proyecto cerrado {'(guardado)' if guardar_cambios else '(sin guardar)'}: {ruta}"
 
@@ -93,6 +101,23 @@ def archivar(sesion: SesionTia, carpeta: str, nombre: str) -> str:
                 raise OperacionTiaFallida(f"TIA no pudo archivar: {detalle_error(e)}") from e
             time.sleep(_ESPERA_ENTRE_INTENTOS_S)
     return ""  # inalcanzable
+
+
+def modificado(proyecto) -> bool:
+    """¿Tiene el proyecto cambios sin guardar? (False si TIA no lo dice.)"""
+    return _atributo(proyecto, "IsModified") == "True"
+
+
+def exigir_sin_cambios_pendientes(sesion: SesionTia) -> None:
+    """Antes de desconectar un TIA que inició el servidor (se cierra con él): que no se pierda nada sin guardar."""
+    if sesion.pid_propio is None:
+        return
+    pendientes = [str(ruta_proyecto(p)) for p in sesion.tia.Projects if modificado(p)]
+    if pendientes:
+        raise ErrorTia(
+            f"Hay cambios sin guardar en {', '.join(pendientes)} y desconectar cierra TIA: se perderían. Guarda "
+            f"(tia_proyecto action='guardar') o cierra el proyecto sin guardar (tia_proyecto action='cerrar') y "
+            f"vuelve a desconectar.")
 
 
 def detalle_error(error: Exception) -> str:

@@ -43,7 +43,7 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
             if action == "ayuda":
                 return _ayuda(ctx, requerido(nombre, "nombre", action))
             raise accion_desconocida(action, ["listar", "ayuda", "catalogo_kop"])
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_instrucciones", action)
 
 
 def _ayuda(ctx: Contexto, nombre: str) -> str:

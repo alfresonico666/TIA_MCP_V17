@@ -3,17 +3,19 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
+from .. import vigilancia
 from ..configuracion import Configuracion
 from ..errores import EntradaInvalida, ErrorTia
+from ..openness import vigilar
 from ..openness.hilo_tia import EjecutorTia
 from ..openness.indice import IndicePrograma
 from ..openness.programacion import Programador
-from ..openness.sesion import SesionTia
+from ..openness.sesion import SesionTia, ruta_proyecto
 
 log = logging.getLogger(__name__)
 
@@ -29,11 +31,29 @@ class Contexto:
     indice: IndicePrograma
     programador: Programador
     solo_lectura: bool = False
+    _cambio: bool = field(default=False, init=False, repr=False)        # la llamada en curso cambia algo
+    _aviso: str | None = field(default=None, init=False, repr=False)    # nota para la próxima respuesta
 
-    async def ejecutar(self, funcion: Callable[[], object]) -> str:
-        """Ejecuta `funcion` en el hilo de TIA y traduce cualquier fallo a un error legible para Claude."""
+    async def ejecutar(self, funcion: Callable[[], object], herramienta: str = "", accion: str = "") -> str:
+        """Ejecuta `funcion` en el hilo de TIA y traduce cualquier fallo a un error legible para Claude.
+
+        Si la llamada cambia algo (pasó por `exigir_escritura`), queda anotada en la bitácora del proyecto.
+        """
+        def vigilada() -> str:
+            self._cambio = False
+            try:
+                texto = como_texto(funcion())
+            except Exception as e:
+                self._anotar(herramienta, accion, f"ERROR: {e}")
+                raise
+            finally:
+                self.programador.sobrescribir_sin_leer = False      # el permiso vale para una sola llamada
+            self._anotar(herramienta, accion, texto)
+            aviso, self._aviso = self._aviso, None      # si la llamada falló, el aviso espera a la siguiente
+            return f"{texto}\n\n{aviso}" if aviso else texto
+
         try:
-            resultado = await self.ejecutor.ejecutar(funcion)
+            return await self.ejecutor.ejecutar(vigilada)
         except ErrorTia as e:
             raise ToolError(str(e)) from e
         except TimeoutError as e:
@@ -41,11 +61,25 @@ class Contexto:
         except Exception as e:
             log.exception("Fallo inesperado")
             raise ToolError(f"Error de TIA/Openness ({type(e).__name__}): {e}") from e
-        return como_texto(resultado)
 
-    def exigir_escritura(self) -> None:
+    def exigir_escritura(self, cambia_proyecto: bool = True) -> None:
+        """Antes de cualquier cambio. Con `cambia_proyecto`, el primero desde que se abrió el proyecto deja antes
+        a salvo su estado anterior; sin él, lo que se escribe está en otra parte (un equipo, un proyecto nuevo).
+        """
         if self.solo_lectura:
             raise EntradaInvalida("El servidor está en modo SOLO LECTURA (TIA_MCP_SOLO_LECTURA=1).")
+        if cambia_proyecto:
+            self._aviso = vigilar.antes_del_primer_cambio(self.sesion) or self._aviso
+        self._cambio = True
+
+    def _anotar(self, herramienta: str, accion: str, resultado: str) -> None:
+        if not self._cambio:
+            return
+        try:
+            proyecto = ruta_proyecto(self.sesion.proyecto)
+        except Exception:               # sin conexión o sin proyecto abierto: no hay bitácora donde anotar
+            return
+        vigilancia.anotar(proyecto, f"{herramienta} {accion} | {resultado}")
 
 
 def como_texto(resultado: object) -> str:

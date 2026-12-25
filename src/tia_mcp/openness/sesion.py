@@ -13,6 +13,7 @@ from pathlib import Path
 from ..configuracion import Configuracion
 from ..errores import ErrorTia, SinProyectoAbierto, TiaNoConectado
 from ..seguridad import GuardiaRutas
+from ..vigilancia import Vigilancia
 from .cargador import ApiOpenness, api
 
 log = logging.getLogger(__name__)
@@ -29,6 +30,7 @@ class SesionTia:
     def __init__(self, config: Configuracion, guardia: GuardiaRutas) -> None:
         self.config = config
         self.guardia = guardia
+        self.vigilancia = Vigilancia()
         self._tia = None
         self._iniciado_por_nosotros = False
         self._pid: int | None = None

@@ -65,7 +65,7 @@ def _registrar_trace(servidor: MCPServer, ctx: Contexto) -> None:
             if action == "escalon":
                 return trace.escalon(medicion, requerido(senal, "senal", action), consigna, salida, banda)
             raise accion_desconocida(action, _ACCIONES_TRACE)
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_trace", action)
 
 
 def _registrar_dcp(servidor: MCPServer, ctx: Contexto) -> None:
@@ -94,7 +94,7 @@ def _registrar_dcp(servidor: MCPServer, ctx: Contexto) -> None:
                     for a in dcp.adaptadores()])
             local = requerido(ip_local, "ip_local", action)
             if action == "asignar_nombre":
-                ctx.exigir_escritura()
+                ctx.exigir_escritura(cambia_proyecto=False)     # escribe en el equipo, no en el proyecto
             if action == "comparar":
                 esperados = [dcp.Esperado(i.dispositivo, i.nombre_profinet, i.ip or "")
                              for i in red.interfaces(ctx.sesion) if i.nombre_profinet]
@@ -111,7 +111,7 @@ def _registrar_dcp(servidor: MCPServer, ctx: Contexto) -> None:
                     return dcp.asignar_nombre(cliente, requerido(mac, "mac", action),
                                               requerido(nombre, "nombre", action), confirmar_mac)
             raise accion_desconocida(action, _ACCIONES_DCP)
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_dcp", action)
 
 
 def _recortar(lineas: list[str], limite: int) -> list[str]:

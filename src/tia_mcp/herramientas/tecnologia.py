@@ -67,7 +67,7 @@ def _registrar_tecnologia(servidor: MCPServer, ctx: Contexto) -> None:
                     cambios[parametro] = requerido(valor, "valor", action)
                 return tecnologia.escribir_parametros(ctx.sesion, sw, requerido(nombre, "nombre", action), cambios)
             raise accion_desconocida(action, _ACCIONES_TECNOLOGIA)
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_tecnologia", action)
 
 
 def _registrar_libreria(servidor: MCPServer, ctx: Contexto) -> None:
@@ -116,7 +116,7 @@ def _registrar_libreria(servidor: MCPServer, ctx: Contexto) -> None:
             if action == "guardar":
                 return librerias.guardar(s, sw, requerido(nombre, "nombre", action), carpeta)
             raise accion_desconocida(action, _ACCIONES_LIBRERIA)
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_libreria", action)
 
 
 def _versiones(ctx: Contexto, tipo: str) -> list[str]:

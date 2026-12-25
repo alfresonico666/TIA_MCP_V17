@@ -6,6 +6,7 @@ Variables (todas opcionales):
                                Acepta comodines: C:\\Users\\yo\\Proyectos\\*\\tia_proyecto
     TIA_MCP_DIR_CONOCIMIENTO   Dónde se guarda lo extraído de proyectos anteriores.
     TIA_MCP_DIR_TRABAJO        Carpeta temporal para exportaciones intermedias.
+    TIA_MCP_RESPALDO_AUTOMATICO  0 = no archivar el proyecto antes del primer cambio (por defecto se archiva).
 """
 from __future__ import annotations
 
@@ -43,6 +44,7 @@ class Configuracion:
     rutas_permitidas: tuple[str, ...]
     dir_conocimiento: Path
     dir_trabajo: Path
+    respaldo_automatico: bool = True
 
     @property
     def dll_openness(self) -> Path:
@@ -69,6 +71,7 @@ class Configuracion:
             dir_conocimiento=Path(os.environ.get("TIA_MCP_DIR_CONOCIMIENTO", _CONOCIMIENTO)),
             dir_trabajo=Path(os.environ.get("TIA_MCP_DIR_TRABAJO",
                                             Path(tempfile.gettempdir()) / "tia_mcp")),
+            respaldo_automatico=os.environ.get("TIA_MCP_RESPALDO_AUTOMATICO", "1") != "0",
         )
 
 

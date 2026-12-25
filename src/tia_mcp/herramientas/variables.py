@@ -88,7 +88,7 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
             if action == "borrar":
                 return tags.borrar(sw, requerido(nombre, "nombre", action))
             raise accion_desconocida(action, _ACCIONES)
-        return await ctx.ejecutar(ejecutar)
+        return await ctx.ejecutar(ejecutar, "tia_tags", action)
 
 
 def _observacion(sw, tabla: str | None, limite: int) -> str:
