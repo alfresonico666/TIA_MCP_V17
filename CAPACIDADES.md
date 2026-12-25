@@ -41,7 +41,7 @@ Leyenda: ✅ disponible · 🧪 disponible pero sin verificar en todos los casos
 | Función | Estado | Notas |
 |---|---|---|
 | Listar bloques (tipo, número, lenguaje, consistencia, carpeta) | ✅ | |
-| **Leer KOP/FUP como lógica en texto** (`"Motor" := ("Marcha" OR "Motor") AND ...`) | ✅ | Incluye saltos, etiquetas, RET, rangos y bobinas de temporizador |
+| **Leer KOP/FUP como lógica en texto** (`"Motor" := ("Marcha" OR "Motor") AND ...`) | ✅ | Incluye saltos, etiquetas, RET, rangos y bobinas de temporizador; en FUP, cajas AND / OR / XOR y pines negados |
 | Leer SCL/STL/DB como fuente | ✅ | |
 | XML SimaticML crudo de cualquier bloque | ✅ | |
 | **Crear FB/FC/OB en KOP** desde JSON | ✅ | Validado contra XSD V17 antes de importar |
@@ -65,14 +65,15 @@ Leyenda: ✅ disponible · 🧪 disponible pero sin verificar en todos los casos
 | KOP · **Cualquier otra instrucción de librería** con `caja_libre` (parte, versión, pines) | ✅ | Probado con RD_SYS_T; los pines salen de `tia_instrucciones` o de la ayuda de TIA |
 | KOP · llamadas a FB (con instancia) y FC, con tipos leídos de TIA | ✅ | |
 | KOP · JMP_LIST, SWITCH, SERIALIZE, DESERIALIZE, VARIANT_*, MOVE_BLK_VARIANT | ❌ | Por diseño: en SCL son más claras (CASE, acceso directo); la herramienta lo indica |
-| **Máquinas de estados Moore / Mealy** → FB en KOP (comparadores + MOVE) o SCL (CASE) + diagrama Mermaid | ✅ | `crear_maquina_estados`; un salto por ciclo; prioridad = orden de las transiciones; set/reset como banderas |
+| **Máquinas de estados Moore / Mealy** → FB en KOP (comparadores + MOVE), FUP o SCL (CASE) + diagrama Mermaid | ✅ | `crear_maquina_estados`; un salto por ciclo; prioridad = orden de las transiciones; set/reset como banderas |
 | Programación por **banderas** (S/R, retenciones) | ✅ | Con `crear_kop` (set/reset/contactos) |
-| **Importar SCL** (FB, FC, OB, DB, varios bloques a la vez) | ✅ | Con verificación previa (bloques sin cerrar, acentos) |
+| **Importar SCL** (FB, FC, OB, DB, varios bloques a la vez) | ✅ | Con verificación previa (bloques sin cerrar, acentos); el texto libre de `REGION` y `TITLE` no cuenta como palabra clave |
 | Importar XML SimaticML | ✅ | |
 | Crear DB de instancia, borrar bloques, carpetas de bloques | ✅ | |
 | **Respaldo automático**: si un bloque existente no compila tras cambiarlo, se restaura | ✅ | |
 | **Compilar** y devolver errores con ubicación (bloque › red) | ✅ | Claude los corrige y reintenta |
-| Generar **FUP** | 🗺️ | Se lee; el generador llega en v6 |
+| **Crear FB/FC/OB en FUP** desde el mismo JSON que KOP (`crear_fup`) | ✅ | Generador básico (FUP se usa poco: la prioridad es KOP y SCL). Serie = caja `&`, paralelo = caja `>=1`, negación en el pin, asignaciones, set/reset, flancos, comparadores, temporizadores, contadores, cajas del catálogo y llamadas |
+| FUP · Límites | ❌ | `not` al inicio de una red; una misma señal negada y sin negar en la misma red; ramas en paralelo que terminan en asignación (usar `derivar`). La herramienta lo indica con el motivo |
 | GRAPH, STL nuevo, bloques de seguridad (F) | ❌ | No existen en S7-1200 (GRAPH, STL) o no los edita Openness V17 de forma fiable |
 | Bloques con protección de know-how | ❌ | Se listan pero no se leen |
 
@@ -82,6 +83,17 @@ importa en una instancia propia de TIA Portal V17 (CPU 1214C, firmware 4.5), lo 
 elementos** importan y compilan con 0 errores. La marca "verificado" de cada ficha sale de ese archivo, y una prueba
 automática falla si se agrega una caja sin pasarla por el banco. Los formatos se descubrieron con las respuestas de TIA al
 importar (nombre de instrucción inexistente, pin que no existe, plantilla que falta), no por suposición.
+
+**FUP verificado igual.** `scripts/banco_fup.py` genera 32 patrones FUP (retención, serie y paralelo, negaciones,
+flancos, set/reset, comparadores, temporizadores, contadores, MOVE, aritmética, llamadas, saltos y retorno), los
+importa, los compila y los vuelve a exportar: **32 de 32 importan y compilan con 0 errores**. Lo que TIA V17 exige
+en FUP y no en KOP (comprobado con sus respuestas): no hay barra de alimentación ni contactos; el operando entra
+directo al pin; la negación de un operando va en el pin que lo consume y la de la salida de una caja, en el pin de
+salida de esa caja; un `EN` sin condición lleva conexión abierta y una entrada de flujo sin condición, la constante
+`TRUE`. El lenguaje de un bloque no se puede cambiar por la API ni reetiquetando el XML de KOP.
+
+`scripts/banco_plantillas.py` hace lo mismo con bloques de código escritos en archivos Markdown (los ejemplos de las
+habilidades de los agentes): importa cada bloque SCL o JSON, compila e informa errores y advertencias por archivo.
 
 ## 3.1 Catálogo de instrucciones — `tia_instrucciones`
 
@@ -155,7 +167,9 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
 | Listar pantallas, plantillas, tablas de tags, listas de textos | ✅ | Las conexiones integradas no se listan |
 | **Leer una pantalla como texto** (objetos, posición, colores, fuente, eventos, animaciones, tags) | ✅ | Para copiar diseños de proyectos anteriores |
 | **Generar pantallas** desde JSON: rectángulo, texto, botón (Click/Press/Release: SetBit, ResetBit, InvertBit, ActivateScreen, SetTag), círculo, campo E/S, campo simbólico, fecha/hora, línea | ✅ | Importado y compilado en V17 |
-| Animaciones: color por valor (RangeAppearance) y visibilidad | ✅ | |
+| Animaciones: color por valor (RangeAppearance) y visibilidad | ✅ | Un rango sin color de texto conserva el del objeto (antes tomaba el del fondo y el texto desaparecía) |
+| Evento `al_cambiar` en campos de entrada | 🧪 | Acciones al confirmar un valor. Existe desde v2 y ahora figura en la ayuda; falta comprobarlo en un panel |
+| **Leer una lista de textos** (`leer` con `tipo="lista_textos"`) | ✅ | Valor → texto, para reutilizarla en otro proyecto |
 | Tamaño de pantalla por panel (`ancho`/`alto`: KTP400 480x272, KTP700/900 800x480) y rectángulos con esquinas redondeadas (`radio_esquina`) | ✅ | |
 | Cambiar el modelo de panel (KTP400 → KTP700) | ❌ | Openness V17 no tiene API de "cambiar dispositivo": se hace en TIA (clic derecho → Cambiar dispositivo), conserva conexión y tags |
 | Tablas de **tags HMI** (externos simbólicos o internos) | ✅ | Externos: la conexión debe existir — si no, **TIA se cierra** al importarlos; por eso `crear_tags` exige `conexion_confirmada`. Nombres únicos en todas las tablas |
@@ -203,3 +217,4 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
 | v3_VistaPreviaYSeguridadHMI | Vista previa PNG de pantallas; `conexion_confirmada` (evita que TIA se cierre); número de pantalla validado antes de importar; parpadeo con `FlashingType=Medium` (valor real de V17); errores de importación con la causa de TIA |
 | v4_HmiKtp700YTarjetas | Tamaño de pantalla configurable (KTP700 800x480), rectángulos redondeados (`RoundCornerWidth/Height`; antes heredaban 10x15 del prototipo) y vista previa coherente |
 | v5_CatalogoInstruccionesKop | Catálogo KOP de 19 a 71 cajas (bits, temporizadores, contadores, comparación, matemáticas, transferencia, conversión, lógica de palabras, desplazamiento), todas verificadas importando y compilando en TIA V17 con `scripts/banco_instrucciones.py`; elementos nuevos (NOT, bobina negada y de flanco, bobinas en serie, `derivar`, RT, PT, bobinas de temporizador, JMP/JMPN/LABEL/RET); operandos con arreglos, bits de palabra, constantes locales/de usuario y hexadecimales; `caja_libre` para cualquier instrucción de librería; herramienta `tia_instrucciones` (390 instrucciones de la instalación con versiones y fichas); cajas con `ENO` y tipo automático como las inserta TIA; pines de datos opcionales; rutas por defecto que detectan la carpeta central; corrección: CTUD y F_TRIG ahora verificados, índices de arreglo ya soportados |
+| v6_GeneradorFup | `crear_fup`: FB/FC/OB en FUP con el mismo JSON que KOP, y máquinas de estados en FUP; 32 patrones verificados importando y compilando en TIA V17 (`scripts/banco_fup.py`); el lector entiende cajas AND / OR / XOR y pines negados. HMI: se lee una lista de textos y el texto conserva su color en los rangos de apariencia. SCL: el verificador previo ya no confunde el texto de `REGION` / `TITLE` con palabras clave. `scripts/banco_plantillas.py` (compila en TIA los bloques de ejemplo de archivos Markdown) y `scripts/generar_referencia.py` (tabla de instrucciones desde el catálogo) |

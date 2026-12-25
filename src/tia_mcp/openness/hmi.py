@@ -17,7 +17,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..errores import EntradaInvalida, ErrorTia, NoEncontrado, OperacionTiaFallida
-from ..simaticml.hmi.lector import leer_pantalla, leer_tabla_tags, pantalla_como_texto, tabla_tags_como_texto
+from ..simaticml.hmi.lector import (
+    leer_lista_textos,
+    leer_pantalla,
+    leer_tabla_tags,
+    lista_textos_como_texto,
+    pantalla_como_texto,
+    tabla_tags_como_texto,
+)
 from . import red
 from .cargador import implementacion, tipo_hmi_target
 from .compilacion import MensajeCompilacion, ResultadoCompilacion, compilar
@@ -143,6 +150,8 @@ def leer(sesion: SesionTia, hmi, tipo: str, nombre: str) -> str:
     xml = temporal.read_bytes()
     if tipo == "tags":
         return tabla_tags_como_texto(*leer_tabla_tags(xml))
+    if tipo == "lista_textos":
+        return lista_textos_como_texto(*leer_lista_textos(xml))
     return pantalla_como_texto(leer_pantalla(xml))
 
 

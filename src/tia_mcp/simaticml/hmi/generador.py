@@ -52,6 +52,7 @@ _POR_DEFECTO = {
     "circulo": {"BackColor": "128, 128, 128"},
     "texto": {"BackFillStyle": "Transparent", "ForeColor": "0, 0, 0"},
 }
+_CON_TEXTO = ("boton", "texto", "campo_es", "campo_simbolico", "fecha_hora")
 _FUNCIONES_CON_TAG = ("SetBit", "ResetBit", "InvertBit")
 _LONGITUD_TIPO = {"Bool": 1, "Byte": 1, "Char": 1, "Int": 2, "UInt": 2, "Word": 2, "DInt": 4, "UDInt": 4,
                   "DWord": 4, "Real": 4, "LReal": 8, "Time": 4}
@@ -305,10 +306,14 @@ def _animaciones(spec: dict) -> list:
         _attrs(anim, Name="RangeAppearanceAnimation")
         lista = etree.SubElement(anim, "ObjectList")
         lista.append(_disparador("RangeTag", _requerido(ap, "tag", "apariencia")))
+        # Sin color de texto en el rango: un objeto con texto conserva el suyo (si tomara el del fondo, el texto
+        # desaparecería al cambiar de estado); una figura usa el del fondo, como hasta ahora.
+        tipo = spec.get("tipo")
+        propio = spec.get("color") or _POR_DEFECTO.get(tipo, {}).get("ForeColor")
         for rango in ap.get("rangos", []):
             valor, fondo, *resto = rango
             r = etree.SubElement(lista, "Hmi.Dynamic.Range", ID="0", CompositionName="RangeValues")
-            texto = resto[0] if resto else fondo
+            texto = resto[0] if resto else (propio if tipo in _CON_TEXTO and propio else fondo)
             _attrs(r, BackColor=_color(fondo), FlashingType="Medium" if spec.get("parpadeo_en") == valor else "No",
                    ForeColor=_color(texto), LowerLimit=str(valor), UpperLimit=str(valor))
         resultado.append(anim)

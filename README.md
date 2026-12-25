@@ -3,7 +3,7 @@
 Servidor **MCP** (Model Context Protocol) para que **Claude Code** programe, diagnostique y documente
 proyectos de **Siemens TIA Portal V17** (S7-1200 / S7-1500) usando **TIA Openness**. Gratis y de código abierto.
 
-- Programa en **KOP (Ladder)** y **SCL**, crea **UDT**, **PID_Compact**, tags y bloques, y **compila solo**.
+- Programa en **KOP (Ladder)**, **SCL** y **FUP**, crea **UDT**, **PID_Compact**, tags y bloques, y **compila solo**.
 - **Lee** escalones KOP como lógica en texto, calcula **referencias cruzadas**, **árbol de llamadas** y
   **diagnostica** problemas típicos (doble bobina, instancias compartidas, direcciones solapadas...).
 - **Red PROFINET**: IP, nombres PROFINET, subred, asignar servos / lectores DMC / ET 200 al PLC, direcciones E/S.
@@ -11,7 +11,7 @@ proyectos de **Siemens TIA Portal V17** (S7-1200 / S7-1500) usando **TIA Opennes
 - **HMI WinCC Basic/Comfort** (KTP400/KTP700): agrega el panel, genera **pantallas** desde JSON (botones con
   SetBit/ResetBit/ActivateScreen, indicadores con color por valor, campos E/S y simbólicos, fecha/hora), tablas
   de **tags HMI** y **listas de textos**; lee pantallas existentes como texto para copiar su diseño y compila.
-- **Estilos de programación**: genera **máquinas de estados Moore o Mealy** en KOP o SCL (con su diagrama
+- **Estilos de programación**: genera **máquinas de estados Moore o Mealy** en KOP, FUP o SCL (con su diagrama
   Mermaid); la programación por **banderas** (S/R) se hace con el KOP normal.
 - **Aprende** el estilo del equipo (PLC **y HMI**) a partir de proyectos anteriores (`PERFIL_ESTILO.md`).
 - **Seguro por diseño**: solo trabaja sobre copias, nunca descarga al PLC ni va online.
@@ -76,7 +76,7 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `tia_hardware` | Dispositivos y CPU |
 | `tia_red` | PROFINET: IP, nombres, subred, sistema IO, módulos, direcciones E/S |
 | `tia_bloques` | Leer bloques (KOP como texto, SCL como fuente), XML, exportar para Git |
-| `tia_programar` | Crear KOP (JSON), **máquinas de estados Moore/Mealy**, importar SCL/XML, DB de instancia |
+| `tia_programar` | Crear KOP o FUP (JSON), **máquinas de estados Moore/Mealy**, importar SCL/XML, DB de instancia |
 | `tia_instrucciones` | Todas las instrucciones de S7-1200 de tu TIA (versiones, lenguajes) y la ficha de cada caja KOP |
 | `tia_udt` | Tipos de datos de usuario |
 | `tia_compilar` | Compilar y devolver errores con ubicación |
@@ -107,9 +107,9 @@ Para cambiarlas: `claude mcp add --scope user -e TIA_MCP_RUTAS_PERMITIDAS="D:\Co
 src/tia_mcp/
 ├─ herramientas/   capa MCP delgada: una herramienta con `action` por área (sin lógica de negocio)
 ├─ openness/       ÚNICA capa que toca .NET/TIA (hilo STA dedicado, sesión, proyecto, bloques, tags, red...)
-├─ simaticml/      Python puro: generador KOP (JSON → XML), lector XML → lógica en texto, validador XSD
+├─ simaticml/      Python puro: generador KOP y FUP (JSON → XML), lector XML → lógica en texto, validador XSD
 │   ├─ hmi/        pantallas, tags HMI y listas (prototipos neutros copiados de exports V17)
-│   └─ estilos/    máquinas de estados Moore/Mealy → KOP o SCL + diagrama Mermaid
+│   └─ estilos/    máquinas de estados Moore/Mealy → KOP, FUP o SCL + diagrama Mermaid
 ├─ analisis/       Python puro: referencias, árbol de llamadas, diagnóstico, direcciones, estilo, organizar tags
 ├─ scl/            Python puro: verificación previa y usos de operandos en SCL
 ├─ seguridad.py    guardia de rutas (solo copias)
@@ -133,6 +133,9 @@ los XSD oficiales. Formatos de KOP verificados con exports reales de V17.
 - Nueva regla de diagnóstico: una función en `analisis/diagnostico.py` agregada a `REGLAS`.
 - Nueva instrucción KOP: agrégala a `simaticml/kop/instrucciones.py` y pásala por `scripts/banco_instrucciones.py`
   (la importa y compila en TIA; con `--variantes` se prueban formatos candidatos y TIA dice qué pin o plantilla falla).
+- Cambio en el generador FUP: `scripts\banco_fup.py` importa y compila sus 32 patrones en TIA.
+- Ejemplos de código en Markdown (SCL o JSON de `crear_kop`): `scripts\banco_plantillas.py <archivos .md>` los
+  importa y compila en TIA e informa errores y advertencias por archivo.
 - Nuevo objeto HMI: exporta una pantalla que lo tenga (`tia_hmi exportar`), ejecuta
   `scripts\extraer_prototipos_hmi.py <carpeta>` y agrégalo a `TIPOS` en `simaticml/hmi/generador.py`.
 - Cada función nueva o limitación descubierta se documenta en [CAPACIDADES.md](CAPACIDADES.md).

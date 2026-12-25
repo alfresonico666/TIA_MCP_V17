@@ -8,7 +8,7 @@ Estilos de programación industrial:
   - **Banderas** (S/R con marcas) no es una máquina de estados: se programa directo con crear_kop.
 
 Especificación:
-    {"nombre": "FB_Motor_Moore", "estilo": "moore" | "mealy", "lenguaje": "kop" | "scl", "numero": 2,
+    {"nombre": "FB_Motor_Moore", "estilo": "moore" | "mealy", "lenguaje": "kop" | "fup" | "scl", "numero": 2,
      "titulo": "...", "comentario": "...",
      "entradas": [{"nombre": "Marcha", "comentario": "..."}, ...],          (Bool)
      "salidas":  [{"nombre": "Motor", "comentario": "..."}, ...],           (Bool; además se crea Estado: Int)
@@ -67,8 +67,8 @@ def leer_maquina(spec: dict) -> Maquina:
     lenguaje = str(spec.get("lenguaje", "kop")).lower()
     if estilo not in ("moore", "mealy"):
         raise MaquinaInvalida(f"estilo '{estilo}' no válido: usa 'moore' o 'mealy'.")
-    if lenguaje not in ("kop", "scl"):
-        raise MaquinaInvalida(f"lenguaje '{lenguaje}' no válido: usa 'kop' o 'scl'.")
+    if lenguaje not in ("kop", "fup", "scl"):
+        raise MaquinaInvalida(f"lenguaje '{lenguaje}' no válido: usa 'kop', 'fup' o 'scl'.")
     nombre = _requerido(spec, "nombre")
     entradas = [_variable(e, "entrada") for e in spec.get("entradas", [])]
     salidas = [_variable(s, "salida") for s in spec.get("salidas", [])]

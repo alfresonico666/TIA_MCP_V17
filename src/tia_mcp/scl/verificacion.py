@@ -13,6 +13,8 @@ _BLOQUES = ("FUNCTION_BLOCK", "FUNCTION", "ORGANIZATION_BLOCK", "DATA_BLOCK", "T
 _ESTRUCTURAS = ("IF", "CASE", "FOR", "WHILE", "REPEAT", "REGION")
 _COMENTARIOS = re.compile(r"//[^\n]*|\(\*.*?\*\)", re.DOTALL)
 _CADENAS = re.compile(r"'(?:[^'$]|\$.)*'")
+# El nombre de una REGION y el texto de TITLE son libres: pueden contener IF, CASE, FOR... sin abrir nada.
+_TEXTO_LIBRE = re.compile(r"^([ \t]*(?:REGION|TITLE)\b)[^\n]*", re.MULTILINE | re.IGNORECASE)
 
 
 @dataclass
@@ -35,6 +37,7 @@ class ResultadoVerificacion:
 def verificar(codigo: str) -> ResultadoVerificacion:
     resultado = ResultadoVerificacion()
     limpio = _CADENAS.sub("''", _COMENTARIOS.sub(_conservar_saltos, codigo))
+    limpio = _TEXTO_LIBRE.sub(r"\1", limpio)
     palabras = re.findall(r"[A-Za-z_][A-Za-z0-9_]*|\"[^\"]*\"", limpio)
     mayus = [p.upper() for p in palabras]
     resultado.bloques = _nombres_de_bloques(limpio)

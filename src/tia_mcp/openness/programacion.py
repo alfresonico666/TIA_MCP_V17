@@ -13,6 +13,7 @@ from pathlib import Path
 from ..errores import EntradaInvalida
 from ..scl.verificacion import verificar
 from ..simaticml.kop.desde_json import bloque_desde_json
+from ..simaticml.kop.fup import documento_fup
 from ..simaticml.kop.generador import NS_FLGNET_V17, NS_INTERFAZ_V17, documento
 from ..simaticml.lector import leer_bloque
 from ..simaticml.validador_xsd import ValidadorXsd
@@ -34,14 +35,23 @@ class Programador:
         self._validador = ValidadorXsd(sesion.config.dir_esquemas)
         self._ns_interfaz: dict[str, str] = {}
 
-    # ------------------------------------------------------------------ KOP
+    # ------------------------------------------------------------------ KOP y FUP
     def crear_kop(self, plc, especificacion: dict, carpeta: str | None = None, compilar_despues: bool = True,
                   restaurar_si_falla: bool = True) -> str:
+        return self._crear_grafico(documento, plc, especificacion, carpeta, compilar_despues, restaurar_si_falla)
+
+    def crear_fup(self, plc, especificacion: dict, carpeta: str | None = None, compilar_despues: bool = True,
+                  restaurar_si_falla: bool = True) -> str:
+        """Misma especificación que `crear_kop`; el bloque se genera en FUP (cajas AND/OR en vez de contactos)."""
+        return self._crear_grafico(documento_fup, plc, especificacion, carpeta, compilar_despues, restaurar_si_falla)
+
+    def _crear_grafico(self, generar: Callable[..., str], plc, especificacion: dict, carpeta: str | None,
+                       compilar_despues: bool, restaurar_si_falla: bool) -> str:
         datos = dict(especificacion)
         datos.setdefault("numero", self._numero_libre(plc, str(datos.get("tipo", "")).upper()))
         definicion = bloque_desde_json(datos, lambda nombre: self._parametros_de(plc, nombre))
-        xml = documento(definicion, cultura_edicion(self._sesion.proyecto), self._namespace_interfaz(plc),
-                        NS_FLGNET_V17, self._constantes_globales(plc))
+        xml = generar(definicion, cultura_edicion(self._sesion.proyecto), self._namespace_interfaz(plc),
+                      NS_FLGNET_V17, self._constantes_globales(plc))
         errores = self._validador.errores(xml)
         if errores:
             raise EntradaInvalida("El XML generado no cumple el esquema de TIA V17:\n" + "\n".join(errores))

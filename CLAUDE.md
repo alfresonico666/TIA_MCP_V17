@@ -10,6 +10,9 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
 - Prueba en vivo con TIA: `.venv\Scripts\python scripts\prueba_en_vivo.py [--interfaz]`
 - Banco de instrucciones KOP (importa y compila cada una en TIA): `.venv\Scripts\python scripts\banco_instrucciones.py`
   (`--solo A,B` un subconjunto; `--variantes` y `--sondas` para descubrir formatos nuevos)
+- Banco FUP (32 patrones): `.venv\Scripts\python scripts\banco_fup.py`
+- Banco de ejemplos en Markdown (bloques SCL y JSON): `.venv\Scripts\python scripts\banco_plantillas.py <archivo.md>`
+- Los bancos abren su propia instancia de TIA: **uno a la vez** (comprobar que no haya `Siemens.Automation.Portal`).
 
 ## Reglas de arquitectura
 1. Solo `src/tia_mcp/openness/` importa .NET/Openness. `simaticml/`, `analisis/`, `scl/` son Python puro y llevan pruebas.
@@ -43,6 +46,15 @@ Tag git + GitHub Release `vN_DescripcionSinEspaciosNiAcentos` (ej. `v1_ServidorM
 - Operaciones básicas: sin `Version`, `DisabledENO="true"` como las inserta TIA (SEL/MUX/DEMUX no lo admiten) y
   pines sin usar sin cable; las de librería llevan `<OpenCon>` en los pines de datos libres.
 - Literales hexadecimales (`16#FF`) van como `LiteralConstant` con tipo Byte/Word/DWord, no como `TypedConstant`.
+- FUP (`simaticml/kop/fup.py`, mismo modelo JSON que KOP): sin `Powerrail` ni `Contact`; AND = parte `A`, OR = `O`
+  (plantilla `Card`, pines `in1..inN`/`out`); el operando va directo al pin. Negación de un operando =
+  `<Negated Name="pin"/>` en la parte que lo consume; negación de la salida de una caja = `<Negated>` en el pin de
+  salida de la parte ORIGEN (en el destino TIA responde "The negation is misplaced"). `EN` sin condición = `<OpenCon>`;
+  entrada de flujo sin condición (IN de un TON, entrada de una bobina) = constante `TRUE`. El lenguaje de un bloque
+  no se cambia por API (`ProgrammingLanguage` es de solo lectura) ni reetiquetando XML de KOP.
+- La cultura de edición se lee del proyecto (`cultura_edicion`): fijar `es-ES` hace que TIA rechace la importación.
+- SCL: "might not be initialized" solo se evita con una escritura incondicional antes de leer la salida (estado en
+  Static y una sola asignación al final). Un FC que asigna su retorno solo dentro de un IF sin ELSE no compila.
 - Scripts que se redirigen a archivo: fijar stdout en UTF-8 (Windows usa cp1252 y falla con → o ←).
 - OB nuevos de usuario: número libre ≥ 123 (o el fijo del tipo, p. ej. OB30 alarma cíclica).
 - Proyecto abierto en SOLO LECTURA (Secondary): **no permite Export** ("not permitted in a read-only context").

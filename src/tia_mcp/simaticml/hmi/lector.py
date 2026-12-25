@@ -223,6 +223,28 @@ def tabla_tags_como_texto(nombre: str, tags: list[TagHmi]) -> str:
     return "\n".join(lineas)
 
 
+def leer_lista_textos(xml: str | bytes) -> tuple[str, list[tuple[str, str, str]]]:
+    """(nombre, [(desde, hasta, texto)]) de una lista de textos HMI exportada."""
+    raiz = _parsear(xml)
+    lista = next((e for e in raiz.iter() if isinstance(e.tag, str) and local(e) == "Hmi.TextGraphicList.TextList"),
+                 None)
+    if lista is None:
+        raise ValueError("El XML no es una lista de textos HMI.")
+    entradas = []
+    for entrada in lista.iter("{*}Hmi.TextGraphicList.TextListEntry", "Hmi.TextGraphicList.TextListEntry"):
+        a = hijo(entrada, "AttributeList")
+        entradas.append((texto(a, "From"), texto(a, "To"), _texto_visible(hijo(entrada, "ObjectList"))))
+    return texto(hijo(lista, "AttributeList"), "Name"), entradas
+
+
+def lista_textos_como_texto(nombre: str, entradas: list[tuple[str, str, str]]) -> str:
+    lineas = [f"Lista de textos HMI '{nombre}' ({len(entradas)})"]
+    for desde, hasta, contenido in entradas:
+        rango = desde if desde == hasta or not hasta else f"{desde}..{hasta}"
+        lineas.append(f"  {rango:>8} = {contenido}")
+    return "\n".join(lineas)
+
+
 # --------------------------------------------------------------------------- internos
 def _parsear(xml: str | bytes):
     datos = xml.encode("utf-8") if isinstance(xml, str) else xml

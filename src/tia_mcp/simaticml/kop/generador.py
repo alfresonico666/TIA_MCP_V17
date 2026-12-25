@@ -5,6 +5,8 @@ de su salida para que lo use el siguiente. El último pin de un escalón queda l
 """
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from xml.sax.saxutils import escape, quoteattr
 
 from ...errores import EntradaInvalida
@@ -42,13 +44,26 @@ _PRIMER_UID = 21  # TIA numera desde 21 dentro de cada red
 _SIN_CONTEXTO = Contexto()
 
 
+@dataclass
+class _Pieza:
+    """Un <Part> o <Call> de la red. Los pines negados se pueden marcar después de crearlo (lo usa FUP)."""
+    apertura: str                    # '<Part Name="Contact" UId="21"', sin cerrar
+    hijos: str = ""
+    etiqueta: str = "Part"
+    negados: list[str] = field(default_factory=list)
+
+    def xml(self) -> str:
+        cuerpo = self.hijos + "".join(f'<Negated Name="{pin}" />' for pin in self.negados)
+        return f"{self.apertura}>{cuerpo}</{self.etiqueta}>" if cuerpo else f"{self.apertura} />"
+
+
 class _ConstructorRed:
     def __init__(self, contexto: Contexto = _SIN_CONTEXTO, etiqueta: str = "") -> None:
         self._contexto = contexto
         self._uid = _PRIMER_UID - 1
         self._etiqueta = (etiqueta, self._nuevo_uid()) if etiqueta else None
         self._accesos: list[str] = []
-        self._piezas: list[str] = []
+        self._piezas: dict[int, _Pieza] = {}
         self._cables: dict[tuple, list[tuple]] = {}
         # Instrucciones de librería: TIA exige sus pines de datos cableados; los libres van a <OpenCon>.
         self._pines_de_cajas: list[tuple[int, tuple[str, ...], tuple[str, ...]]] = []
@@ -71,6 +86,22 @@ class _ConstructorRed:
     def _salida_hacia(self, uid: int, pin: str, texto: str) -> None:
         self._conectar(("name", uid, pin), self._acceso(texto))
 
+    def _pieza(self, uid: int, nombre: str, hijos: str = "", atributos: str = "", negados: tuple = ()) -> None:
+        """`atributos`: los que siguen a Name, con el UId incluido (las cajas añaden Version y DisabledENO)."""
+        atributos = atributos or f' UId="{uid}"'
+        self._piezas[uid] = _Pieza(f'<Part Name="{nombre}"{atributos}', hijos, negados=list(negados))
+
+    # ------------------------------------------------------------------ flujo (lo que cambia entre KOP y FUP)
+    def _flujo(self, entrada, uid: int, pin_entrada: str | None, pin_salida: str | None):
+        """Conecta el flujo que llega a `pin_entrada` y devuelve el que sale por `pin_salida`."""
+        if pin_entrada:
+            self._conectar(entrada, ("name", uid, pin_entrada))
+        return ("name", uid, pin_salida) if pin_salida else None
+
+    def _flujo_bobina(self, entrada, uid: int):
+        """Una bobina deja pasar el flujo: tras ella pueden ir más bobinas en serie."""
+        return self._flujo(entrada, uid, "in", "out")
+
     # ------------------------------------------------------------------ emisión
     def emitir(self, elemento, entrada: tuple):
         emisores = {
@@ -86,75 +117,66 @@ class _ConstructorRed:
 
     def _contacto(self, c: Contacto, entrada: tuple) -> tuple:
         uid = self._nuevo_uid()
-        negado = '<Negated Name="operand" />' if c.negado else ""
-        self._piezas.append(f'<Part Name="Contact" UId="{uid}">{negado}</Part>' if negado
-                            else f'<Part Name="Contact" UId="{uid}" />')
+        self._pieza(uid, "Contact", negados=("operand",) if c.negado else ())
         self._entrada_desde(c.operando, uid, "operand")
-        self._conectar(entrada, ("name", uid, "in"))
-        return ("name", uid, "out")
+        return self._flujo(entrada, uid, "in", "out")
 
     def _contacto_flanco(self, c: ContactoFlanco, entrada: tuple) -> tuple:
         uid = self._nuevo_uid()
-        self._piezas.append(f'<Part Name="{c.flanco}Contact" UId="{uid}" />')
+        self._pieza(uid, f"{c.flanco}Contact")
         self._entrada_desde(c.operando, uid, "operand")
         self._entrada_desde(c.memoria, uid, "bit")
-        self._conectar(entrada, ("name", uid, "pre"))  # los contactos de flanco usan "pre", no "in"
-        return ("name", uid, "out")
+        return self._flujo(entrada, uid, "pre", "out")  # los contactos de flanco usan "pre", no "in"
 
     def _negacion(self, _: Negacion, entrada: tuple) -> tuple:
         uid = self._nuevo_uid()
-        self._piezas.append(f'<Part Name="Not" UId="{uid}" />')
-        self._conectar(entrada, ("name", uid, "in"))
-        return ("name", uid, "out")
+        self._pieza(uid, "Not")
+        return self._flujo(entrada, uid, "in", "out")
 
     def _bobina(self, b: Bobina, entrada: tuple) -> tuple:
         uid = self._nuevo_uid()
-        self._piezas.append(f'<Part Name="{b.tipo}" UId="{uid}"><Negated Name="operand" /></Part>' if b.negada
-                            else f'<Part Name="{b.tipo}" UId="{uid}" />')
+        self._pieza(uid, b.tipo, negados=("operand",) if b.negada else ())
         self._entrada_desde(b.operando, uid, "operand")
         if b.memoria:
             self._entrada_desde(b.memoria, uid, "bit")
-        self._conectar(entrada, ("name", uid, "in"))
-        return ("name", uid, "out")  # tras una bobina pueden ir más bobinas en serie
+        return self._flujo_bobina(entrada, uid)
 
     def _bobina_temporizador(self, b: BobinaTemporizador, entrada: tuple) -> tuple:
         uid = self._nuevo_uid()
         if b.tipo == "PT":      # carga el tiempo; no arranca nada
-            self._piezas.append(f'<Part Name="PtCoil" UId="{uid}" />')
+            self._pieza(uid, "PtCoil")
         else:
-            self._piezas.append(f'<Part Name="Coil{b.tipo}" UId="{uid}">'
-                                '<TemplateValue Name="time_type" Type="Type">Time</TemplateValue></Part>')
+            self._pieza(uid, f"Coil{b.tipo}", '<TemplateValue Name="time_type" Type="Type">Time</TemplateValue>')
         self._entrada_desde(b.instancia, uid, "operand")
         self._entrada_desde(b.tiempo, uid, "pt" if b.tipo == "PT" else "value", "Time")
-        self._conectar(entrada, ("name", uid, "in"))
-        return ("name", uid, "out")
+        return self._flujo_bobina(entrada, uid)
 
     def _salto(self, s: Salto, entrada: tuple) -> None:
         uid_etiqueta, uid = self._nuevo_uid(), self._nuevo_uid()
         self._accesos.append(f'<Access Scope="Label" UId="{uid_etiqueta}"><Label Name="{s.etiqueta}" /></Access>')
-        self._piezas.append(f'<Part Name="{"JumpNot" if s.si_no else "Jump"}" UId="{uid}" />')
+        self._pieza(uid, "JumpNot" if s.si_no else "Jump")
         self._conectar(("ident", uid_etiqueta), ("name", uid, "label"))
-        self._conectar(entrada, ("name", uid, "in"))
+        self._flujo(entrada, uid, "in", None)
 
     def _retorno(self, r: Retorno, entrada: tuple) -> None:
         uid = self._nuevo_uid()
         fijo = {None: "Return", "TRUE": "ReturnTrue", "FALSE": "ReturnFalse"}.get(
             r.valor.upper() if isinstance(r.valor, str) else r.valor)
-        self._piezas.append(f'<Part Name="{fijo or "ReturnValue"}" UId="{uid}" />')
+        self._pieza(uid, fijo or "ReturnValue")
         if not fijo:
             self._entrada_desde(r.valor, uid, "operand")
-        self._conectar(entrada, ("name", uid, "in"))
+        self._flujo(entrada, uid, "in", None)
 
     def _comparacion(self, c: Comparacion, entrada: tuple) -> tuple:
         if c.operador not in _COMPARADORES:
             raise EntradaInvalida(f"Comparador no válido '{c.operador}'. Usa: {', '.join(_COMPARADORES)}.")
         uid = self._nuevo_uid()
-        self._piezas.append(f'<Part Name="{_COMPARADORES[c.operador]}" UId="{uid}">'
-                            f'<TemplateValue Name="SrcType" Type="Type">{escape(c.tipo)}</TemplateValue></Part>')
-        self._conectar(entrada, ("name", uid, "pre"))
+        self._pieza(uid, _COMPARADORES[c.operador],
+                    f'<TemplateValue Name="SrcType" Type="Type">{escape(c.tipo)}</TemplateValue>')
+        salida = self._flujo(entrada, uid, "pre", "out")
         self._entrada_desde(c.a, uid, "in1", c.tipo)
         self._entrada_desde(c.b, uid, "in2", c.tipo)
-        return ("name", uid, "out")
+        return salida
 
     def _caja(self, caja: Caja, entrada: tuple) -> tuple | None:
         d = definicion_libre({**caja.libre, "entradas": caja.entradas, "salidas": caja.salidas,
@@ -180,10 +202,8 @@ class _ConstructorRed:
         version = caja.version or d.version
         atributos = (f' Version="{version}"' if version else "") + f' UId="{uid}"' \
             + (' DisabledENO="true"' if d.eno_desactivado and not caja.eno else "")
-        self._piezas.append(f'<Part Name="{d.parte}"{atributos}>{hijos}</Part>' if hijos
-                            else f'<Part Name="{d.parte}"{atributos} />')
-        if d.flujo_entrada:
-            self._conectar(entrada, ("name", uid, d.flujo_entrada))
+        self._pieza(uid, d.parte, hijos, atributos)
+        salida = self._flujo(entrada, uid, d.flujo_entrada, d.flujo_salida)
         for pin, texto in caja.entradas.items():
             self._entrada_desde(texto, uid, pin, d.tipo_de(pin, plantillas))
         for pin, texto in caja.salidas.items():
@@ -191,7 +211,7 @@ class _ConstructorRed:
         if d.es_libreria:
             salidas_reales = tuple(p for p in (*d.salidas, d.flujo_salida) if p and p != "eno")
             self._pines_de_cajas.append((uid, d.entradas, salidas_reales))
-        return ("name", uid, d.flujo_salida) if d.flujo_salida else None
+        return salida
 
     def _llamada(self, llamada: LlamadaBloque, entrada: tuple) -> tuple:
         if llamada.tipo_bloque == "FB" and not llamada.instancia:
@@ -200,15 +220,15 @@ class _ConstructorRed:
         instancia_xml = instancia(llamada.instancia).xml_instancia(self._nuevo_uid()) if llamada.instancia else ""
         parametros = "".join(f"<Parameter Name={quoteattr(n)} Section={quoteattr(p.seccion)} "
                              f"Type={quoteattr(p.tipo)} />" for n, p in llamada.parametros.items())
-        self._piezas.append(f'<Call UId="{uid}"><CallInfo Name={quoteattr(llamada.bloque)} '
-                            f'BlockType="{llamada.tipo_bloque}">{instancia_xml}{parametros}</CallInfo></Call>')
-        self._conectar(entrada, ("name", uid, "en"))
+        self._piezas[uid] = _Pieza(f'<Call UId="{uid}"', f"<CallInfo Name={quoteattr(llamada.bloque)} "
+                                   f'BlockType="{llamada.tipo_bloque}">{instancia_xml}{parametros}</CallInfo>', "Call")
+        salida = self._flujo(entrada, uid, "en", "eno")
         for nombre, p in llamada.parametros.items():
             if p.seccion == "Output":
                 self._salida_hacia(uid, nombre, p.operando)
             else:
                 self._entrada_desde(p.operando, uid, nombre, p.tipo)
-        return ("name", uid, "eno")
+        return salida
 
     def _serie(self, serie: Serie, entrada: tuple):
         pin = entrada
@@ -225,8 +245,7 @@ class _ConstructorRed:
                                   "Pon la bobina después, o usa `derivar` para varias salidas.")
         salidas = [self.emitir(rama, entrada) for rama in paralelo.ramas]
         uid = self._nuevo_uid()
-        self._piezas.append(f'<Part Name="O" UId="{uid}">'
-                            f'<TemplateValue Name="Card" Type="Cardinality">{len(salidas)}</TemplateValue></Part>')
+        self._pieza(uid, "O", f'<TemplateValue Name="Card" Type="Cardinality">{len(salidas)}</TemplateValue>')
         for i, salida in enumerate(salidas, start=1):
             self._conectar(salida, ("name", uid, f"in{i}"))
         return ("name", uid, "out")
@@ -255,7 +274,8 @@ class _ConstructorRed:
             cables.append(f'<Wire UId="{uid}">' + _conector(origen) + "".join(map(_conector, destinos)) + "</Wire>")
         etiquetas = (f'<Labels><LabelDeclaration UId="{self._etiqueta[1]}"><Label Name="{self._etiqueta[0]}" />'
                      "</LabelDeclaration></Labels>") if self._etiqueta else ""
-        return (f'<FlgNet xmlns="{ns_flgnet}">{etiquetas}<Parts>' + "".join(self._accesos) + "".join(self._piezas)
+        return (f'<FlgNet xmlns="{ns_flgnet}">{etiquetas}<Parts>' + "".join(self._accesos)
+                + "".join(pieza.xml() for pieza in self._piezas.values())
                 + "</Parts><Wires>" + "".join(cables) + "</Wires></FlgNet>")
 
 
@@ -346,11 +366,12 @@ def _interfaz(definicion_bloque: DefinicionBloque, cultura: str, ns_interfaz: st
     return f'<Interface><Sections xmlns="{ns_interfaz}">' + "".join(partes) + "</Sections></Interface>"
 
 
-def _unidades(ids: _Ids, redes: list[Red], cultura: str, ns_flgnet: str, contexto: Contexto) -> str:
+def _unidades(ids: _Ids, redes: list[Red], cultura: str, ns_flgnet: str, contexto: Contexto, lenguaje: str,
+              red_a_flgnet: Callable[..., str]) -> str:
     return "".join(
         f'<SW.Blocks.CompileUnit ID="{ids()}" CompositionName="CompileUnits"><AttributeList>'
-        f"<NetworkSource>{flgnet(red.logica, ns_flgnet, contexto, red.etiqueta)}</NetworkSource>"
-        "<ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList>"
+        f"<NetworkSource>{red_a_flgnet(red.logica, ns_flgnet, contexto, red.etiqueta)}</NetworkSource>"
+        f"<ProgrammingLanguage>{lenguaje}</ProgrammingLanguage></AttributeList><ObjectList>"
         + _texto_multilingue(ids, "Comment", red.comentario, cultura)
         + _texto_multilingue(ids, "Title", red.titulo, cultura)
         + "</ObjectList></SW.Blocks.CompileUnit>"
@@ -359,8 +380,9 @@ def _unidades(ids: _Ids, redes: list[Red], cultura: str, ns_flgnet: str, context
 
 
 def documento(bloque: DefinicionBloque, cultura: str = "es-ES", ns_interfaz: str = NS_INTERFAZ_V17,
-              ns_flgnet: str = NS_FLGNET_V17, constantes_globales: frozenset[str] = frozenset()) -> str:
-    """Documento SimaticML completo de un FB, FC u OB en KOP.
+              ns_flgnet: str = NS_FLGNET_V17, constantes_globales: frozenset[str] = frozenset(),
+              lenguaje: str = "LAD", red_a_flgnet: Callable[..., str] = flgnet) -> str:
+    """Documento SimaticML completo de un FB, FC u OB en KOP (o en FUP: ver `fup.documento_fup`).
 
     `constantes_globales`: nombres de las constantes de usuario del PLC, para que `"NOMBRE"` se escriba
     como constante y no como variable. Las de la sección Constant del bloque se detectan solas.
@@ -370,10 +392,10 @@ def documento(bloque: DefinicionBloque, cultura: str = "es-ES", ns_interfaz: str
     atributos = (_interfaz(bloque, cultura, ns_interfaz)
                  + "<MemoryLayout>Optimized</MemoryLayout>"
                  + f"<Name>{escape(bloque.nombre)}</Name><Number>{bloque.numero}</Number>"
-                 + "<ProgrammingLanguage>LAD</ProgrammingLanguage>"
+                 + f"<ProgrammingLanguage>{lenguaje}</ProgrammingLanguage>"
                  + (f"<SecondaryType>{escape(bloque.tipo_ob)}</SecondaryType>" if bloque.tipo == "OB" else ""))
     cuerpo = (_texto_multilingue(ids, "Comment", bloque.comentario, cultura)
-              + _unidades(ids, bloque.redes, cultura, ns_flgnet, contexto)
+              + _unidades(ids, bloque.redes, cultura, ns_flgnet, contexto, lenguaje, red_a_flgnet)
               + _texto_multilingue(ids, "Title", bloque.titulo, cultura))
     etiqueta = f"SW.Blocks.{bloque.tipo}"
     return ('<?xml version="1.0" encoding="utf-8"?>\n<Document>\n  <Engineering version="V17" />\n'

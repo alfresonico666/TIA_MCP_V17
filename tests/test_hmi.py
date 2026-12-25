@@ -11,7 +11,13 @@ from tia_mcp.simaticml.hmi.generador import (
     pantalla_xml,
     tabla_tags_xml,
 )
-from tia_mcp.simaticml.hmi.lector import leer_pantalla, leer_tabla_tags, pantalla_como_texto
+from tia_mcp.simaticml.hmi.lector import (
+    leer_lista_textos,
+    leer_pantalla,
+    leer_tabla_tags,
+    lista_textos_como_texto,
+    pantalla_como_texto,
+)
 from tia_mcp.simaticml.hmi.vista_previa import png_de_xml
 
 PANTALLA = {
@@ -130,6 +136,31 @@ def test_lista_textos():
     entradas = doc.findall(".//Hmi.TextGraphicList.TextListEntry")
     assert [e.findtext("AttributeList/From") for e in entradas] == ["1", "2", "3"]
     assert ["".join(e.find(".//Text").itertext()) for e in entradas] == ["Banderas", "Moore", "Mealy"]
+
+
+def test_lista_textos_se_lee_como_lista_y_no_como_pantalla():
+    xml = lista_textos_xml("Estilos", {"1": "Banderas", "2": "Moore"})
+    nombre, entradas = leer_lista_textos(xml)
+    assert nombre == "Estilos"
+    assert entradas == [("1", "1", "Banderas"), ("2", "2", "Moore")]
+    assert lista_textos_como_texto(nombre, entradas).splitlines()[1].split() == ["1", "=", "Banderas"]
+    with pytest.raises(ValueError, match="lista de textos"):
+        leer_lista_textos(pantalla_xml({"nombre": "P", "numero": 1, "objetos": []}))
+
+
+def test_apariencia_sin_color_de_texto_no_borra_el_texto():
+    def colores(objeto):
+        doc = etree.fromstring(pantalla_xml({"nombre": "P", "numero": 1, "objetos": [objeto]}).encode())
+        return [(r.findtext("AttributeList/BackColor"), r.findtext("AttributeList/ForeColor"))
+                for r in doc.iter("Hmi.Dynamic.Range")]
+
+    base = {"x": 0, "y": 0, "ancho": 80, "alto": 40}
+    rangos = {"tag": "Motor", "rangos": [[0, "51, 51, 51"], [1, "0, 255, 0", "0, 0, 0"]]}
+    boton = colores({**base, "tipo": "boton", "texto": "MARCHA", "color": "255, 255, 255", "apariencia": rangos})
+    assert boton[0][0] != boton[0][1]            # el texto conserva su color: no queda igual que el fondo
+    assert boton[1][0] != boton[1][1]            # con color de texto explícito se respeta
+    circulo = colores({**base, "tipo": "circulo", "apariencia": rangos})
+    assert circulo[0][0] == circulo[0][1]        # una figura sigue usando el color del fondo
 
 
 def test_vista_previa_png(tmp_path):

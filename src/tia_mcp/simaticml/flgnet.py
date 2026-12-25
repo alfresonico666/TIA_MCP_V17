@@ -25,7 +25,8 @@ VALIDEZ = {"OK": "OK({valor})", "NOK": "NOT_OK({valor})"}
 BOBINAS_TEMPORIZADOR = {"CoilTP": "TP", "CoilTON": "TON", "CoilTOF": "TOF", "CoilTONR": "TONR", "PtCoil": "PT"}
 SALTOS = {"Jump": "JMP", "JumpNot": "JMPN"}
 RETORNOS = {"Return": "RET", "ReturnTrue": "RET TRUE", "ReturnFalse": "RET FALSE", "ReturnValue": "RET"}
-_ELEMENTOS_DE_FLUJO = frozenset({"Contact", "O", "Not", *CONTACTOS_FLANCO, *CAJAS_FLANCO, *COMPARADORES, *RANGOS,
+LOGICAS = {"A": "AND", "O": "OR", "X": "XOR"}                # cajas lógicas (en KOP solo aparece "O")
+_ELEMENTOS_DE_FLUJO = frozenset({"Contact", *LOGICAS, "Not", *CONTACTOS_FLANCO, *CAJAS_FLANCO, *COMPARADORES, *RANGOS,
                                  *VALIDEZ})
 _AREAS = {"Input": "I", "Output": "Q", "Memory": "M", "PeripheryInput": "I:P", "PeripheryOutput": "Q:P"}
 MAX_LONGITUD_EXPRESION = 800  # caracteres; más que eso no es legible y puede crecer sin límite
@@ -174,9 +175,9 @@ class RedFlgNet:
 
     def _sentencia_caja(self, pieza: _Pieza) -> str:
         entradas, salidas = [], []
-        for (tipo, uid, *pin), origen in self._origen_de.items():
+        for tipo, uid, *pin in self._origen_de:
             if tipo == "name" and uid == pieza.uid:
-                entradas.append(f"{pin[0]}:={_quitar_parentesis(self._expresion(origen))}")
+                entradas.append(f"{pin[0]}:={_quitar_parentesis(self._entrada(uid, pin[0]))}")
         for origen, destinos in self._destinos_de.items():
             if origen[0] == "name" and origen[1] == pieza.uid:
                 salidas += [f"{origen[2]}=>{self._operandos.get(d[1], ('?',))[0]}"
@@ -184,8 +185,17 @@ class RedFlgNet:
         return f"{pieza.etiqueta}({', '.join(entradas + salidas)})"
 
     def _entrada(self, uid: str, pin: str) -> str | None:
+        """Expresión que llega a un pin. FUP marca la negación de un operando en el pin que lo recibe."""
         origen = self._origen_de.get(("name", uid, pin))
-        return self._expresion(origen) if origen is not None else None
+        if origen is None:
+            return None
+        return self._negar_si_toca(uid, pin, self._expresion(origen))
+
+    def _negar_si_toca(self, uid: str, pin: str, expresion: str) -> str:
+        pieza = self._piezas.get(uid)
+        if pieza is None or pin not in pieza.negados or pin == "operand":     # `operand`: contacto o bobina negados
+            return expresion
+        return f"NOT {expresion}" if " " not in expresion or _entre_parentesis(expresion) else f"NOT ({expresion})"
 
     def _operando_en(self, uid: str, pin: str) -> str:
         origen = self._origen_de.get(("name", uid, pin))
@@ -209,7 +219,7 @@ class RedFlgNet:
         if clave in self._memoria:
             return self._memoria[clave]
         self._memoria[clave] = "…"  # marca de "en cálculo": si se vuelve a pedir es un ciclo
-        expresion = self._calcular_salida(uid, pin)
+        expresion = self._negar_si_toca(uid, pin, self._calcular_salida(uid, pin))   # FUP: salida de caja negada
         if len(expresion) > MAX_LONGITUD_EXPRESION:
             expresion = expresion[:MAX_LONGITUD_EXPRESION] + " …"
         self._memoria[clave] = expresion
@@ -237,10 +247,14 @@ class RedFlgNet:
             termino = plantilla.format(min=self._operando_en(uid, "min"), max=self._operando_en(uid, "max"),
                                        valor=self._operando_en(uid, "operand" if nombre in VALIDEZ else "in"))
             return _y(self._entrada(uid, "pre"), f"({termino})")
-        if nombre == "O":
-            ramas = [self._expresion(o) for (t, u, *p), o in self._origen_de.items()
+        if nombre in LOGICAS:
+            ramas = [self._entrada(u, p[0]) for t, u, *p in self._origen_de
                      if t == "name" and u == uid and p[0].startswith("in")]
-            return "(" + " OR ".join(ramas) + ")" if len(ramas) > 1 else (ramas[0] if ramas else "?")
+            if len(ramas) < 2:
+                return ramas[0] if ramas else "?"
+            if nombre == "A":    # AND manda sobre OR: solo las sumas van entre paréntesis (ya lo traen)
+                return " AND ".join(ramas)
+            return "(" + f" {LOGICAS[nombre]} ".join(ramas) + ")"
         if nombre == "Not":
             return f"NOT ({self._entrada(uid, 'in') or '1'})"
         if nombre in BOBINAS:
@@ -317,7 +331,9 @@ def _y(previo: str | None, termino: str) -> str:
     return f"{previo} AND {termino}"
 
 
+def _entre_parentesis(expresion: str) -> bool:
+    return expresion.startswith("(") and expresion.endswith(")") and expresion.count("(") == 1
+
+
 def _quitar_parentesis(expresion: str) -> str:
-    if expresion.startswith("(") and expresion.endswith(")") and expresion.count("(") == 1:
-        return expresion[1:-1]
-    return expresion
+    return expresion[1:-1] if _entre_parentesis(expresion) else expresion

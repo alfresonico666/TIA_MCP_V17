@@ -131,6 +131,7 @@ def _agregar(elemento, ruta: list[str], paleta: str, acumulado: dict) -> None:
             nombres = {n.get("NameKind"): n.get("Name") for n in plc.iter(f"{_NS}SpecificName")}
             visible = nombres.get("LDT") or ""
             nombre = _NOMBRES.get(interno) or (visible if _IDENTIFICADOR.match(visible) else interno)
+            nombre = nombre.removeprefix("InstructionElement")   # estructuras de SCL: IFTHEN, CASEOF, FORTODO...
             clase = next((f"{k} {v}" for k, v in nombres.items() if k in ("FB", "FC", "SFB", "SFC") and v), "")
             dato = acumulado.setdefault((paleta, nombre), {"grupo": _grupo(ruta), "lenguajes": set(),
                                                            "versiones": set(), "clase": clase})

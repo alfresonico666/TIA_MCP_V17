@@ -15,7 +15,7 @@ from ..simaticml.lector import leer_bloque
 from ..simaticml.texto import bloque_como_texto
 from .contexto import ESCRITURA, LECTURA, Contexto, accion_desconocida, requerido
 
-AYUDA_KOP = """Especificación JSON de crear_kop (fichas de cada instrucción: tia_instrucciones):
+AYUDA_KOP = """Especificación JSON de crear_kop y crear_fup (fichas de cada instrucción: tia_instrucciones):
 {"tipo": "FB|FC|OB", "nombre": "FB_Motor", "numero": 10 (opcional), "titulo": "", "comentario": "",
  "tipo_ob": "ProgramCycle|CyclicInterrupt|Startup" (solo OB),
  "interfaz": {"Input": [{"nombre": "Marcha", "tipo": "Bool", "comentario": ""}],
@@ -43,7 +43,10 @@ NODO (lista = serie):
 Reglas: tras una bobina pueden ir más bobinas; las cajas con EN/ENO se insertan como en TIA (ENO sin evaluar:
  "eno": true lo activa); los pines de datos sin usar se pueden omitir; "plantillas" fija el tipo (SrcType...).
 Operandos: #local, "Global", "DB".campo, #Inst.Q, #Lista[3], #Lista[#i], #Palabra.%X0, #CONSTANTE,
- T#5s, 10, 2.5, TRUE, 16#FF, %I0.0 (mejor simbólico)."""
+ T#5s, 10, 2.5, TRUE, 16#FF, %I0.0 (mejor simbólico).
+FUP (crear_fup): la MISMA especificación. Los contactos en serie pasan a ser entradas de una caja AND, el paralelo
+ una caja OR, "negado" y "not" una marca de negación en el pin, y una bobina una asignación. Una caja o llamada
+ sin condición delante queda con EN libre (se ejecuta siempre)."""
 
 
 def registrar(servidor: MCPServer, ctx: Contexto) -> None:
@@ -83,9 +86,9 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
         return await ctx.ejecutar(ejecutar)
 
     @servidor.tool(annotations=ESCRITURA)
-    async def tia_programar(action: Literal["crear_kop", "importar_scl", "importar_xml", "crear_db_instancia",
-                                            "borrar_bloque", "ayuda_kop", "crear_maquina_estados",
-                                            "ayuda_maquina_estados"],
+    async def tia_programar(action: Literal["crear_kop", "crear_fup", "importar_scl", "importar_xml",
+                                            "crear_db_instancia", "borrar_bloque", "ayuda_kop",
+                                            "crear_maquina_estados", "ayuda_maquina_estados"],
                             plc: str | None = None, especificacion: dict[str, Any] | None = None,
                             codigo: str | None = None, xml: str | None = None, carpeta: str | None = None,
                             nombre: str | None = None, fb: str | None = None, numero: int | None = None,
@@ -96,10 +99,11 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
         - ayuda_kop: formato JSON de los bloques KOP y catálogo de cajas. La ficha de cada instrucción
           (pines, tipos, ejemplo) está en tia_instrucciones(action='ayuda', nombre=...).
         - crear_kop: `especificacion` JSON (FB/FC/OB en KOP). Usa action='ayuda_kop' la primera vez.
+        - crear_fup: la misma `especificacion`, pero el bloque se crea en FUP (cajas AND/OR, asignaciones).
         - importar_scl: `codigo` SCL con uno o varios FUNCTION_BLOCK/FUNCTION/DATA_BLOCK/TYPE.
           Ideal para PID, cálculos, máquinas de estado y UDT.
         - importar_xml: `xml` SimaticML completo.
-        - crear_maquina_estados: `especificacion` de una máquina de estados Moore o Mealy → FB en KOP
+        - crear_maquina_estados: `especificacion` de una máquina de estados Moore o Mealy → FB en KOP o FUP
           (comparadores + MOVE) o SCL (CASE), más su diagrama de estados (Mermaid) para documentar.
           Ver action='ayuda_maquina_estados'. Para programación por BANDERAS (S/R) usa crear_kop.
         - crear_db_instancia: `nombre` del DB + `fb` [+ `numero`].
@@ -108,7 +112,7 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
         """
         def ejecutar():
             if action == "ayuda_kop":
-                return "\n".join([AYUDA_KOP, "", "Catálogo de cajas KOP:", *resumen_catalogo()])
+                return "\n".join([AYUDA_KOP, "", "Catálogo de cajas (KOP y FUP):", *resumen_catalogo()])
             if action == "ayuda_maquina_estados":
                 return maquina_estados.__doc__ or ""
             ctx.exigir_escritura()
@@ -116,6 +120,9 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
             p = ctx.programador
             if action == "crear_kop":
                 return p.crear_kop(sw, requerido(especificacion, "especificacion", action), carpeta,
+                                   compilar_despues, restaurar_si_falla)
+            if action == "crear_fup":
+                return p.crear_fup(sw, requerido(especificacion, "especificacion", action), carpeta,
                                    compilar_despues, restaurar_si_falla)
             if action == "importar_scl":
                 return p.importar_scl(sw, requerido(codigo, "codigo", action), carpeta, compilar_despues,
@@ -131,9 +138,9 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
                                                   requerido(fb, "fb", action), numero)
             if action == "borrar_bloque":
                 return bloques.borrar(bloques.buscar(sw, requerido(nombre, "nombre", action)))
-            raise accion_desconocida(action, ["crear_kop", "importar_scl", "importar_xml", "crear_db_instancia",
-                                              "borrar_bloque", "ayuda_kop", "crear_maquina_estados",
-                                              "ayuda_maquina_estados"])
+            raise accion_desconocida(action, ["crear_kop", "crear_fup", "importar_scl", "importar_xml",
+                                              "crear_db_instancia", "borrar_bloque", "ayuda_kop",
+                                              "crear_maquina_estados", "ayuda_maquina_estados"])
         return await ctx.ejecutar(ejecutar)
 
     @servidor.tool(annotations=ESCRITURA)
@@ -184,8 +191,9 @@ def _crear_maquina_estados(programador, sw, especificacion: dict, carpeta: str |
         m = maquina_estados.leer_maquina(especificacion)
     except maquina_estados.MaquinaInvalida as e:
         raise EntradaInvalida(str(e)) from e
-    if m.lenguaje == "kop":
-        resultado = programador.crear_kop(sw, maquina_estados.a_kop(m), carpeta, compilar_despues, restaurar_si_falla)
+    if m.lenguaje in ("kop", "fup"):
+        crear = programador.crear_kop if m.lenguaje == "kop" else programador.crear_fup
+        resultado = crear(sw, maquina_estados.a_kop(m), carpeta, compilar_despues, restaurar_si_falla)
     else:
         resultado = programador.importar_scl(sw, maquina_estados.a_scl(m), carpeta, compilar_despues,
                                              restaurar_si_falla)

@@ -24,11 +24,14 @@ OBJETO (x, y, ancho, alto en píxeles; KTP400 = 480x272):
   "al_click": [["ActivateScreen", "Diagnostico"], ["InvertBit", "X"], ["SetTag", "Pantalla", 2]]}
  {"tipo": "circulo", "apariencia": {"tag": "Motor", "rangos": [[0, "51, 51, 51"], [1, "0, 255, 0"]]},
   "parpadeo_en": 1}
- {"tipo": "campo_es", "tag": "Estado", "formato": "999", "modo": "salida|entrada|entrada_salida"}
+ {"tipo": "campo_es", "tag": "Estado", "formato": "999", "modo": "salida|entrada|entrada_salida",
+  "al_cambiar": [["SetBit", "Csg_Nueva"]]}   (al_cambiar: al confirmar un valor en un campo de entrada)
  {"tipo": "campo_simbolico", "tag": "Sel_Estilo", "lista": "Estilos", "modo": "entrada_salida"}
  {"tipo": "fecha_hora", "fecha": true, "hora": true}
  {"tipo": "linea", "x1": 147, "y1": 44, "x2": 434, "y2": 44, "color": "255, 203, 0", "grosor": 3}
-Cualquier objeto: "visible_si": {"tag": "X", "desde": 1, "hasta": 1, "visible": true}.
+Cualquier objeto: "visible_si": {"tag": "X", "desde": 1, "hasta": 1, "visible": true}
+ (la vista previa PNG dibuja todos los objetos: no evalúa visible_si).
+Rangos de apariencia: [valor, fondo] o [valor, fondo, texto]; sin `texto`, un objeto con texto conserva su color.
 Tags (crear_tags): `nombre` de la tabla + `tags`: [{"nombre": "Cmd_Marcha", "tipo": "Bool|Int|Real|...",
  "conexion": "HMI_Connection_1", "tag_plc": "DB_HMI.Cmd_Marcha", "ciclo": "100 ms"}]  (sin conexión = interno)
 Listas (crear_lista_textos): `nombre` + `entradas`: {"1": "Banderas", "2": "Moore"}.
