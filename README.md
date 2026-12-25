@@ -17,6 +17,8 @@ proyectos de **Siemens TIA Portal V17** (S7-1200 / S7-1500) usando **TIA Opennes
 - **Diagnóstico**: cada error conocido de TIA sale con su arreglo, revisión de **código limpio** y **tablas de
   observación** para tus pruebas. Cuando tú ya estás en línea, **mira** tu TIA (estado, comparación con el PLC,
   captura de pantalla) sin cambiar nada.
+- **Ejes y reguladores**: crea el eje de posicionamiento o el PID y ajusta sus parámetros.
+- **Librerías**: abre la LGF u otra librería global en solo lectura y copia al PLC los bloques que hagan falta.
 - **Trace**: analiza la medición que exportas a CSV (tiempos entre señales, pulsos, respuesta al escalón de un PID).
 - **Puesta en marcha PROFINET**: busca los equipos reales de la red, los compara con el proyecto, hace parpadear
   uno y le da su nombre de dispositivo (con confirmación por MAC).
@@ -76,10 +78,12 @@ Habla con Claude en lenguaje natural, por ejemplo:
 - *"¿Qué parámetros lleva RDREC y cómo se llama en SCL? Úsalo para leer el registro 47 del variador"*
 - *"Hazme una tabla de observación con las señales de la bomba para probarla en PLCSIM"*
 - *"Ya estoy en línea: ¿está cargado lo último? Mira mi pantalla y dime por qué no arranca el motor"*
+- *"Abre la LGF y dime si ya trae una función para pasar un entero a texto; si está, cópiala al PLC"*
+- *"Crea el eje del alimentador y déjalo en milímetros, con 200 mm/s de velocidad máxima"*
 - *"Te dejé la medición del Trace en `salida\cilindro.csv`: ¿cuánto tarda el sensor desde la orden?"*
 - *"Busca los equipos de la red y dime cuál falta por nombrar; ponle `variador-bomba` al que parpadee"*
 
-### Herramientas (17 herramientas, 108 acciones)
+### Herramientas (18 herramientas, 114 acciones)
 
 | Herramienta | Para qué |
 |---|---|
@@ -93,7 +97,8 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `tia_udt` | Tipos de datos de usuario |
 | `tia_compilar` | Compilar el programa, un bloque o el hardware de un equipo y devolver errores con ubicación |
 | `tia_tags` | Tablas, ocupación de direcciones, siguiente libre, organizar por categorías, tablas de observación |
-| `tia_tecnologia` | PID_Compact / PID_3Step / PID_Temp y sus parámetros |
+| `tia_tecnologia` | Reguladores PID, ejes de posicionamiento y tablas de órdenes: crear y ajustar parámetros |
+| `tia_libreria` | Librerías globales (solo lectura) y del proyecto: contenido, copiar al PLC, guardar copias maestras |
 | `tia_analisis` | Referencias cruzadas, árbol de llamadas, diagnóstico, código limpio |
 | `tia_conocimiento` | Aprender de proyectos anteriores (PLC + HMI) y leer su perfil de estilo |
 | `tia_hmi` | Paneles HMI: agregar, red, pantallas/tags/listas desde JSON, leer diseño, vista previa PNG, compilar, exportar |

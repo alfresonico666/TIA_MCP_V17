@@ -79,7 +79,7 @@ def poner(sesion: SesionTia, objeto, nombre: str, valor: object) -> None:
         raise EntradaInvalida(f"TIA no deja cambiar '{nombre}' en este estado (p. ej. un valor automático: "
                               f"desactiva primero su cálculo o generación automática).")
     try:
-        objeto.SetAttribute(nombre, _valor_net(sesion, _tipo_net(sesion, objeto, nombre), valor))
+        objeto.SetAttribute(nombre, valor_net(sesion, tipo_net(sesion, objeto, nombre), valor))
     except ErrorTia:
         raise
     except Exception as e:
@@ -100,10 +100,44 @@ def booleano(valor: object) -> bool:
 def entero(valor: object) -> int:
     if isinstance(valor, bool):
         raise EntradaInvalida(f"Se esperaba un número entero y llegó '{valor}'.")
+    if isinstance(valor, float) and valor.is_integer():
+        return int(valor)
     try:
         return int(str(valor).strip())
     except ValueError as e:
         raise EntradaInvalida(f"Se esperaba un número entero y llegó '{valor}'.") from e
+
+
+def real(valor: object) -> float:
+    if isinstance(valor, bool):
+        raise EntradaInvalida(f"Se esperaba un número y llegó '{valor}'.")
+    try:
+        return float(str(valor).strip().replace(",", "."))
+    except ValueError as e:
+        raise EntradaInvalida(f"Se esperaba un número y llegó '{valor}'.") from e
+
+
+def tipo_net(sesion: SesionTia, objeto, nombre: str) -> str | None:
+    """Nombre del tipo .NET del valor actual, leído sin pasar el valor por Python."""
+    sis = sesion.sis
+    valores = sis.Enumerable.ToArray[sis.Object](objeto.GetAttributes(sis.Array[sis.String]([nombre])))
+    try:
+        return str(sis.Type.GetTypeArray(valores)[0].FullName)
+    except Exception:
+        return None                      # valor vacío (null): no hay tipo que leer
+
+
+def valor_net(sesion: SesionTia, tipo: str | None, valor: object):
+    """`valor` convertido al tipo .NET `tipo`. Un entero de Python sin convertir cierra TIA Portal."""
+    if tipo == "System.Boolean":
+        return booleano(valor)
+    if tipo in sesion.sis.enteros:
+        return sesion.sis.enteros[tipo](entero(valor))
+    if tipo in sesion.sis.reales:
+        return sesion.sis.reales[tipo](real(valor))
+    if tipo in ("System.String", None):
+        return str(valor)
+    raise EntradaInvalida(f"Este servidor no escribe valores de tipo {tipo}: cámbialo en TIA.")
 
 
 # --------------------------------------------------------------------------- internos
@@ -149,26 +183,6 @@ def _leer(objeto, nombre: str) -> str | None:
         return None
     texto = str(valor)
     return None if texto.startswith(("Siemens.Engineering.", "System.")) else texto
-
-
-def _tipo_net(sesion: SesionTia, objeto, nombre: str) -> str | None:
-    """Nombre del tipo .NET del valor actual, leído sin pasar el valor por Python."""
-    sis = sesion.sis
-    valores = sis.Enumerable.ToArray[sis.Object](objeto.GetAttributes(sis.Array[sis.String]([nombre])))
-    try:
-        return str(sis.Type.GetTypeArray(valores)[0].FullName)
-    except Exception:
-        return None                      # valor vacío (null): no hay tipo que leer
-
-
-def _valor_net(sesion: SesionTia, tipo: str | None, valor: object):
-    if tipo == "System.Boolean":
-        return booleano(valor)
-    if tipo in sesion.sis.enteros:
-        return sesion.sis.enteros[tipo](entero(valor))
-    if tipo in ("System.String", None):
-        return str(valor)
-    raise EntradaInvalida(f"Este servidor no escribe atributos de tipo {tipo}: cámbialo en TIA.")
 
 
 def _claves_comprobadas() -> list[str]:

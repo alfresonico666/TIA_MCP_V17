@@ -1,18 +1,32 @@
-"""Objetos tecnológicos (PID_Compact, PID_3Step, PID_Temp, ...): listar, crear, parámetros."""
+"""Objetos tecnológicos de S7-1200 (reguladores PID, ejes de posicionamiento, tablas de órdenes): listar, crear
+y leer o cambiar sus parámetros.
+
+Un S7-1200 no tiene objeto tecnológico para los contadores rápidos ni para las salidas de pulsos: se activan en
+las propiedades de la CPU (que Openness V17 no expone) y se manejan con sus instrucciones.
+"""
 from __future__ import annotations
 
 import difflib
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 
-from ..errores import EntradaInvalida, NoEncontrado, OperacionTiaFallida
+from ..errores import EntradaInvalida, ErrorTia, NoEncontrado, OperacionTiaFallida
+from . import atributos
 from .cargador import implementacion
+from .proyecto import detalle_error
 from .sesion import SesionTia
 
-TIPOS_HABITUALES_S7_1200 = {
-    "PID_Compact": "Regulador PID universal con autoajuste (salida continua o PWM)",
-    "PID_3Step": "Regulador para válvulas/actuadores motorizados (abrir/cerrar)",
-    "PID_Temp": "Regulador de temperatura (calor/frío)",
+# tipo de objeto → (instrucción cuyas versiones son las del objeto, para qué sirve)
+TIPOS_S7_1200: dict[str, tuple[str, str]] = {
+    "PID_Compact": ("PID_Compact", "Regulador PID universal con autoajuste (salida continua o por ancho de pulso)"),
+    "PID_3Step": ("PID_3Step", "Regulador para válvulas y actuadores motorizados (abrir / cerrar)"),
+    "PID_Temp": ("PID_Temp", "Regulador de temperatura (calentar y enfriar)"),
+    "TO_PositioningAxis": ("MC_Power", "Eje de posicionamiento: paso a paso o servo por pulsos (PTO), por salida "
+                                       "analógica o por PROFIdrive"),
+    "TO_CommandTable": ("MC_CommandTable", "Tabla de órdenes de movimiento para un eje"),
 }
+SIN_OBJETO = ("Contadores rápidos (HSC), salidas de pulsos (PWM / PTO): no tienen objeto tecnológico en S7-1200. El "
+              "usuario los activa en TIA (Propiedades de la CPU → Contadores rápidos / Generadores de impulsos) y el "
+              "programa usa CTRL_HSC_EXT, CTRL_PWM o CTRL_PTO: su ficha, con tia_instrucciones(action='ayuda').")
 
 
 def recorrer(plc) -> Iterator[object]:
@@ -26,10 +40,11 @@ def _recorrer_grupo(grupo) -> Iterator[object]:
         yield from _recorrer_grupo(subgrupo)
 
 
-def listar(plc) -> list[tuple[str, str, str]]:
-    """[(nombre, tipo, número de DB)]."""
-    return [(str(to.Name), _atributo(to, "TypeIdentifier") or _atributo(to, "Type") or "?",
-             _atributo(to, "Number") or "?") for to in recorrer(plc)]
+def listar(plc) -> list[tuple[str, str, str, str]]:
+    """[(nombre, tipo, versión, número de DB)]."""
+    return [(str(to.Name),
+             _propiedad(to, "OfSystemLibElement") or _atributo(to, "TypeIdentifier") or _atributo(to, "Type") or "?",
+             _propiedad(to, "OfSystemLibVersion") or "?", _atributo(to, "Number") or "?") for to in recorrer(plc)]
 
 
 def buscar(plc, nombre: str):
@@ -40,18 +55,26 @@ def buscar(plc, nombre: str):
                        difflib.get_close_matches(nombre, [str(t.Name) for t in recorrer(plc)]))
 
 
-def crear(sesion: SesionTia, plc, nombre: str, tipo: str, version: str) -> str:
+def crear(sesion: SesionTia, plc, nombre: str, tipo: str, versiones: Sequence[str]) -> str:
+    """Crea el objeto con la primera de `versiones` que acepte la CPU (se dan de la preferida a la menos)."""
     if any(str(t.Name) == nombre for t in recorrer(plc)):
         raise EntradaInvalida(f"Ya existe el objeto tecnológico '{nombre}'.")
-    try:
-        implementacion(plc.TechnologicalObjectGroup).TechnologicalObjects.Create(
-            nombre, tipo, sesion.sis.Version(version))
-    except Exception as e:
-        raise OperacionTiaFallida(
-            f"TIA no pudo crear {tipo} V{version}: {e}. Revisa la versión de la instrucción que admite el "
-            f"firmware de la CPU (en TIA: Instrucciones > Tecnología > PID Control)."
-        ) from e
-    return f"Objeto tecnológico {tipo} '{nombre}' creado (V{version})."
+    if not versiones:
+        raise EntradaInvalida(f"No se conoce ninguna versión de {tipo} en esta instalación: indica `version`.")
+    destino = implementacion(plc.TechnologicalObjectGroup).TechnologicalObjects
+    rechazos = []
+    for version in versiones:
+        try:
+            destino.Create(nombre, tipo, sesion.sis.Version(version.lstrip("Vv")))
+        except Exception as e:
+            rechazos.append(f"V{version.lstrip('Vv')}: {detalle_error(e)}")
+            continue
+        probadas = ", ".join(rechazo.split(":")[0] for rechazo in rechazos)
+        nota = f" Versiones que la CPU no aceptó antes: {probadas}." if rechazos else ""
+        return f"Objeto tecnológico {tipo} '{nombre}' creado (V{version.lstrip('Vv')}).{nota}"
+    raise OperacionTiaFallida(
+        f"TIA no pudo crear {tipo} con ninguna versión ({'; '.join(rechazos)}). La versión válida depende del "
+        f"firmware de la CPU: en TIA está en Instrucciones → Tecnología, columna Versión.")
 
 
 def parametros(plc, nombre: str, filtro: str | None = None) -> list[tuple[str, str]]:
@@ -65,14 +88,52 @@ def parametros(plc, nombre: str, filtro: str | None = None) -> list[tuple[str, s
     return resultado
 
 
-def escribir_parametro(plc, nombre: str, parametro: str, valor) -> str:
+def escribir_parametros(sesion: SesionTia, plc, nombre: str, valores: dict[str, object]) -> list[str]:
+    """Cambia varios parámetros; cada línea es 'parámetro: anterior -> nuevo' o el motivo por el que no se pudo."""
+    if not valores:
+        raise EntradaInvalida("No hay parámetros que cambiar: indica `parametro` y `valor`, o `valores`.")
     to = buscar(plc, nombre)
+    lineas, fallos = [], 0
+    for parametro, valor in valores.items():
+        try:
+            lineas.append(_escribir(sesion, to, nombre, parametro, valor))
+        except ErrorTia as e:
+            fallos += 1
+            lineas.append(f"NO CAMBIADO {nombre}.{parametro}: {e}")
+    if fallos:
+        lineas.append(f"{fallos} de {len(valores)} parámetros no se cambiaron. Los nombres exactos salen de "
+                      f"action='parametros' (con `filtro`).")
+    return lineas
+
+
+def _escribir(sesion: SesionTia, to, nombre: str, parametro: str, valor: object) -> str:
     p = to.Parameters.Find(parametro)
     if p is None:
-        raise NoEncontrado(f"el parámetro de {nombre}", parametro)
+        parecidos = difflib.get_close_matches(parametro, [str(x.Name) for x in to.Parameters], n=5)
+        raise NoEncontrado(f"el parámetro de {nombre}", parametro, parecidos)
     anterior = _valor(p)
-    p.Value = valor
+    try:
+        # El valor va con el tipo .NET exacto del parámetro: un entero de Python sin convertir cierra TIA.
+        p.Value = atributos.valor_net(sesion, _tipo_del_valor(sesion, p), valor)
+    except ErrorTia:
+        raise
+    except Exception as e:
+        raise OperacionTiaFallida(f"TIA rechazó el valor {valor!r}: {detalle_error(e)}") from e
     return f"{nombre}.{parametro}: {anterior} -> {_valor(p)}"
+
+
+def _tipo_del_valor(sesion: SesionTia, parametro) -> str | None:
+    try:
+        return atributos.tipo_net(sesion, parametro, "Value")
+    except Exception:
+        actual = parametro.Value                 # pythonnet lo entrega ya convertido: se pierde el tamaño exacto
+        if isinstance(actual, bool):
+            return "System.Boolean"
+        if isinstance(actual, int):
+            return "System.Int32"
+        if isinstance(actual, float):
+            return "System.Double"
+        return None
 
 
 def _valor(parametro) -> str:
@@ -80,6 +141,14 @@ def _valor(parametro) -> str:
         return str(parametro.Value)
     except Exception as e:
         return f"<no legible: {type(e).__name__}>"
+
+
+def _propiedad(objeto, nombre: str) -> str | None:
+    try:
+        valor = getattr(implementacion(objeto), nombre)
+    except Exception:
+        return None
+    return str(valor) if valor is not None else None
 
 
 def _atributo(objeto, nombre: str) -> str | None:

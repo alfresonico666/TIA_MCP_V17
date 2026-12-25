@@ -16,6 +16,8 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
 - Banco de ejemplos en Markdown (bloques SCL y JSON): `.venv\Scripts\python scripts\banco_plantillas.py <archivo.md>`
 - Banco de hardware (CPU + módulo + panel + equipo GSDML, por las herramientas): `.venv\Scripts\python
   scripts\banco_hardware.py`
+- Banco de tecnología y librerías (PID y eje sin versión, parámetros de cada tipo, librería del proyecto y, con
+  `--libreria <archivo .al17>`, una global en solo lectura): `.venv\Scripts\python scripts\banco_tecnologia.py`
 - Banco de diagnóstico (errores conocidos, código limpio, tablas de observación, `tia_online` sin PLC):
   `.venv\Scripts\python scripts\banco_diagnostico.py [--interfaz]`
 - Los bancos abren su propia instancia de TIA: **uno a la vez** (comprobar que no haya `Siemens.Automation.Portal`).
@@ -45,6 +47,9 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
   restablecer de fábrica ni escritura a un CPU (`tests/test_dcp.py` lo vigila). El nombre se escribe solo con la
   MAC confirmada; sin confirmación es simulación. Ninguna prueba automática envía tramas a la red, y los bancos
   tampoco: DCP se prueba con el usuario presente.
+- Librerías globales (`openness/librerias.py`): solo `OpenMode.ReadOnly`. Nunca guardar, convertir
+  (`OpenWithUpgrade`), archivar ni actualizar una librería (`tests/test_tecnologia_librerias.py` lo vigila). Su
+  ruta llega como parámetro: no se escribe en el repo.
 - Las contraseñas no pasan por el servidor: `proteccion` solo deja un CPU sin protección, por decisión del usuario.
 - Atributos de hardware: solo se cambian los de `atributos.COMPROBADOS` (cambiados y leídos de vuelta en TIA real).
 - Nombres de GSDML instalados en esta PC (archivo, fabricante, módulos): nunca en el repo, las pruebas ni las notas.
@@ -129,6 +134,15 @@ Tag git + GitHub Release `vN_DescripcionSinEspaciosNiAcentos` (ej. `v1_ServidorM
   (`Name`, `Address`, `DisplayFormat`...) son de solo lectura, así que la tabla se crea importando XML
   (`simaticml/observacion.py`). El formato del XML es el supuesto por la API: `banco_diagnostico.py` exporta una
   tabla hecha por TIA a `.pruebas/observacion_export` para ajustarlo.
+- Objetos tecnológicos: `TechnologicalObjects.Create(nombre, tipo, Version)`; la versión válida depende del
+  firmware y Openness no la dice, así que `crear` prueba las del catálogo de la más nueva a la más antigua.
+  `TechnologicalParameter.Value` es `object`: el valor se convierte al tipo .NET exacto (`atributos.valor_net`),
+  igual que en `SetAttribute`. S7-1200 no tiene objeto tecnológico de contaje ni avisos de programa.
+- Librerías (visto por reflexión, **falta probar en TIA**): `TiaPortal.GlobalLibraries` (`GetGlobalLibraryInfos`,
+  `Open(FileInfo, OpenMode)`), `Project.ProjectLibrary`; cada una con `MasterCopyFolder` y `TypeFolder`. Al PLC:
+  `Blocks.CreateFrom(MasterCopy | CodeBlockLibraryTypeVersion)`, `Types.CreateFrom(MasterCopy |
+  PlcTypeLibraryTypeVersion)`, `Groups.CreateFrom(MasterCopy)`, `TagTables.CreateFrom(MasterCopy)`. Una copia
+  maestra dice lo que lleva en `ContentDescriptions` (`ContentName`, `ContentType`).
 - Trace: Openness V17 no los expone. `analisis/trace.py` lee el CSV exportado detectando el formato (falta
   ajustarlo con una medición real). Una señal llamada `Tiempo_…` no es el eje de tiempo: la columna de tiempo es la
   que está al principio o trae la unidad entre corchetes.

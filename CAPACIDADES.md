@@ -171,15 +171,37 @@ marca como FB pero necesita instancia: `TURCV`, `TUSEND`).
 | **Crear una tabla de observación** con las señales de una prueba (`crear_observacion`) y borrarla | ⏳ | Formato de visualización según el tipo de la variable. Openness V17 no deja escribir las entradas por propiedades: se importa su XML. El usuario la abre en TIA y pulsa Observar |
 | Valores de modificación en tablas de observación; tablas de forzado | ❌ | Por seguridad: este servidor solo observa. Se rechaza cualquier campo de valor, y una prueba automática lo vigila |
 
-## 6. Regulación PID y objetos tecnológicos — `tia_tecnologia`
+## 6. Objetos tecnológicos (PID, ejes) — `tia_tecnologia`
 
 | Función | Estado | Notas |
 |---|---|---|
-| Crear **PID_Compact**, PID_3Step, PID_Temp | ✅ | Indicar versión según firmware |
-| Leer y **escribir parámetros** (límites, escalado, ganancias) | 🧪 | Muestra valor anterior → nuevo |
+| Tipos que hay para S7-1200 y sus versiones en la instalación (`tipos`) | ✅ | No necesita proyecto. Las versiones salen del catálogo de instrucciones de TIA |
+| Crear **PID_Compact**, PID_3Step, PID_Temp | ✅ | Con la versión indicada |
+| Crear **sin indicar la versión**: prueba las de la instalación, de la más nueva a la más antigua, y se queda con la que acepta el firmware | ⏳ | |
+| Crear un **eje de posicionamiento** (`TO_PositioningAxis`) y una **tabla de órdenes** (`TO_CommandTable`) | ⏳ | |
+| Leer parámetros con filtro (`parametros`) | ✅ | Un eje tiene cientos: se filtra por la parte que interesa |
+| **Escribir parámetros**, uno o varios a la vez, con el valor convertido al tipo exacto del parámetro | ⏳ | Muestra de cada uno el valor anterior → el nuevo; si uno falla, dice cuál y sigue con los demás |
+| Configurar el eje completo (accionamiento, unidades, mecánica, límites, referenciado) por parámetros | ⏳ | Los nombres se leen del propio objeto. Falta comprobar en TIA cuáles admite por esta vía y si el eje compila sin tocar la configuración de la CPU |
 | Llamada al PID en OB de alarma cíclica (OB30) por SCL o KOP | ✅ | |
-| Autoajuste (puesta en servicio) del PID | ❌ | Requiere ir online |
-| Ejes de movimiento (TO_PositioningAxis), contadores rápidos | 🗺️ | |
+| Programa de movimiento (MC_Power, MC_Home, MC_MoveAbsolute...) | ✅ | Por SCL, con la ficha de `tia_instrucciones` |
+| Autoajuste del PID, panel de mando y puesta en servicio del eje | ❌ | Son online: los hace el usuario |
+| **Contadores rápidos (HSC), PWM y PTO**: activarlos y configurarlos | ❌ | En S7-1200 no son objetos tecnológicos: se activan en las propiedades de la CPU, que Openness V17 no expone. El programa (CTRL_HSC_EXT, CTRL_PWM, CTRL_PTO) sí se escribe |
+| **Avisos de programa** (Program_Alarm, ProDiag) | ❌ | No existen en S7-1200. Las alarmas se hacen con bits y la palabra de avisos del panel (plantilla compilada en la habilidad `plc-arquitectura`) |
+
+## 6.1 Librerías — `tia_libreria`
+
+Para usar bloques ya hechos y probados (la LGF de Siemens, las librerías del equipo) en vez de escribirlos de
+nuevo. Una librería global se abre **siempre en solo lectura**.
+
+| Función | Estado | Notas |
+|---|---|---|
+| Librerías globales que TIA conoce y cuáles están abiertas (`globales`) | ⏳ | De Siemens, de la empresa y del usuario |
+| **Abrir** una librería global por su archivo `.al17` o por su nombre (`abrir`) | ⏳ | Solo lectura. Una comprimida (`.zal17`) o de otra versión de TIA se abre antes en TIA: convertirla escribe en su carpeta |
+| **Contenido** de una librería global o de la del proyecto (`contenido`): copias maestras con lo que contienen y tipos con sus versiones | ⏳ | Con filtro |
+| **Copiar al PLC** una copia maestra (bloque, carpeta de bloques, UDT, tabla de variables, objeto tecnológico) | ⏳ | Las copias maestras que agrupan varios objetos se arrastran en TIA |
+| **Instanciar un tipo** (bloque o UDT) con su versión por defecto o una concreta | ⏳ | Queda ligado a la librería, como en TIA |
+| **Guardar** un bloque, UDT o tabla de variables como copia maestra en la librería del proyecto (`guardar`) | ⏳ | |
+| Crear o modificar una librería global, publicar versiones de tipos, actualizar el proyecto desde la librería | 🗺️ | |
 
 ## 7. Diagnóstico y referencias cruzadas — `tia_analisis`
 
@@ -248,6 +270,8 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
   agregarán. Una prueba automática revisa que el código no contenga ninguna de esas llamadas.
 - ✅ La observación online **no cambia nada**: mira el TIA que el usuario tiene abierto, no guarda ni cierra su
   proyecto, y ese proyecto nunca pasa a ser el de trabajo del servidor (las herramientas que escriben no lo ven).
+- ✅ Las **librerías globales** se abren solo para leer: nunca se guardan, se convierten ni se actualizan (una
+  prueba automática lo vigila).
 - ✅ En la red real (`tia_dcp`) solo existe **buscar, parpadear y dar el nombre de dispositivo**. No se cambia la IP
   ni se restablece de fábrica (una prueba automática lo vigila). El nombre se escribe solo si el equipo responde en
   ese momento, no es un CPU, el nombre es válido, ningún otro equipo lo tiene y se repite la MAC como confirmación;
@@ -301,8 +325,7 @@ presente.
   global, variables HMI completas, listas de gráficos e imágenes, traducciones, avisos y recetas (por Excel para el
   editor de TIA), revisión automática del diseño, mapa de navegación y arranque sin pasos manuales desde una
   librería base.
-- Librerías globales y tipos de librería.
-- Ejes de movimiento y objetos tecnológicos de conteo.
+- Librería global propia del equipo (crearla, publicar versiones, actualizar proyectos).
 - Plantillas propias de bloques KOP a partir de proyectos aprendidos.
 
 ## Historial de versiones
@@ -319,6 +342,7 @@ presente.
 | v8_HardwareProfinet | `tia_hardware`: versiones de una referencia, GSDML instalados con sus módulos e identificadores, posiciones válidas, atributos con valor anterior → nuevo (tiempos PROFINET, router, nombres), protección del CPU, identificadores de hardware, borrar equipos. `tia_red`: router y quitar módulos. OB de cualquier clase del S7-1200 con su número, tiempo de ciclo de la alarma cíclica y `crear_ob` para OB en SCL. `tia_compilar(hardware)`. Corregido: escribir un número entero en un atributo cerraba TIA |
 | v9_DiagnosticoYOnline | Catálogo de errores conocidos con "Qué hacer" en los informes de compilación e importación. `tia_analisis(codigo_limpio)` con 10 reglas de simplicidad. `tia_tags`: tablas de observación (listar, leer, crear, borrar), solo para observar. Herramienta nueva `tia_online` (instancias, estado, comparar, captura) para mirar el TIA del usuario cuando él ya está en línea, sin cambiar nada. Prueba automática que impide llamadas de descarga, forzado, conexión o contraseñas. Bancos con módulo común (`scripts/banco_comun.py`) y `scripts/banco_diagnostico.py` |
 | v10_TraceYDcp | Herramienta nueva `tia_trace`: lee una medición de Trace exportada a CSV y calcula tiempos entre señales, pulsos y la respuesta a un escalón (también el modelo del proceso). Herramienta nueva `tia_dcp`: buscar equipos PROFINET en la red, compararlos con el proyecto, hacer parpadear uno y darle su nombre de dispositivo con la MAC confirmada. Nunca cambia la IP, ni un CPU, ni restablece de fábrica |
+| v11_TecnologiaYLibrerias | Ejes de posicionamiento y tablas de órdenes; los objetos tecnológicos se crean sin tener que saber la versión; se cambian varios parámetros a la vez con el tipo exacto de cada uno. Herramienta nueva `tia_libreria`: abrir librerías globales en solo lectura (LGF), ver su contenido, copiar bloques y tipos al PLC y guardar copias maestras en la librería del proyecto |
 
 ## Pendiente de prueba en TIA real
 
@@ -332,3 +356,5 @@ Se prueba todo junto al final; hasta entonces no cuenta como comprobado.
 | v9 | Con el usuario en línea (PLCSIM o CPU): `tia_online` estado, comparar (antes y después de cargar un cambio) y captura de una tabla de observación con valores | A mano, con el usuario: él abre su TIA, pone en línea y pide el diagnóstico |
 | v10 | `tia_trace` con una medición real exportada de TIA (ajustar el lector a su formato exacto) | Con el usuario: registra un Trace, lo exporta a CSV y se analiza |
 | v10 | `tia_dcp` con equipos reales: buscar, comparar con el proyecto, parpadear y dar un nombre | Con el usuario y un equipo PROFINET, máquina detenida |
+| v11 | Objetos tecnológicos sin indicar versión, eje y tabla de órdenes, escritura de parámetros de cada tipo, compilación con un eje | `scripts/banco_tecnologia.py` |
+| v11 | Librería del proyecto (guardar y copiar) y una librería global en solo lectura: abrir, contenido, copiar un bloque y compilarlo | `scripts/banco_tecnologia.py --libreria <archivo .al17>` (la LGF) |

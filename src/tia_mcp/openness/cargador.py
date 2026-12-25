@@ -110,8 +110,10 @@ def _tipos_sistema() -> SimpleNamespace:
 
     enteros = {f"System.{n}": getattr(System, n)
                for n in ("Byte", "SByte", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64")}
+    reales = {"System.Single": System.Single, "System.Double": System.Double}
     return SimpleNamespace(Version=Version, List=List, DirectoryInfo=DirectoryInfo, FileInfo=FileInfo, Array=Array,
-                           Object=Object, String=String, Type=Type, Enumerable=Enumerable, enteros=enteros)
+                           Object=Object, String=String, Type=Type, Enumerable=Enumerable, enteros=enteros,
+                           reales=reales)
 
 
 def implementacion(objeto):
