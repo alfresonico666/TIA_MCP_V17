@@ -68,19 +68,19 @@ Habla con Claude en lenguaje natural, por ejemplo:
 - *"Haz el arranque/paro del motor como máquina de estados Moore en KOP (Reposo, Marcha, Falla)"*
 - *"¿Qué parámetros lleva RDREC y cómo se llama en SCL? Úsalo para leer el registro 47 del variador"*
 
-### Herramientas (14 herramientas, 80 acciones)
+### Herramientas (14 herramientas, 90 acciones)
 
 | Herramienta | Para qué |
 |---|---|
 | `tia_sesion` | Conectar / estado / desconectar |
 | `tia_proyecto` | Abrir, crear, desarchivar, guardar, cerrar, archivar |
-| `tia_hardware` | Dispositivos y CPU |
-| `tia_red` | PROFINET: IP, nombres, subred, sistema IO, módulos, direcciones E/S |
+| `tia_hardware` | Equipos y catálogo: versiones de una referencia, GSDML instalados con sus módulos, posiciones válidas, atributos (valor anterior → nuevo), protección del CPU, identificadores de hardware |
+| `tia_red` | PROFINET: IP, máscara, router, nombres, subred, sistema IO, poner y quitar módulos, direcciones E/S |
 | `tia_bloques` | Leer bloques (KOP como texto, SCL como fuente), XML, exportar para Git |
-| `tia_programar` | Crear KOP o FUP (JSON), **máquinas de estados Moore/Mealy**, importar SCL/XML, DB de instancia |
+| `tia_programar` | Crear KOP o FUP (JSON), **máquinas de estados Moore/Mealy**, importar SCL/XML, OB de cualquier clase con su tiempo de ciclo, DB de instancia |
 | `tia_instrucciones` | Todas las instrucciones de S7-1200 de tu TIA (versiones, lenguajes) y la ficha de cualquiera: parámetros con tipo y descripción (de la ayuda instalada), llamada en SCL y caja para KOP |
 | `tia_udt` | Tipos de datos de usuario |
-| `tia_compilar` | Compilar y devolver errores con ubicación |
+| `tia_compilar` | Compilar el programa, un bloque o el hardware de un equipo y devolver errores con ubicación |
 | `tia_tags` | Tablas, ocupación de direcciones, siguiente libre, organizar por categorías |
 | `tia_tecnologia` | PID_Compact / PID_3Step / PID_Temp y sus parámetros |
 | `tia_analisis` | Referencias cruzadas, árbol de llamadas, diagnóstico |
@@ -114,7 +114,8 @@ src/tia_mcp/
 ├─ analisis/       Python puro: referencias, árbol de llamadas, diagnóstico, direcciones, estilo, organizar tags
 ├─ scl/            Python puro: verificación previa y usos de operandos en SCL
 ├─ catalogo/       Python puro: paleta de instrucciones y tablas de parámetros leídas de la instalación de TIA,
-│                  llamada SCL y caja KOP de cada instrucción de librería, resultado del banco SCL
+│                  llamada SCL y caja KOP de cada instrucción de librería, resultado del banco SCL,
+│                  lector de los GSDML instalados
 ├─ seguridad.py    guardia de rutas (solo copias)
 └─ servidor.py     arma el servidor y registra las herramientas
 ```
@@ -137,6 +138,10 @@ los XSD oficiales. Formatos de KOP verificados con exports reales de V17.
 - Nueva instrucción KOP: agrégala a `simaticml/kop/instrucciones.py` y pásala por `scripts/banco_instrucciones.py`
   (la importa y compila en TIA; con `--variantes` se prueban formatos candidatos y TIA dice qué pin o plantilla falla).
 - Cambio en el generador FUP: `scripts\banco_fup.py` importa y compila sus 32 patrones en TIA.
+- Cambio en hardware, red u OB: `scripts\banco_hardware.py` arma en TIA un proyecto con CPU, módulo, panel y un
+  equipo GSDML instalado, llamando a las herramientas y comprobando cada respuesta.
+- Atributo de hardware nuevo: se agrega a `COMPROBADOS` en `openness/atributos.py` solo después de cambiarlo y
+  leerlo de vuelta en TIA real.
 - Cambio en el lector de la ayuda o en las llamadas SCL: `scripts\banco_scl_instrucciones.py` compila en TIA la
   llamada de cada instrucción de librería (`--fallidas` repite solo las que fallaron) y actualiza
   `catalogo/verificacion_scl_v17.json`.

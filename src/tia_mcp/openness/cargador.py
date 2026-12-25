@@ -77,7 +77,13 @@ def _registrar_resolutor_dependencias(config: Configuracion) -> None:
 def _tipos_engineering() -> SimpleNamespace:
     import Siemens.Engineering as raiz  # noqa: PLC0415, N813 - solo existe tras cargar la DLL
     from Siemens.Engineering.Compiler import ICompilable  # noqa: PLC0415
-    from Siemens.Engineering.HW.Features import NetworkInterface, SoftwareContainer  # noqa: PLC0415
+    from Siemens.Engineering.HW import PlcProtectionAccessLevel  # noqa: PLC0415
+    from Siemens.Engineering.HW.Features import (  # noqa: PLC0415
+        NetworkInterface,
+        PlcAccessLevelProvider,
+        PlcMasterSecretConfigurator,
+        SoftwareContainer,
+    )
     from Siemens.Engineering.SW import PlcSoftware  # noqa: PLC0415
     from Siemens.Engineering.SW.Blocks import PlcBlock, ProgrammingLanguage  # noqa: PLC0415
     from Siemens.Engineering.SW.ExternalSources import GenerateBlockOption, GenerateOptions  # noqa: PLC0415
@@ -88,16 +94,22 @@ def _tipos_engineering() -> SimpleNamespace:
         ImportOptions=raiz.ImportOptions, ICompilable=ICompilable, NetworkInterface=NetworkInterface,
         SoftwareContainer=SoftwareContainer, PlcSoftware=PlcSoftware, PlcBlock=PlcBlock,
         ProgrammingLanguage=ProgrammingLanguage, GenerateBlockOption=GenerateBlockOption,
-        GenerateOptions=GenerateOptions,
+        GenerateOptions=GenerateOptions, PlcProtectionAccessLevel=PlcProtectionAccessLevel,
+        PlcAccessLevelProvider=PlcAccessLevelProvider, PlcMasterSecretConfigurator=PlcMasterSecretConfigurator,
     )
 
 
 def _tipos_sistema() -> SimpleNamespace:
-    from System import Version  # noqa: PLC0415
+    import System  # noqa: PLC0415
+    from System import Array, Object, String, Type, Version  # noqa: PLC0415
     from System.Collections.Generic import List  # noqa: PLC0415
     from System.IO import DirectoryInfo, FileInfo  # noqa: PLC0415
+    from System.Linq import Enumerable  # noqa: PLC0415
 
-    return SimpleNamespace(Version=Version, List=List, DirectoryInfo=DirectoryInfo, FileInfo=FileInfo)
+    enteros = {f"System.{n}": getattr(System, n)
+               for n in ("Byte", "SByte", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64")}
+    return SimpleNamespace(Version=Version, List=List, DirectoryInfo=DirectoryInfo, FileInfo=FileInfo, Array=Array,
+                           Object=Object, String=String, Type=Type, Enumerable=Enumerable, enteros=enteros)
 
 
 def implementacion(objeto):

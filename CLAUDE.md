@@ -14,6 +14,8 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
 - Banco SCL de instrucciones de librería (una llamada por instrucción): `.venv\Scripts\python
   scripts\banco_scl_instrucciones.py` (`--solo A,B`, `--fallidas`, `--simular`)
 - Banco de ejemplos en Markdown (bloques SCL y JSON): `.venv\Scripts\python scripts\banco_plantillas.py <archivo.md>`
+- Banco de hardware (CPU + módulo + panel + equipo GSDML, por las herramientas): `.venv\Scripts\python
+  scripts\banco_hardware.py`
 - Los bancos abren su propia instancia de TIA: **uno a la vez** (comprobar que no haya `Siemens.Automation.Portal`).
 
 ## Reglas de arquitectura
@@ -30,6 +32,9 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
 
 ## Seguridad (no negociable)
 - Nunca agregar descarga al PLC, ir online, forzar ni RUN/STOP.
+- Las contraseñas no pasan por el servidor: `proteccion` solo deja un CPU sin protección, por decisión del usuario.
+- Atributos de hardware: solo se cambian los de `atributos.COMPROBADOS` (cambiados y leídos de vuelta en TIA real).
+- Nombres de GSDML instalados en esta PC (archivo, fabricante, módulos): nunca en el repo, las pruebas ni las notas.
 - Solo abrir/crear proyectos en rutas permitidas (`seguridad.GuardiaRutas`).
 - Nunca subir a GitHub proyectos `.ap17/.zap17`, `.pruebas/` ni exportaciones de clientes.
 
@@ -68,7 +73,30 @@ Tag git + GitHub Release `vN_DescripcionSinEspaciosNiAcentos` (ej. `v1_ServidorM
 - SCL: "might not be initialized" solo se evita con una escritura incondicional antes de leer la salida (estado en
   Static y una sola asignación al final). Un FC que asigna su retorno solo dentro de un IF sin ELSE no compila.
 - Scripts que se redirigen a archivo: fijar stdout en UTF-8 (Windows usa cp1252 y falla con → o ←).
-- OB nuevos de usuario: número libre ≥ 123 (o el fijo del tipo, p. ej. OB30 alarma cíclica).
+- OB nuevos de usuario: número libre ≥ 123 (o el fijo del tipo, p. ej. OB30 alarma cíclica); otro número da
+  "'101' is not a valid OB number". Clases válidas en S7-1200 FW 4.5: `simaticml/ob.py` (cada una importada en
+  TIA). `ProgrammingError`, `IOAccessError`, `MC-Servo` y `MC-Interpolator` se rechazan ("Cannot create an
+  organization block of type"). Una fuente SCL `ORGANIZATION_BLOCK` crea siempre un OB de ciclo; sobre un OB
+  existente conserva clase, número y `CyclicTime`. Por eso `crear_ob` importa primero un OB vacío en SCL.
+  `CyclicTime` y `PhaseOffset` van en milisegundos y se escriben con `atributos.poner`.
+- **Enteros en `SetAttribute`: pythonnet entrega un `int` de Python a un parámetro `object` como `PyInt` y TIA se
+  cierra** ("Access to a disposed object"). Se construye el valor con el tipo .NET exacto del atributo
+  (`System.Int32(v)`, `System.UInt32(v)`...): `atributos.poner` lo hace. `bool` y `str` pasan bien, y las
+  propiedades tipadas (`direccion.StartAddress = n`) también. El tipo se lee sin pasar por Python:
+  `Type.GetTypeArray(Enumerable.ToArray[Object](obj.GetAttributes(...)))`.
+- Catálogo: `Project.HwUtilities` → `FindModuleTypes("OrderNumber:<ref completa>")` da las versiones; un
+  fragmento de referencia falla. `GetPlugLocations()` y `CanPlugNew(id, nombre, pos)` dicen dónde cabe un módulo;
+  la Signal Board se enchufa en el ítem de la CPU, no en el bastidor.
+- Equipo GSDML: dispositivo → bastidor (`/R/`) → cabecera (`/DAP/`) → módulos (`/M/`) con submódulos (`/SM/`).
+  Los módulos con `UsedInSlots` vienen puestos y se pueden quitar. Las direcciones aparecen al asignar el equipo
+  a un sistema IO. En un dispositivo IO la máscara y el router son de solo lectura (los da el controlador).
+  Renombrar el dispositivo no renombra su cabecera, y el nombre PROFINET automático sale de la cabecera.
+- CPU FW 4.5 creado por Openness: el hardware no compila ("Password must not be empty" y dos más) hasta
+  decidir la protección: `PlcMasterSecretConfigurator.Unprotect()` + `PlcAccessLevelProvider` en `FullAccess`
+  deja 0 errores y 1 advertencia. Compilar solo el software no lo exige.
+- Propiedades del CPU que Openness V17 NO expone: marcas de sistema y de ciclo, arranque, tiempo de ciclo,
+  filtros de entrada, activación de HSC y PTO. Los canales solo muestran dirección y tamaño.
+- Compilar un panel recién creado: "No start screen defined" (paso manual conocido).
 - Proyecto abierto en SOLO LECTURA (Secondary): **no permite Export** ("not permitted in a read-only context").
   Para leer/aprender se abre la COPIA en modo normal y se cierra sin guardar.
 - Lector KOP: memoriza la expresión de cada pin (`flgnet._memoria`); sin eso, redes con ramas compartidas tardan

@@ -6,13 +6,18 @@ Todo es configuración OFFLINE del proyecto: nada se escribe en los equipos real
 """
 from __future__ import annotations
 
-import difflib
 import ipaddress
 import re
 from dataclasses import dataclass
 
 from ..errores import EntradaInvalida, NoEncontrado, OperacionTiaFallida
-from .hardware import items_recursivos, todos_los_dispositivos
+from .hardware import (
+    buscar_dispositivo,
+    buscar_item,
+    identificador_completo,
+    items_recursivos,
+    todos_los_dispositivos,
+)
 from .sesion import SesionTia
 
 SUBRED_POR_DEFECTO = "PN/IE_1"
@@ -69,7 +74,9 @@ def direcciones_io(sesion: SesionTia, nombre_dispositivo: str) -> list[Direccion
 
 # --------------------------------------------------------------------------- escritura
 def configurar_interfaz(sesion: SesionTia, nombre_dispositivo: str, ip: str | None = None,
-                        mascara: str | None = None, nombre_profinet: str | None = None) -> list[str]:
+                        mascara: str | None = None, nombre_profinet: str | None = None,
+                        router: str | None = None) -> list[str]:
+    """`router`: dirección de la pasarela; 'no' deja de usar router."""
     nodo = _primer_nodo(sesion, nombre_dispositivo)
     cambios = []
     if ip:
@@ -77,7 +84,20 @@ def configurar_interfaz(sesion: SesionTia, nombre_dispositivo: str, ip: str | No
         cambios.append(_cambiar(nodo, "Address", ip))
     if mascara:
         _validar_ip(mascara)
+        if not _escribible(nodo, "SubnetMask"):
+            raise EntradaInvalida(f"La máscara de '{nombre_dispositivo}' la fija su controlador IO: "
+                                  f"cámbiala en el PLC y este equipo la hereda.")
         cambios.append(_cambiar(nodo, "SubnetMask", mascara))
+    if router:
+        if not _escribible(nodo, "UseRouter"):
+            raise EntradaInvalida(f"El router de '{nombre_dispositivo}' lo fija su controlador IO: "
+                                  f"configúralo en el PLC y este equipo lo hereda.")
+        if router.strip().lower() in ("no", "ninguno", "false"):
+            cambios.append(_cambiar(nodo, "UseRouter", False))
+        else:
+            _validar_ip(router)
+            _poner(nodo, "UseRouter", True)
+            cambios.append(_cambiar(nodo, "RouterAddress", router))
     if nombre_profinet:
         if not _NOMBRE_PN.match(nombre_profinet):
             raise EntradaInvalida(f"Nombre PROFINET no válido '{nombre_profinet}': solo minúsculas, números, "
@@ -85,7 +105,7 @@ def configurar_interfaz(sesion: SesionTia, nombre_dispositivo: str, ip: str | No
         _poner(nodo, "PnDeviceNameAutoGeneration", False)
         cambios.append(_cambiar(nodo, "PnDeviceName", nombre_profinet))
     if not cambios:
-        raise EntradaInvalida("Indica al menos ip, mascara o nombre_profinet.")
+        raise EntradaInvalida("Indica al menos ip, mascara, nombre_profinet o router.")
     return [f"{nombre_dispositivo}: {c}" for c in cambios]
 
 
@@ -122,8 +142,7 @@ def asignar_a_plc(sesion: SesionTia, nombre_dispositivo: str, nombre_plc: str) -
 def agregar_dispositivo(sesion: SesionTia, nombre: str, identificador: str) -> str:
     """identificador: 'OrderNumber:6SL3210-5FE10-4UF0/V1.0' (catálogo) o 'GSD:<archivo.xml>/DAP/<id>' (GSDML
     ya instalado en TIA)."""
-    if not identificador.startswith(("OrderNumber:", "GSD:", "System:")):
-        identificador = f"OrderNumber:{identificador}"
+    identificador = identificador_completo(identificador)
     if any(str(d.Name) == nombre for d in todos_los_dispositivos(sesion.proyecto)):
         raise EntradaInvalida(f"Ya existe un dispositivo llamado '{nombre}'.")
     try:
@@ -138,18 +157,43 @@ def agregar_dispositivo(sesion: SesionTia, nombre: str, identificador: str) -> s
 
 def insertar_modulo(sesion: SesionTia, nombre_dispositivo: str, identificador: str, nombre_modulo: str,
                     posicion: int, contenedor: str | None = None) -> str:
-    """Enchufa un módulo/submódulo (p. ej. un telegrama de un drive GSD) en un slot del dispositivo."""
+    """Enchufa un módulo/submódulo (p. ej. un telegrama de un drive GSD) en un slot del dispositivo.
+
+    Sin `contenedor` va al bastidor; una Signal Board va en la CPU (`contenedor` = nombre de la CPU).
+    """
     dispositivo = buscar_dispositivo(sesion, nombre_dispositivo)
-    destino = _item_por_nombre(dispositivo, contenedor) if contenedor else dispositivo.DeviceItems[0]
+    identificador = identificador_completo(identificador)
+    destino = buscar_item(dispositivo, contenedor) if contenedor else dispositivo.DeviceItems[0]
     if not destino.CanPlugNew(identificador, nombre_modulo, posicion):
-        raise OperacionTiaFallida(f"No se puede insertar '{identificador}' en {destino.Name} posición {posicion}.")
+        donde = [f"{c.Name}: {', '.join(map(str, ps))}" for c in items_recursivos(dispositivo.DeviceItems)
+                 if (ps := [int(lu.PositionNumber) for lu in c.GetPlugLocations()
+                            if c.CanPlugNew(identificador, nombre_modulo, int(lu.PositionNumber))])]
+        pista = (f" TIA sí lo acepta en: {'; '.join(donde)} (indica `contenedor` y `posicion`)." if donde else
+                 " TIA no lo acepta en ninguna posición libre de este equipo: revisa la referencia y la versión "
+                 "(tia_hardware versiones / gsdml) o si la posición ya está ocupada.")
+        raise OperacionTiaFallida(f"No se puede insertar '{identificador}' en {destino.Name} posición {posicion}."
+                                  + pista)
     destino.PlugNew(identificador, nombre_modulo, posicion)
     return f"Módulo '{nombre_modulo}' insertado en {destino.Name} (posición {posicion})."
 
 
+def quitar_modulo(sesion: SesionTia, nombre_dispositivo: str, modulo: str) -> str:
+    """Desenchufa un módulo o submódulo. Los integrados y la CPU no se pueden quitar."""
+    dispositivo = buscar_dispositivo(sesion, nombre_dispositivo)
+    item = buscar_item(dispositivo, modulo)
+    if item.IsBuiltIn or str(item.Classification) == "CPU" or not str(item.TypeIdentifier or ""):
+        raise EntradaInvalida(f"'{modulo}' forma parte del equipo (integrado o CPU): no se puede quitar.")
+    posicion = int(item.PositionNumber)
+    try:
+        item.Delete()
+    except Exception as e:
+        raise OperacionTiaFallida(f"TIA no pudo quitar '{modulo}': {e}") from e
+    return f"Módulo '{modulo}' quitado de {nombre_dispositivo} (posición {posicion})."
+
+
 def cambiar_direccion_io(sesion: SesionTia, nombre_dispositivo: str, modulo: str, tipo: str, inicio: int) -> str:
     dispositivo = buscar_dispositivo(sesion, nombre_dispositivo)
-    item = _item_por_nombre(dispositivo, modulo)
+    item = buscar_item(dispositivo, modulo)
     direccion = next((d for d in item.Addresses if str(d.IoType) == tipo), None)
     if direccion is None:
         raise NoEncontrado(f"una dirección {tipo} en", modulo)
@@ -159,15 +203,6 @@ def cambiar_direccion_io(sesion: SesionTia, nombre_dispositivo: str, modulo: str
 
 
 # --------------------------------------------------------------------------- internos
-def buscar_dispositivo(sesion: SesionTia, nombre: str):
-    todos = list(todos_los_dispositivos(sesion.proyecto))
-    for dispositivo in todos:
-        if str(dispositivo.Name) == nombre:
-            return dispositivo
-    nombres = [str(d.Name) for d in todos]
-    raise NoEncontrado("el dispositivo", nombre, difflib.get_close_matches(nombre, nombres))
-
-
 def _interfaces_de(sesion: SesionTia, dispositivo):
     for item in items_recursivos(dispositivo.DeviceItems):
         interfaz = item.GetService[sesion.eng.NetworkInterface]()
@@ -188,14 +223,6 @@ def _primer_nodo(sesion: SesionTia, nombre_dispositivo: str):
     for _, interfaz in _interfaces_de(sesion, dispositivo):
         return interfaz.Nodes[0]
     raise NoEncontrado("una interfaz de red en", nombre_dispositivo)
-
-
-def _item_por_nombre(dispositivo, nombre: str):
-    for item in items_recursivos(dispositivo.DeviceItems):
-        if str(item.Name) == nombre:
-            return item
-    nombres = [str(i.Name) for i in items_recursivos(dispositivo.DeviceItems)]
-    raise NoEncontrado(f"el módulo de {dispositivo.Name}", nombre, difflib.get_close_matches(nombre, nombres))
 
 
 def _sistema_io(interfaz) -> str | None:
@@ -229,7 +256,14 @@ def _atributo(objeto, nombre: str) -> str | None:
         return None
 
 
+def _escribible(objeto, nombre: str) -> bool:
+    return any(str(i.Name) == nombre and "Write" in str(i.AccessMode) for i in objeto.GetAttributeInfos())
+
+
 def _poner(objeto, nombre: str, valor) -> None:
+    """Solo texto y sí/no. Un entero de Python cierra TIA: los números van por `atributos.poner`."""
+    if not isinstance(valor, (bool, str)):
+        raise TypeError(f"{nombre}: valor de tipo {type(valor).__name__}; usa atributos.poner")
     try:
         objeto.SetAttribute(nombre, valor)
     except Exception as e:

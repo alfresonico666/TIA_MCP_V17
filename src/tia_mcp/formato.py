@@ -35,3 +35,15 @@ def filtrar(elementos: Iterable[str], filtro: str | None) -> list[str]:
         return list(elementos)
     f = filtro.lower()
     return [e for e in elementos if f in e.lower()]
+
+
+def rangos(numeros: Iterable[int]) -> str:
+    """Enteros como rangos compactos: [2, 3, 4, 7, 101, 102] -> '2..4, 7, 101..102'."""
+    ordenados = sorted(set(numeros))
+    tramos: list[list[int]] = []
+    for n in ordenados:
+        if tramos and n == tramos[-1][1] + 1:
+            tramos[-1][1] = n
+        else:
+            tramos.append([n, n])
+    return ", ".join(str(a) if a == b else f"{a}..{b}" for a, b in tramos)

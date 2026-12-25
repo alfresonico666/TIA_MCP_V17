@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..errores import NoEncontrado, OperacionTiaFallida
+from ..simaticml.ob import CICLICA as CLASE_CICLICA
 from .cargador import implementacion
 from .compilacion import ResultadoCompilacion, compilar
 from .sesion import SesionTia
@@ -24,6 +25,9 @@ class InfoBloque:
     consistente: bool
     carpeta: str
     instancia_de: str | None = None
+    clase_ob: str | None = None      # solo OB: ProgramCycle, Startup, CyclicInterrupt...
+    ciclo_ms: int | None = None      # solo OB de alarma cíclica
+    desfase_ms: int | None = None
 
 
 # --------------------------------------------------------------------------- recorrido
@@ -41,9 +45,29 @@ def _recorrer_grupo(grupo, carpeta: str) -> Iterator[tuple[object, str]]:
 
 def info(bloque, carpeta: str = "") -> InfoBloque:
     concreto = implementacion(bloque)
-    return InfoBloque(nombre=str(bloque.Name), tipo=concreto.GetType().Name, numero=int(bloque.Number),
+    tipo = str(concreto.GetType().Name)
+    clase, ciclo, desfase = datos_ob(bloque) if tipo == "OB" else (None, None, None)
+    return InfoBloque(nombre=str(bloque.Name), tipo=tipo, numero=int(bloque.Number),
                       lenguaje=str(bloque.ProgrammingLanguage), consistente=bool(bloque.IsConsistent),
-                      carpeta=carpeta, instancia_de=_instancia_de(concreto))
+                      carpeta=carpeta, instancia_de=_instancia_de(concreto), clase_ob=clase, ciclo_ms=ciclo,
+                      desfase_ms=desfase)
+
+
+def es_ob(bloque) -> bool:
+    return str(implementacion(bloque).GetType().Name) == "OB"
+
+
+def datos_ob(bloque) -> tuple[str | None, int | None, int | None]:
+    """(clase, tiempo de ciclo en ms, desfase en ms) de un OB; los tiempos solo existen en la alarma cíclica."""
+    clase = _atributo(bloque, "SecondaryType")
+    if clase is None or str(clase) != CLASE_CICLICA:
+        return (str(clase) if clase is not None else None, None, None)
+    ciclo, desfase = _atributo(bloque, "CyclicTime"), _atributo(bloque, "PhaseOffset")
+    return (str(clase), int(ciclo) if ciclo is not None else None, int(desfase) if desfase is not None else None)
+
+
+def buscar_o_nada(plc, nombre: str):
+    return next((bloque for bloque, _ in recorrer(plc) if str(bloque.Name) == nombre), None)
 
 
 def listar(plc) -> list[InfoBloque]:
@@ -193,6 +217,13 @@ class RespaldoBloques:
 
 def compilar_plc(sesion: SesionTia, plc) -> ResultadoCompilacion:
     return compilar(sesion, plc)
+
+
+def _atributo(bloque, nombre: str):
+    try:
+        return bloque.GetAttribute(nombre)
+    except Exception:
+        return None
 
 
 def _instancia_de(bloque) -> str | None:

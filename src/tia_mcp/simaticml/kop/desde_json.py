@@ -29,6 +29,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from ...errores import EntradaInvalida
+from ..ob import clase_ob
 from .elementos import (
     Bobina,
     BobinaTemporizador,
@@ -61,7 +62,7 @@ def bloque_desde_json(datos: dict, interfaz_de: InterfazDe | None = None) -> Def
             numero=int(datos["numero"]),
             titulo=datos.get("titulo", ""),
             comentario=datos.get("comentario", ""),
-            tipo_ob=datos.get("tipo_ob", "ProgramCycle"),
+            tipo_ob=clase_ob(datos.get("tipo_ob", "ProgramCycle")).clase,
             interfaz={seccion: [_variable(v) for v in variables]
                       for seccion, variables in datos.get("interfaz", {}).items()},
             redes=[_red(r, interfaz_de) for r in datos["redes"]],

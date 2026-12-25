@@ -6,9 +6,11 @@ from typing import Any, Literal
 from mcp.server.mcpserver import MCPServer
 
 from .. import formato
+from ..analisis.errores_conocidos import pistas
 from ..errores import EntradaInvalida
 from ..openness import bloques, conocimiento, hardware, tipos
 from ..openness.compilacion import compilar
+from ..simaticml import ob
 from ..simaticml.estilos import maquina_estados
 from ..simaticml.kop.instrucciones import resumen_catalogo
 from ..simaticml.lector import leer_bloque
@@ -17,7 +19,8 @@ from .contexto import ESCRITURA, LECTURA, Contexto, accion_desconocida, requerid
 
 AYUDA_KOP = """Especificación JSON de crear_kop y crear_fup (fichas de cada instrucción: tia_instrucciones):
 {"tipo": "FB|FC|OB", "nombre": "FB_Motor", "numero": 10 (opcional), "titulo": "", "comentario": "",
- "tipo_ob": "ProgramCycle|CyclicInterrupt|Startup" (solo OB),
+ "tipo_ob": "ProgramCycle|Startup|CyclicInterrupt|..." (solo OB; clases y números: action='ayuda_ob'),
+ "tiempo_ciclo_ms": 100, "desfase_ms": 0 (solo OB CyclicInterrupt),
  "interfaz": {"Input": [{"nombre": "Marcha", "tipo": "Bool", "comentario": ""}],
               "Static": [{"nombre": "T_Arranque", "tipo": "TON_TIME"}, {"nombre": "Datos", "tipo": "\\"UDT_Motor\\""},
                          {"nombre": "Lista", "tipo": "Array[0..9] of Int"}],
@@ -49,6 +52,14 @@ FUP (crear_fup): la MISMA especificación. Los contactos en serie pasan a ser en
  sin condición delante queda con EN libre (se ejecuta siempre)."""
 
 
+AYUDA_OB = """OB de un S7-1200 (cada clase se creó en TIA V17, firmware V4.5). `tipo_ob` es la clase:
+- KOP o FUP: crear_kop / crear_fup con "tipo": "OB", "tipo_ob" y, en la alarma cíclica, "tiempo_ciclo_ms".
+- SCL: crear_ob (OB vacío de esa clase) y después importar_scl con ORGANIZATION_BLOCK del mismo nombre.
+Sin "numero" se usa el habitual de la clase si está libre; si no, uno libre desde 123.
+Un OB debe ser delgado: solo llama a los FB y FC que hacen el trabajo.
+Clase: número, uso"""
+
+
 def registrar(servidor: MCPServer, ctx: Contexto) -> None:
     @servidor.tool(annotations=LECTURA)
     async def tia_bloques(action: Literal["listar", "leer", "xml", "fuente", "exportar_todo"],
@@ -56,7 +67,8 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
                           carpeta: str | None = None, limite: int = formato.LIMITE_POR_DEFECTO) -> str:
         """Leer el programa del PLC (`plc` opcional si hay uno solo).
 
-        - listar: bloques con tipo, número, lenguaje, consistencia y carpeta (`filtro` por texto).
+        - listar: bloques con tipo, número, lenguaje, consistencia y carpeta (`filtro` por texto); de cada OB,
+          su clase y, si es de alarma cíclica, cada cuántos ms se ejecuta.
         - leer: `nombre` → KOP/FUP como lógica en texto + interfaz; SCL/STL/DB como fuente.
         - xml: SimaticML crudo del bloque `nombre` (para copiar formato o editar a mano).
         - fuente: fuente SCL/STL/DB generada por TIA.
@@ -66,7 +78,8 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
             s = ctx.sesion
             sw = hardware.plc(s, plc)
             if action == "listar":
-                filas = [formato.fila(b.nombre, tipo=b.tipo, n=b.numero, lenguaje=b.lenguaje, carpeta=b.carpeta,
+                filas = [formato.fila(b.nombre, tipo=b.tipo, n=b.numero, lenguaje=b.lenguaje, clase=b.clase_ob,
+                                      ciclo_ms=b.ciclo_ms, desfase_ms=b.desfase_ms or None, carpeta=b.carpeta,
                                       instancia_de=b.instancia_de, inconsistente="sí" if not b.consistente else None)
                          for b in bloques.listar(sw)]
                 return formato.lineas("Bloques", formato.filtrar(filas, filtro), limite)
@@ -86,8 +99,8 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
         return await ctx.ejecutar(ejecutar)
 
     @servidor.tool(annotations=ESCRITURA)
-    async def tia_programar(action: Literal["crear_kop", "crear_fup", "importar_scl", "importar_xml",
-                                            "crear_db_instancia", "borrar_bloque", "ayuda_kop",
+    async def tia_programar(action: Literal["crear_kop", "crear_fup", "importar_scl", "importar_xml", "crear_ob",
+                                            "crear_db_instancia", "borrar_bloque", "ayuda_kop", "ayuda_ob",
                                             "crear_maquina_estados", "ayuda_maquina_estados"],
                             plc: str | None = None, especificacion: dict[str, Any] | None = None,
                             codigo: str | None = None, xml: str | None = None, carpeta: str | None = None,
@@ -101,7 +114,11 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
         - crear_kop: `especificacion` JSON (FB/FC/OB en KOP). Usa action='ayuda_kop' la primera vez.
         - crear_fup: la misma `especificacion`, pero el bloque se crea en FUP (cajas AND/OR, asignaciones).
         - importar_scl: `codigo` SCL con uno o varios FUNCTION_BLOCK/FUNCTION/DATA_BLOCK/TYPE.
-          Ideal para PID, cálculos, máquinas de estado y UDT.
+          Ideal para PID, cálculos, máquinas de estado y UDT. Un ORGANIZATION_BLOCK nuevo entra siempre como
+          ciclo de programa: para otra clase, crea antes el OB con crear_ob y usa el mismo nombre.
+        - crear_ob: `especificacion` {"nombre", "tipo_ob", "numero" (opcional), "tiempo_ciclo_ms", "desfase_ms"}
+          → OB vacío en SCL de esa clase (arranque, alarma cíclica...), listo para importar_scl. Si el OB ya
+          existe, solo le cambia el tiempo de ciclo. Clases y números: action='ayuda_ob'.
         - importar_xml: `xml` SimaticML completo.
         - crear_maquina_estados: `especificacion` de una máquina de estados Moore o Mealy → FB en KOP o FUP
           (comparadores + MOVE) o SCL (CASE), más su diagrama de estados (Mermaid) para documentar.
@@ -115,6 +132,8 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
                 return "\n".join([AYUDA_KOP, "", "Catálogo de cajas (KOP y FUP):", *resumen_catalogo()])
             if action == "ayuda_maquina_estados":
                 return maquina_estados.__doc__ or ""
+            if action == "ayuda_ob":
+                return "\n".join([AYUDA_OB, *(f"  {linea}" for linea in ob.ayuda_clases())])
             ctx.exigir_escritura()
             sw = hardware.plc(ctx.sesion, plc)
             p = ctx.programador
@@ -130,6 +149,8 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
             if action == "importar_xml":
                 return p.importar_xml(sw, requerido(xml, "xml", action), carpeta, compilar_despues,
                                       restaurar_si_falla)
+            if action == "crear_ob":
+                return p.crear_ob(sw, requerido(especificacion, "especificacion", action), carpeta)
             if action == "crear_maquina_estados":
                 return _crear_maquina_estados(p, sw, requerido(especificacion, "especificacion", action), carpeta,
                                               compilar_despues, restaurar_si_falla)
@@ -138,8 +159,8 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
                                                   requerido(fb, "fb", action), numero)
             if action == "borrar_bloque":
                 return bloques.borrar(bloques.buscar(sw, requerido(nombre, "nombre", action)))
-            raise accion_desconocida(action, ["crear_kop", "crear_fup", "importar_scl", "importar_xml",
-                                              "crear_db_instancia", "borrar_bloque", "ayuda_kop",
+            raise accion_desconocida(action, ["crear_kop", "crear_fup", "importar_scl", "importar_xml", "crear_ob",
+                                              "crear_db_instancia", "borrar_bloque", "ayuda_kop", "ayuda_ob",
                                               "crear_maquina_estados", "ayuda_maquina_estados"])
         return await ctx.ejecutar(ejecutar)
 
@@ -170,18 +191,32 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
             raise accion_desconocida(action, ["listar", "leer", "crear", "borrar"])
         return await ctx.ejecutar(ejecutar)
 
+    _registrar_compilar(servidor, ctx)
+
+
+def _registrar_compilar(servidor: MCPServer, ctx: Contexto) -> None:
     @servidor.tool(annotations=LECTURA)
-    async def tia_compilar(action: Literal["software", "bloque"] = "software", plc: str | None = None,
+    async def tia_compilar(action: Literal["software", "bloque", "hardware"] = "software", plc: str | None = None,
                            nombre: str | None = None) -> str:
         """Compilar y obtener errores/advertencias con su ubicación (bloque › red).
 
         - software: todo el programa del PLC (la primera vez puede tardar 30-60 s).
         - bloque: solo `nombre`.
+        - hardware: la configuración del equipo `nombre` (hardware y su software); sin `nombre`, la del PLC, que
+          incluye sus dispositivos PROFINET. Es lo que TIA exige antes de cargar. Si un mensaje tiene arreglo
+          conocido, se indica al final.
         """
         def ejecutar():
-            sw = hardware.plc(ctx.sesion, plc)
+            s = ctx.sesion
+            if action == "hardware":
+                equipo = hardware.buscar_dispositivo(s, nombre) if nombre else hardware.dispositivo_del_plc(s, plc)
+                resultado = compilar(s, equipo)
+                arreglos = pistas(m.texto for m in resultado.mensajes)
+                return "\n".join([f"Hardware de {equipo.Name}", resultado.resumen(),
+                                  *(["Qué hacer:"] if arreglos else []), *(f"  - {a}" for a in arreglos)])
+            sw = hardware.plc(s, plc)
             objetivo = bloques.buscar(sw, requerido(nombre, "nombre", action)) if action == "bloque" else sw
-            return compilar(ctx.sesion, objetivo).resumen()
+            return compilar(s, objetivo).resumen()
         return await ctx.ejecutar(ejecutar)
 
 

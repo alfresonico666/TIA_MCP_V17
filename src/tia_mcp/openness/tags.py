@@ -51,6 +51,15 @@ def de_tabla(sesion: SesionTia, plc, nombre_tabla: str) -> list[TagLeido]:
     return [_leer(tag, nombre_tabla, cultura) for tag in tabla.Tags]
 
 
+def constantes_sistema(plc) -> list[tuple[str, str, str]]:
+    """(nombre, tipo, valor) de las constantes de sistema: identificadores de hardware, OB, memorias imagen.
+
+    El nombre es el que se escribe en el programa (`"Local~HSC_1"`); el valor es el número que TIA le asignó.
+    """
+    return [(str(c.Name), str(c.DataTypeName), str(c.Value))
+            for tabla, _ in recorrer_tablas(plc) for c in tabla.SystemConstants]
+
+
 def crear_o_actualizar(sesion: SesionTia, plc, nombre_tabla: str, definiciones: list[dict]) -> list[str]:
     """definiciones: [{"nombre", "tipo", "direccion", "comentario"}]. Idempotente.
 

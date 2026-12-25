@@ -1,7 +1,8 @@
 # Capacidades de TIA_MCP_V17
 
 Lista viva de **lo que el MCP puede hacer, lo que no, y por qué**. Mantenla al día en cada versión.
-Leyenda: ✅ disponible · 🧪 disponible pero sin verificar en todos los casos · ❌ fuera de alcance · 🗺️ planeado.
+Leyenda: ✅ disponible y probado en TIA real · ⏳ implementado, falta su prueba en TIA real (ver la lista del final) ·
+🧪 disponible pero sin verificar en todos los casos · ❌ fuera de alcance · 🗺️ planeado.
 
 > Todo trabaja sobre **copias** de proyectos y **offline**. El MCP **nunca** descarga a un PLC ni se conecta online:
 > la descarga la hace siempre una persona desde TIA Portal.
@@ -23,28 +24,51 @@ Leyenda: ✅ disponible · 🧪 disponible pero sin verificar en todos los casos
 
 | Función | Estado | Notas |
 |---|---|---|
-| Listar dispositivos y módulos (referencia, firmware, slot, IP) | ✅ | |
+| Listar dispositivos y módulos (referencia, versión, dónde va, posición, IP), también los de equipos GSDML | ✅ | |
 | Agregar CPU por referencia (ej. `6ES7 214-1BG40-0XB0/V4.5`) | ✅ | |
+| **Versiones de una referencia** en el catálogo de TIA (`versiones`) | ✅ | Con la referencia completa y sin versión. Openness V17 no busca por fragmentos |
+| **GSDML instalados** (`gsdml`): la lista y, de uno, sus cabeceras, módulos y submódulos con el identificador listo, las ranuras donde va cada uno y lo que ya viene puesto | ✅ | Lee los archivos que TIA dejó instalados; no necesita TIA abierto. Instalar un GSDML nuevo es manual: Openness V17 no tiene API |
+| **Posiciones libres** de un equipo y dónde acepta TIA un módulo (`posiciones`) | ✅ | Se le pregunta a TIA. S7-1214C: 2..9 módulos de señales, 101..103 de comunicación, Signal Board en la CPU |
 | Ver interfaces: IP, máscara, nombre PROFINET, subred, sistema IO, rol | ✅ | |
-| Cambiar IP / máscara / **nombre PROFINET** | ✅ | Configuración del proyecto, no del equipo real |
+| Cambiar IP / máscara / **nombre PROFINET** / **router** | ✅ | Configuración del proyecto, no del equipo real. En un dispositivo IO la máscara y el router los fija su PLC |
 | Crear/conectar subred (PN/IE_1) | ✅ | |
 | **Asignar un equipo al sistema IO del PLC** (servo, lector DMC, ET 200, variador) | ✅ | Lo conecta a la subred del PLC si hace falta |
-| Agregar equipo por referencia de catálogo | ✅ | SINAMICS V90/S210 requieren su HSP instalado en TIA |
-| Agregar equipo por **GSDML** (`GSD:archivo.xml/DAP/...`) | 🧪 | El GSDML debe estar instalado en TIA |
-| Insertar módulos/submódulos (p. ej. **telegramas** de un drive, módulos ET 200) | 🧪 | `insertar_modulo` con slot |
+| Agregar equipo por referencia de catálogo (panel, ET 200) | ✅ | SINAMICS V90/S210 requieren su HSP instalado en TIA |
+| Agregar equipo por **GSDML** (`GSD:<ARCHIVO.XML>/DAP/<id>`) | ✅ | El GSDML debe estar instalado en TIA |
+| Insertar módulos: de señales, Signal Board, módulo o **telegrama** de un equipo GSDML | ✅ | Si la posición no sirve, la respuesta dice dónde sí lo acepta TIA |
+| Quitar un módulo (`quitar_modulo`), p. ej. el telegrama que viene de fábrica | ✅ | No quita lo integrado en el equipo |
+| Borrar un equipo (`borrar_dispositivo`) | ✅ | Nunca un PLC ni un panel |
 | Ver y **cambiar direcciones E/S** (%I/%Q) de cada módulo | ✅ | |
-| Asignar nombre PROFINET al equipo real / buscar equipos en la red | ❌ | Requiere ir online |
+| **Ver atributos** de un equipo o módulo, de su nodo de red y de su conexión con el PLC (`atributos`) | ✅ | Marca cuáles se pueden cambiar aquí |
+| **Cambiar atributos** con valor anterior → nuevo (`cambiar_atributo`): nombre y comentario; router y nombre PROFINET; número de dispositivo, tiempo de actualización (automático o fijo) y factor de vigilancia | ✅ | Lista cerrada de atributos comprobados; lo demás se cambia en TIA. Si el equipo no admite el valor, se devuelve la respuesta de TIA |
+| Renombrar un equipo renombra también su cabecera (de ahí sale su nombre PROFINET automático) | ⏳ | |
+| **Protección del CPU** (`proteccion`): ver el estado y dejar el CPU sin contraseñas | ✅ | Un CPU con firmware 4.5 creado por Openness no compila el hardware hasta decidir su protección. Las contraseñas **no pasan por el servidor**: las pone el usuario en TIA |
+| **Identificadores de hardware** (`identificadores`): constantes de sistema de cada módulo, interfaz y equipo | ✅ | Es el valor de `ID` / `LADDR` en RDREC, WRREC, contadores rápidos, DPRD_DAT |
+| **Compilar el hardware** de un equipo (`tia_compilar`, `hardware`) con qué hacer ante los mensajes conocidos | ⏳ | La compilación se probó en vivo (CPU + módulos + equipo GSDML: 0 errores); falta el recorrido por la herramienta |
+| Marcas de sistema y de ciclo, arranque, tiempo de ciclo máximo, filtros de entrada, activar contadores rápidos y generadores de pulsos | ❌ | Openness V17 no expone esas propiedades del CPU: se ajustan en TIA (Propiedades del CPU) |
+| Asignar nombre PROFINET al equipo real / buscar equipos en la red | 🗺️ | No es de Openness: previsto por DCP |
 | Parámetros internos de drives (Startdrive, V-ASSISTANT) | ❌ | No los expone Openness V17 |
+
+**Verificación en TIA real.** Los servicios de esta sección se ejecutaron contra TIA Portal V17 (CPU 1214C,
+firmware 4.5, un panel KTP700 Basic y un equipo GSDML instalado) con el resultado que indica cada fila.
+`scripts/banco_hardware.py` repite todo el recorrido a través de las herramientas y comprueba cada respuesta;
+está escrito y **pendiente de ejecutar** (ver la lista del final).
 
 ## 3. Programa — `tia_bloques`, `tia_programar`, `tia_compilar`
 
 | Función | Estado | Notas |
 |---|---|---|
 | Listar bloques (tipo, número, lenguaje, consistencia, carpeta) | ✅ | |
+| └ De cada OB, su clase y cada cuántos milisegundos se ejecuta | ⏳ | |
 | **Leer KOP/FUP como lógica en texto** (`"Motor" := ("Marcha" OR "Motor") AND ...`) | ✅ | Incluye saltos, etiquetas, RET, rangos y bobinas de temporizador; en FUP, cajas AND / OR / XOR y pines negados |
 | Leer SCL/STL/DB como fuente | ✅ | |
 | XML SimaticML crudo de cualquier bloque | ✅ | |
 | **Crear FB/FC/OB en KOP** desde JSON | ✅ | Validado contra XSD V17 antes de importar |
+| **OB de cualquier clase del S7-1200** (`tipo_ob`): ciclo, arranque, alarma cíclica, de retardo, de proceso, horaria, error de tiempo, diagnóstico, extracción de módulo, fallo de estación, estado, actualización, perfil | ✅ | Cada clase se importó en TIA V17. La lista y sus números: `tia_programar(ayuda_ob)`. Una clase que no existe en S7-1200 se rechaza antes de importar |
+| Número del OB elegido solo (el habitual de su clase o uno libre desde 123) y conservado al volver a importar | ⏳ | |
+| **Tiempo de ciclo y desfase** de un OB de alarma cíclica (`tiempo_ciclo_ms`, `desfase_ms`) | ⏳ | El cambio se probó en vivo (50 ms, desfase 10 ms); falta el recorrido por la herramienta |
+| **OB en SCL de cualquier clase**: `crear_ob` crea el OB vacío y `importar_scl` le pone el código | ⏳ | Probado en vivo por partes: una fuente SCL sola siempre crea un OB de ciclo; sobre un OB que ya existe conserva clase, número y tiempo de ciclo |
+| MC-Servo y MC-Interpolator | ❌ | Los crea TIA al añadir un eje; MC-PreServo y MC-PostServo solo compilan si existe MC-Servo |
 | KOP · Elementos: contactos NA/NC, NOT, flancos P/N, bobina normal / negada / set / reset / de flanco P-N, serie, paralelo | ✅ | |
 | KOP · **Varias bobinas en serie** y **derivaciones** (`derivar`: varias salidas con el mismo flujo) | ✅ | Como las dibuja TIA |
 | KOP · Comparadores (==, <>, >, >=, <, <=) de cualquier tipo | ✅ | |
@@ -72,6 +96,7 @@ Leyenda: ✅ disponible · 🧪 disponible pero sin verificar en todos los casos
 | Crear DB de instancia, borrar bloques, carpetas de bloques | ✅ | |
 | **Respaldo automático**: si un bloque existente no compila tras cambiarlo, se restaura | ✅ | |
 | **Compilar** y devolver la lista completa de mensajes con ubicación (bloque › red), los errores antes que las advertencias | ✅ | Claude los corrige y reintenta. Openness V17 no da el número de línea |
+| **Compilar el hardware** (`hardware`) | ⏳ | Ver la sección 2 |
 | **Crear FB/FC/OB en FUP** desde el mismo JSON que KOP (`crear_fup`) | ✅ | Generador básico (FUP se usa poco: la prioridad es KOP y SCL). Serie = caja `&`, paralelo = caja `>=1`, negación en el pin, asignaciones, set/reset, flancos, comparadores, temporizadores, contadores, cajas del catálogo y llamadas |
 | FUP · Límites | ❌ | `not` al inicio de una red; una misma señal negada y sin negar en la misma red; ramas en paralelo que terminan en asignación (usar `derivar`). La herramienta lo indica con el motivo |
 | GRAPH, STL nuevo, bloques de seguridad (F) | ❌ | No existen en S7-1200 (GRAPH, STL) o no los edita Openness V17 de forma fiable |
@@ -209,6 +234,9 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
   una carpeta central (`<central>\mcp\TIA_MCP_V17`), las rutas por defecto son las de esa carpeta.
 - ✅ Se niega a tocar un proyecto abierto que no sea copia.
 - ✅ Modo **solo lectura** del servidor (`TIA_MCP_SOLO_LECTURA=1`) para diagnosticar sin riesgo.
+- ✅ Las **contraseñas del CPU no pasan por el servidor**: solo puede dejar un CPU sin protección, y solo por decisión
+  del usuario. Poner o cambiar una contraseña se hace en TIA.
+- ✅ Los atributos de hardware que se pueden cambiar son una **lista cerrada** de los comprobados en TIA real.
 - ❌ **Descarga al PLC, ir online, forzar valores, RUN/STOP**: no existen en el MCP y no se agregarán.
 
 ## 11. Planeado 🗺️
@@ -231,3 +259,13 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
 | v5_CatalogoInstruccionesKop | Catálogo KOP de 19 a 71 cajas (bits, temporizadores, contadores, comparación, matemáticas, transferencia, conversión, lógica de palabras, desplazamiento), todas verificadas importando y compilando en TIA V17 con `scripts/banco_instrucciones.py`; elementos nuevos (NOT, bobina negada y de flanco, bobinas en serie, `derivar`, RT, PT, bobinas de temporizador, JMP/JMPN/LABEL/RET); operandos con arreglos, bits de palabra, constantes locales/de usuario y hexadecimales; `caja_libre` para cualquier instrucción de librería; herramienta `tia_instrucciones` (390 instrucciones de la instalación con versiones y fichas); cajas con `ENO` y tipo automático como las inserta TIA; pines de datos opcionales; rutas por defecto que detectan la carpeta central; corrección: CTUD y F_TRIG ahora verificados, índices de arreglo ya soportados |
 | v6_GeneradorFup | `crear_fup`: FB/FC/OB en FUP con el mismo JSON que KOP, y máquinas de estados en FUP; 32 patrones verificados importando y compilando en TIA V17 (`scripts/banco_fup.py`); el lector entiende cajas AND / OR / XOR y pines negados. HMI: se lee una lista de textos y el texto conserva su color en los rangos de apariencia. SCL: el verificador previo ya no confunde el texto de `REGION` / `TITLE` con palabras clave. `scripts/banco_plantillas.py` (compila en TIA los bloques de ejemplo de archivos Markdown) y `scripts/generar_referencia.py` (tabla de instrucciones desde el catálogo) |
 | v7_SclExperto | `tia_instrucciones` da ahora los **parámetros de cualquier instrucción** (leídos de la ayuda instalada de TIA: 287 de las 390), su **llamada en SCL** y su caja para KOP; 169 de 188 llamadas de instrucciones de librería verificadas importando y compilando en TIA V17 (`scripts/banco_scl_instrucciones.py`), con la versión documentada que acepta la CPU, los parámetros que no existen en S7-1200 y las que necesitan instancia según respondió TIA. Verificador previo de SCL con la línea de cada fallo (secciones, estructuras, paréntesis, comentarios sin terminar) y sin falsos errores por nombres de variable, texto tras `END_REGION` o `//` dentro de un texto. La compilación devuelve la lista completa con los errores primero. La referencia generada marca las llamadas SCL verificadas |
+| v8_HardwareProfinet | `tia_hardware`: versiones de una referencia, GSDML instalados con sus módulos e identificadores, posiciones válidas, atributos con valor anterior → nuevo (tiempos PROFINET, router, nombres), protección del CPU, identificadores de hardware, borrar equipos. `tia_red`: router y quitar módulos. OB de cualquier clase del S7-1200 con su número, tiempo de ciclo de la alarma cíclica y `crear_ob` para OB en SCL. `tia_compilar(hardware)`. Corregido: escribir un número entero en un atributo cerraba TIA |
+
+## Pendiente de prueba en TIA real
+
+Lo marcado con ⏳ está implementado y pasa las pruebas automáticas, pero aún no se ejecutó contra TIA Portal.
+Se prueba todo junto al final; hasta entonces no cuenta como comprobado.
+
+| Versión | Qué falta probar | Cómo |
+|---|---|---|
+| v8 | Recorrido completo de hardware por las herramientas: CPU, módulo, panel, equipo GSDML, red, atributos, protección, OB por clase con su número y tiempo de ciclo, `crear_ob` + SCL, lista de bloques con la clase, compilación de hardware con sus indicaciones, renombrado de equipos | `scripts\banco_hardware.py` |

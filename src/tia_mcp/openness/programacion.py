@@ -12,12 +12,13 @@ from pathlib import Path
 
 from ..errores import EntradaInvalida
 from ..scl.verificacion import verificar
+from ..simaticml import ob
 from ..simaticml.kop.desde_json import bloque_desde_json
 from ..simaticml.kop.fup import documento_fup
 from ..simaticml.kop.generador import NS_FLGNET_V17, NS_INTERFAZ_V17, documento
 from ..simaticml.lector import leer_bloque
 from ..simaticml.validador_xsd import ValidadorXsd
-from . import bloques
+from . import atributos, bloques
 from .compilacion import compilar
 from .proyecto import cultura_edicion
 from .sesion import SesionTia, ruta_proyecto
@@ -25,7 +26,6 @@ from .tags import recorrer_tablas
 
 _NS_INTERFAZ = re.compile(r'xmlns="(http://www\.siemens\.com/automation/Openness/SW/Interface/v\d+)"')
 _NOMBRE_EN_XML = re.compile(r"<Name>([^<]+)</Name>")
-_PRIMER_OB_LIBRE = 123  # los OB nuevos de ciclo/alarma deben usar números libres >= 123 (o el fijo de su tipo)
 _EXTENSIONES = {"TYPE": ".udt", "DATA_BLOCK": ".db"}
 
 
@@ -48,15 +48,85 @@ class Programador:
     def _crear_grafico(self, generar: Callable[..., str], plc, especificacion: dict, carpeta: str | None,
                        compilar_despues: bool, restaurar_si_falla: bool) -> str:
         datos = dict(especificacion)
-        datos.setdefault("numero", self._numero_libre(plc, str(datos.get("tipo", "")).upper()))
+        tipo = str(datos.get("tipo", "")).upper()
+        existente = bloques.buscar_o_nada(plc, str(datos.get("nombre", "")))
+        ciclo_anterior = bloques.datos_ob(existente)[1:] if existente is not None and tipo == "OB" else (None, None)
+        if "numero" not in datos:
+            datos["numero"] = (int(existente.Number) if existente is not None
+                               else self._numero_libre(plc, tipo, str(datos.get("tipo_ob", "ProgramCycle"))))
         definicion = bloque_desde_json(datos, lambda nombre: self._parametros_de(plc, nombre))
+        _exigir_ciclica(definicion.tipo_ob if tipo == "OB" else None, datos)
         xml = generar(definicion, cultura_edicion(self._sesion.proyecto), self._namespace_interfaz(plc),
                       NS_FLGNET_V17, self._constantes_globales(plc))
         errores = self._validador.errores(xml)
         if errores:
             raise EntradaInvalida("El XML generado no cumple el esquema de TIA V17:\n" + "\n".join(errores))
-        return self._importar(plc, [definicion.nombre], lambda archivo: bloques.importar_xml(
+        informe = self._importar(plc, [definicion.nombre], lambda archivo: bloques.importar_xml(
             self._sesion, plc, archivo, carpeta), xml, ".xml", compilar_despues, restaurar_si_falla)
+        if tipo != "OB":
+            return informe
+        nuevos = (None, None) if "RESTAURADO" in informe else (datos.get("tiempo_ciclo_ms"), datos.get("desfase_ms"))
+        ciclo = self._fijar_ciclo(bloques.buscar(plc, definicion.nombre), *nuevos, conservar=ciclo_anterior)
+        return f"{informe}\n{ciclo}" if ciclo else informe
+
+    # ------------------------------------------------------------------ OB
+    def crear_ob(self, plc, especificacion: dict, carpeta: str | None = None) -> str:
+        """Crea un OB vacío en SCL de la clase pedida o, si ya existe, le ajusta el tiempo de ciclo.
+
+        `especificacion`: {"nombre", "tipo_ob", "numero" (opcional), "tiempo_ciclo_ms", "desfase_ms"}. El código se
+        pone después con `importar_scl` (mismo nombre): TIA conserva la clase, el número y el tiempo de ciclo.
+        """
+        try:
+            nombre = str(especificacion["nombre"])
+        except KeyError as e:
+            raise EntradaInvalida("crear_ob necesita 'nombre' en la especificación.") from e
+        existente = bloques.buscar_o_nada(plc, nombre)
+        pedida = especificacion.get("tipo_ob")
+        if existente is None:
+            clase = ob.clase_ob(pedida or "ProgramCycle").clase
+        elif not bloques.es_ob(existente):
+            raise EntradaInvalida(f"'{nombre}' ya existe y no es un OB.")
+        else:
+            clase = bloques.datos_ob(existente)[0]
+            if pedida and ob.clase_ob(pedida).clase != clase:
+                raise EntradaInvalida(f"'{nombre}' ya existe como OB de clase {clase}: la clase no se cambia. "
+                                      f"Bórralo (borrar_bloque) y créalo de nuevo como {pedida}.")
+        _exigir_ciclica(clase, especificacion)
+        hecho = "ya existía"
+        if existente is None:
+            numero = int(especificacion.get("numero") or self._numero_libre(plc, "OB", clase))
+            archivo = self._escribir_temporal(ob.ob_vacio_scl(nombre, numero, clase, self._namespace_interfaz(plc)),
+                                              ".xml")
+            try:
+                bloques.importar_xml(self._sesion, plc, archivo, carpeta)
+            finally:
+                archivo.unlink(missing_ok=True)
+            existente, hecho = bloques.buscar(plc, nombre), "creado vacío en SCL"
+        ciclo = self._fijar_ciclo(existente, especificacion.get("tiempo_ciclo_ms"), especificacion.get("desfase_ms"))
+        conocida = ob.CLASES_OB.get(clase or "")
+        return "\n".join(filter(None, [
+            f"{nombre}: OB{int(existente.Number)} de clase {clase}{f' ({conocida.uso})' if conocida else ''}, "
+            f"{hecho}.", ciclo, "Para ponerle código SCL: importar_scl con ORGANIZATION_BLOCK del mismo nombre."]))
+
+    def _fijar_ciclo(self, bloque, tiempo_ms=None, desfase_ms=None, conservar=(None, None)) -> str:
+        """Tiempo de ciclo y desfase de un OB de alarma cíclica ('' si no hay nada que fijar).
+
+        `conservar`: (ciclo, desfase) que tenía el OB antes de volver a importarlo, por si TIA lo deja con los de
+        fábrica; se usan cuando no se pide un valor nuevo.
+        """
+        clase, ciclo_actual, desfase_actual = bloques.datos_ob(bloque)
+        if clase != ob.CICLICA:
+            return ""
+        tiempo = conservar[0] if tiempo_ms is None else atributos.entero(tiempo_ms)
+        desfase = conservar[1] if desfase_ms is None else atributos.entero(desfase_ms)
+        if tiempo is None and desfase is None:
+            return ""
+        if tiempo is not None and tiempo != ciclo_actual:
+            atributos.poner(self._sesion, bloque, "CyclicTime", tiempo)
+        if desfase is not None and desfase != desfase_actual:
+            atributos.poner(self._sesion, bloque, "PhaseOffset", desfase)
+        _, ciclo, desfase_final = bloques.datos_ob(bloque)
+        return f"{bloque.Name}: se ejecuta cada {ciclo} ms, desfase {desfase_final} ms."
 
     # ------------------------------------------------------------------ SCL
     def importar_scl(self, plc, codigo: str, carpeta: str | None = None, compilar_despues: bool = True,
@@ -134,9 +204,11 @@ class Programador:
         except Exception:  # sin acceso a las tablas: se tratan como variables y el compilador avisará
             return frozenset()
 
-    def _numero_libre(self, plc, tipo: str) -> int:
+    def _numero_libre(self, plc, tipo: str, tipo_ob: str = "ProgramCycle") -> int:
         usados = {b.numero for b in bloques.listar(plc) if _misma_familia(b.tipo, tipo)}
-        numero = _PRIMER_OB_LIBRE if tipo == "OB" else 1
+        if tipo == "OB":
+            return ob.numero_para(tipo_ob, usados)
+        numero = 1
         while numero in usados:
             numero += 1
         return numero
@@ -155,6 +227,20 @@ class Programador:
                 if coincidencia:
                     return coincidencia.group(1)
         return NS_INTERFAZ_V17
+
+
+def _exigir_ciclica(clase: str | None, datos: dict) -> None:
+    """Antes de tocar TIA: el tiempo de ciclo solo tiene sentido en un OB de alarma cíclica, y es un entero >= 1."""
+    tiempo, desfase = datos.get("tiempo_ciclo_ms"), datos.get("desfase_ms")
+    if tiempo is None and desfase is None:
+        return
+    if clase != ob.CICLICA:
+        raise EntradaInvalida(f"'tiempo_ciclo_ms' y 'desfase_ms' solo valen en un OB de clase {ob.CICLICA} "
+                              f"(este es {clase or 'un FB o FC'}).")
+    if tiempo is not None and atributos.entero(tiempo) < 1:
+        raise EntradaInvalida("'tiempo_ciclo_ms' debe ser un entero de 1 ms o más.")
+    if desfase is not None and atributos.entero(desfase) < 0:
+        raise EntradaInvalida("'desfase_ms' debe ser un entero de 0 ms o más.")
 
 
 def _misma_familia(tipo_existente: str, tipo_nuevo: str) -> bool:
