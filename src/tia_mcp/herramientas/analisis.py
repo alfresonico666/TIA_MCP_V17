@@ -6,7 +6,7 @@ from typing import Literal
 from mcp.server.mcpserver import MCPServer
 
 from .. import formato
-from ..analisis import arbol_llamadas, diagnostico
+from ..analisis import arbol_llamadas, codigo_limpio, diagnostico
 from ..analisis.referencias import referencias
 from ..openness import conocimiento, hardware
 from .contexto import ESCRITURA, LECTURA, Contexto, accion_desconocida, requerido
@@ -14,7 +14,8 @@ from .contexto import ESCRITURA, LECTURA, Contexto, accion_desconocida, requerid
 
 def registrar(servidor: MCPServer, ctx: Contexto) -> None:
     @servidor.tool(annotations=LECTURA)
-    async def tia_analisis(action: Literal["referencias", "llamadores", "arbol", "no_llamados", "diagnostico"],
+    async def tia_analisis(action: Literal["referencias", "llamadores", "arbol", "no_llamados", "diagnostico",
+                                           "codigo_limpio"],
                            plc: str | None = None, operando: str | None = None, bloque: str | None = None,
                            limite: int = formato.LIMITE_POR_DEFECTO) -> str:
         """Diagnóstico del programa (lee todos los bloques; KOP/FUP por XML y SCL por su fuente).
@@ -25,12 +26,18 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
         - no_llamados: FB/FC que ningún OB ejecuta.
         - diagnostico: doble bobina, set sin reset, instancias compartidas, marcas leídas sin escribir,
           direcciones solapadas, bloques no llamados, inconsistentes, DB huérfanos, tags sin uso.
+        - codigo_limpio: lo que hace el programa difícil de leer o de reutilizar: FB que usan datos globales o
+          DB de instancia propios, direcciones sin nombre, OB con lógica, bloques y redes largos, redes sin
+          título, bloques y parámetros sin describir, nombres por defecto. Cada hallazgo dice qué cambiar.
         """
         def ejecutar():
             sw = hardware.plc(ctx.sesion, plc)
             if action == "diagnostico":
                 hallazgos = diagnostico.diagnosticar(ctx.indice.programa(ctx.sesion, sw))
                 return formato.lineas("Diagnóstico", [str(h) for h in hallazgos], limite)
+            if action == "codigo_limpio":
+                hallazgos = codigo_limpio.revisar(ctx.indice.programa(ctx.sesion, sw))
+                return formato.lineas("Código limpio", [str(h) for h in hallazgos], limite)
             leidos = ctx.indice.leer(ctx.sesion, sw).bloques
             if action == "referencias":
                 refs = referencias(leidos, requerido(operando, "operando", action), bloque)
@@ -45,7 +52,8 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
                 return "\n".join(arbol_llamadas.arbol_texto(leidos, bloque)) or "(sin OB)"
             if action == "no_llamados":
                 return formato.lineas("FB/FC no llamados", arbol_llamadas.no_llamados(leidos))
-            raise accion_desconocida(action, ["referencias", "llamadores", "arbol", "no_llamados", "diagnostico"])
+            raise accion_desconocida(action, ["referencias", "llamadores", "arbol", "no_llamados", "diagnostico",
+                                              "codigo_limpio"])
         return await ctx.ejecutar(ejecutar)
 
     @servidor.tool(annotations=ESCRITURA)

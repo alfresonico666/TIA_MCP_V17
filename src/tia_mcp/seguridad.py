@@ -2,7 +2,8 @@
 
 Reglas del equipo:
   1. Nunca abrir un proyecto original de cliente; solo copias en carpetas permitidas.
-  2. Nunca descargar al PLC: este servidor no tiene herramientas de descarga ni online.
+  2. Nunca descargar al PLC, conectarse a uno, forzar ni escribir valores: este servidor no tiene herramientas
+     para eso. `tia_online` solo observa el TIA del usuario cuando él ya está en línea, sin cambiar nada.
   3. Si TIA tiene abierto otro proyecto (fuera de las rutas permitidas), no tocarlo.
 """
 from __future__ import annotations

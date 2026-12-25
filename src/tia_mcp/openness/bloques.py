@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..analisis.errores_conocidos import con_pistas
 from ..errores import NoEncontrado, OperacionTiaFallida
 from ..simaticml.ob import CICLICA as CLASE_CICLICA
 from .cargador import implementacion
@@ -149,7 +150,8 @@ def importar_xml(sesion: SesionTia, plc, archivo: Path, carpeta: str | None = No
     try:
         importados = grupo.Blocks.Import(sesion.sis.FileInfo(str(archivo)), sesion.eng.ImportOptions.Override)
     except Exception as e:
-        raise OperacionTiaFallida(f"TIA rechazó la importación de {archivo.name}: {e}") from e
+        raise OperacionTiaFallida("\n".join(con_pistas(
+            [f"TIA rechazó la importación de {archivo.name}: {e}"], [str(e)]))) from e
     return [str(b.Name) for b in importados]
 
 

@@ -31,6 +31,7 @@ class SesionTia:
         self.guardia = guardia
         self._tia = None
         self._iniciado_por_nosotros = False
+        self._pid: int | None = None
         self._proyecto = None
 
     # ------------------------------------------------------------------ API .NET
@@ -65,6 +66,7 @@ class SesionTia:
             # La primera vez TIA muestra un aviso de seguridad de Openness: "Sí a todo".
             self._tia = elegido.Attach()
             self._iniciado_por_nosotros = False
+            self._pid = int(elegido.Id)
             self._adoptar_proyecto_abierto()
             return f"Conectado al TIA abierto (PID {elegido.Id})."
         if pid is not None and not nueva_instancia:
@@ -73,6 +75,7 @@ class SesionTia:
             else self.eng.TiaPortalMode.WithoutUserInterface
         self._tia = self.eng.TiaPortal(modo)
         self._iniciado_por_nosotros = True
+        self._pid = int(self._tia.GetCurrentProcess().Id)
         return f"TIA Portal V17 iniciado {'con' if con_interfaz else 'sin'} interfaz."
 
     def desconectar(self) -> str:
@@ -80,7 +83,7 @@ class SesionTia:
             return "No había conexión."
         cerrar = self._iniciado_por_nosotros
         self._tia.Dispose()  # si lo iniciamos nosotros, Dispose también cierra TIA
-        self._tia, self._proyecto = None, None
+        self._tia, self._proyecto, self._pid = None, None, None
         return "TIA cerrado (lo había iniciado el servidor)." if cerrar \
             else "Desconectado; TIA sigue abierto para el usuario."
 
@@ -101,6 +104,16 @@ class SesionTia:
         if not self.conectado:
             raise TiaNoConectado()
         return self._tia
+
+    @property
+    def pid_conectado(self) -> int | None:
+        """PID del TIA al que está conectada la sesión (propio o del usuario)."""
+        return self._pid if self._tia is not None else None
+
+    @property
+    def pid_propio(self) -> int | None:
+        """PID del TIA que inició este servidor; None si la sesión usa el TIA del usuario o no hay conexión."""
+        return self.pid_conectado if self._iniciado_por_nosotros else None
 
     # ------------------------------------------------------------------ proyecto
     @property

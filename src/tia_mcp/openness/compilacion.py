@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from ..analisis.errores_conocidos import con_pistas
 from .sesion import SesionTia
 
 _GRAVES = ("Error", "Warning")
@@ -27,10 +28,11 @@ class ResultadoCompilacion:
         return self.errores == 0
 
     def resumen(self) -> str:
+        """Mensajes con los errores primero y, si alguno tiene arreglo conocido, qué hacer con él."""
         cabecera = f"Compilación: {self.estado} | errores: {self.errores} | advertencias: {self.advertencias}"
         ordenados = sorted(self.mensajes, key=lambda m: m.gravedad != "Error")   # errores primero; dentro, como TIA
         detalle = [f"  [{m.gravedad}] {m.ubicacion}: {m.texto}" for m in ordenados]
-        return "\n".join([cabecera, *detalle])
+        return "\n".join(con_pistas([cabecera, *detalle], (m.texto for m in ordenados)))
 
 
 def compilar(sesion: SesionTia, objeto) -> ResultadoCompilacion:

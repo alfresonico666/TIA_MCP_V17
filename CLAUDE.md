@@ -16,7 +16,12 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
 - Banco de ejemplos en Markdown (bloques SCL y JSON): `.venv\Scripts\python scripts\banco_plantillas.py <archivo.md>`
 - Banco de hardware (CPU + módulo + panel + equipo GSDML, por las herramientas): `.venv\Scripts\python
   scripts\banco_hardware.py`
+- Banco de diagnóstico (errores conocidos, código limpio, tablas de observación, `tia_online` sin PLC):
+  `.venv\Scripts\python scripts\banco_diagnostico.py [--interfaz]`
 - Los bancos abren su propia instancia de TIA: **uno a la vez** (comprobar que no haya `Siemens.Automation.Portal`).
+  Los nuevos comparten `scripts\banco_comun.py` (clase `Banco`: un paso = una herramienta + lo que debe responder).
+- Desde v8 las pruebas contra TIA real se hacen todas juntas al final: lo nuevo se marca ⏳ en `CAPACIDADES.md` y
+  se anota en su tabla "Pendiente de prueba en TIA real". Las pruebas offline y el linter sí van en cada cambio.
 
 ## Reglas de arquitectura
 1. Solo `src/tia_mcp/openness/` importa .NET/Openness. `simaticml/`, `analisis/`, `scl/` son Python puro y llevan pruebas.
@@ -31,7 +36,11 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
    repositorio. `verificacion_scl_v17.json` solo guarda estado, mensaje del compilador y la referencia de la página.
 
 ## Seguridad (no negociable)
-- Nunca agregar descarga al PLC, ir online, forzar ni RUN/STOP.
+- Nunca agregar descarga al PLC, conexión a un PLC, forzado, escritura de valores ni RUN/STOP.
+  `tests/test_online_observacion.py` falla si el código contiene esas llamadas de Openness.
+- `tia_online` solo **mira** el TIA del usuario cuando él ya está en línea: no pone en línea, no desconecta, no
+  guarda ni cierra su proyecto, y ese proyecto nunca queda como proyecto de trabajo (`online.observar`).
+- Tablas de observación: solo observar. Nada de valores de modificación ni tablas de forzado.
 - Las contraseñas no pasan por el servidor: `proteccion` solo deja un CPU sin protección, por decisión del usuario.
 - Atributos de hardware: solo se cambian los de `atributos.COMPROBADOS` (cambiados y leídos de vuelta en TIA real).
 - Nombres de GSDML instalados en esta PC (archivo, fabricante, módulos): nunca en el repo, las pruebas ni las notas.
@@ -107,6 +116,15 @@ Tag git + GitHub Release `vN_DescripcionSinEspaciosNiAcentos` (ej. `v1_ServidorM
   Sin pretty_print en XML HMI (TIA muestra los espacios dentro de <body><p>).
 - KTP400 Basic: `6AV2 123-2DB03-0AX0/17.0.0.0`. Basic no admite por Openness: visor de alarmas ni popups.
 - Si el usuario tiene TIA abierto trabajando, conectar con `nueva_instancia=true` para no interferir.
+- Online (visto por reflexión, **falta probar en TIA**): el estado está en el servicio `OnlineProvider` de un ítem
+  del dispositivo (`Offline`, `Connecting`, `Online`, `Incompatible`, `NotReachable`, `Protected`,
+  `Disconnecting`); `PlcSoftware.CompareToOnline()` da un árbol de `CompareResultElement` (`LeftName`,
+  `RightName`, `ComparisonResult`, `DetailedInformation`, `Elements`). Openness no da valores en vivo ni el búfer
+  de diagnóstico: para eso está la captura de la ventana (`openness/ventana.py`, PrintWindow; no usa Openness).
+- Tablas de observación: `PlcSoftware.WatchAndForceTableGroup.WatchTables`; las propiedades de una entrada
+  (`Name`, `Address`, `DisplayFormat`...) son de solo lectura, así que la tabla se crea importando XML
+  (`simaticml/observacion.py`). El formato del XML es el supuesto por la API: `banco_diagnostico.py` exporta una
+  tabla hecha por TIA a `.pruebas/observacion_export` para ajustarlo.
 - Importar tags HMI externos cuya conexión NO existe **cierra la instancia de TIA** (no solo falla): nunca
   "tantear"; `crear_tags` exige `conexion_confirmada=true`. Guardar el proyecto antes de pasos HMI arriesgados.
 - `Hmi.Screen.Screen` no expone `Number` por GetAttribute: se lee del export. Números de pantalla únicos.

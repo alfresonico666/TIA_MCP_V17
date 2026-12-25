@@ -26,9 +26,14 @@ Flujo: tia_sesion(conectar) → tia_proyecto(abrir/crear, solo COPIAS) → leer/
   muestra todas las de S7-1200 con sus versiones. No inventes pines: TIA rechaza la importación.
 - Toda escritura compila sola; si hay errores, corrígelos y vuelve a importar.
 - Diagnóstico: tia_analisis(diagnostico/referencias/arbol). Red PROFINET: tia_red.
+- Antes de dar un programa por bueno: tia_analisis(codigo_limpio) y simplifica lo que señale.
+- Errores: el informe trae "Qué hacer" cuando el mensaje de TIA es conocido; aplícalo antes de probar otra cosa.
+- Pruebas: tia_tags(crear_observacion) deja al usuario una tabla con las señales que debe mirar.
 - Antes de entregar: tia_compilar(hardware). Si pide decidir la protección del CPU, pregúntale al usuario;
   nunca la quites por tu cuenta ni manejes contraseñas.
-- No existe descarga al PLC ni conexión online: la descarga la hace el usuario desde TIA.
+- No existe descarga al PLC, forzado ni escritura de valores: cargar y poner en línea lo hace el usuario en TIA.
+- Cuando el usuario YA está en línea: tia_online(estado / comparar / captura) solo mira su TIA para diagnosticar.
+  Pídele que deje a la vista lo que hay que leer (tabla de observación, red en Observar, búfer de diagnóstico).
 Responde al usuario en español."""
 
 

@@ -84,6 +84,7 @@ def _tipos_engineering() -> SimpleNamespace:
         PlcMasterSecretConfigurator,
         SoftwareContainer,
     )
+    from Siemens.Engineering.Online import OnlineProvider  # noqa: PLC0415
     from Siemens.Engineering.SW import PlcSoftware  # noqa: PLC0415
     from Siemens.Engineering.SW.Blocks import PlcBlock, ProgrammingLanguage  # noqa: PLC0415
     from Siemens.Engineering.SW.ExternalSources import GenerateBlockOption, GenerateOptions  # noqa: PLC0415
@@ -96,6 +97,7 @@ def _tipos_engineering() -> SimpleNamespace:
         ProgrammingLanguage=ProgrammingLanguage, GenerateBlockOption=GenerateBlockOption,
         GenerateOptions=GenerateOptions, PlcProtectionAccessLevel=PlcProtectionAccessLevel,
         PlcAccessLevelProvider=PlcAccessLevelProvider, PlcMasterSecretConfigurator=PlcMasterSecretConfigurator,
+        OnlineProvider=OnlineProvider,
     )
 
 

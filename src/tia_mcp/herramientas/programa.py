@@ -6,7 +6,6 @@ from typing import Any, Literal
 from mcp.server.mcpserver import MCPServer
 
 from .. import formato
-from ..analisis.errores_conocidos import pistas
 from ..errores import EntradaInvalida
 from ..openness import bloques, conocimiento, hardware, tipos
 from ..openness.compilacion import compilar
@@ -198,22 +197,19 @@ def _registrar_compilar(servidor: MCPServer, ctx: Contexto) -> None:
     @servidor.tool(annotations=LECTURA)
     async def tia_compilar(action: Literal["software", "bloque", "hardware"] = "software", plc: str | None = None,
                            nombre: str | None = None) -> str:
-        """Compilar y obtener errores/advertencias con su ubicación (bloque › red).
+        """Compilar y obtener errores/advertencias con su ubicación (bloque › red). Si un mensaje tiene causa
+        y arreglo conocidos, el informe termina con el apartado "Qué hacer".
 
         - software: todo el programa del PLC (la primera vez puede tardar 30-60 s).
         - bloque: solo `nombre`.
         - hardware: la configuración del equipo `nombre` (hardware y su software); sin `nombre`, la del PLC, que
-          incluye sus dispositivos PROFINET. Es lo que TIA exige antes de cargar. Si un mensaje tiene arreglo
-          conocido, se indica al final.
+          incluye sus dispositivos PROFINET. Es lo que TIA exige antes de cargar.
         """
         def ejecutar():
             s = ctx.sesion
             if action == "hardware":
                 equipo = hardware.buscar_dispositivo(s, nombre) if nombre else hardware.dispositivo_del_plc(s, plc)
-                resultado = compilar(s, equipo)
-                arreglos = pistas(m.texto for m in resultado.mensajes)
-                return "\n".join([f"Hardware de {equipo.Name}", resultado.resumen(),
-                                  *(["Qué hacer:"] if arreglos else []), *(f"  - {a}" for a in arreglos)])
+                return f"Hardware de {equipo.Name}\n{compilar(s, equipo).resumen()}"
             sw = hardware.plc(s, plc)
             objetivo = bloques.buscar(sw, requerido(nombre, "nombre", action)) if action == "bloque" else sw
             return compilar(s, objetivo).resumen()

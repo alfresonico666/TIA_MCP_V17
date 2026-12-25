@@ -4,8 +4,9 @@ Lista viva de **lo que el MCP puede hacer, lo que no, y por qué**. Mantenla al 
 Leyenda: ✅ disponible y probado en TIA real · ⏳ implementado, falta su prueba en TIA real (ver la lista del final) ·
 🧪 disponible pero sin verificar en todos los casos · ❌ fuera de alcance · 🗺️ planeado.
 
-> Todo trabaja sobre **copias** de proyectos y **offline**. El MCP **nunca** descarga a un PLC ni se conecta online:
-> la descarga la hace siempre una persona desde TIA Portal.
+> Todo trabaja sobre **copias** de proyectos y **offline**. El MCP **nunca** descarga a un PLC, ni se conecta a
+> uno, ni escribe o fuerza valores, ni cambia RUN/STOP: eso lo hace siempre una persona desde TIA Portal.
+> Cuando el usuario ya está en línea con su TIA, el MCP puede **mirar** (estado, comparación, captura): sección 11.
 
 ## 1. Sesión y proyecto — `tia_sesion`, `tia_proyecto`
 
@@ -164,7 +165,9 @@ marca como FB pero necesita instancia: `TURCV`, `TUSEND`).
 | └ Reglas propias o sugeridas | ✅ | `reglas_sugeridas` muestra las de fábrica |
 | Renombrar tags | ❌ | Openness V17 no lo permite (nombre de solo lectura) |
 | Constantes de usuario | 🧪 | Se leen para escribirlas bien en KOP; crearlas o editarlas, planeado |
-| Tablas de observación | 🗺️ | Solo observación; las de forzado quedan fuera por seguridad |
+| **Tablas de observación**: listar y leer sus entradas (`observacion`) | ⏳ | Avisa si alguna entrada trae un valor de modificación puesto en TIA |
+| **Crear una tabla de observación** con las señales de una prueba (`crear_observacion`) y borrarla | ⏳ | Formato de visualización según el tipo de la variable. Openness V17 no deja escribir las entradas por propiedades: se importa su XML. El usuario la abre en TIA y pulsa Observar |
+| Valores de modificación en tablas de observación; tablas de forzado | ❌ | Por seguridad: este servidor solo observa. Se rechaza cualquier campo de valor, y una prueba automática lo vigila |
 
 ## 6. Regulación PID y objetos tecnológicos — `tia_tecnologia`
 
@@ -188,7 +191,9 @@ Openness V17 **no** tiene API de referencias cruzadas: el MCP las calcula leyend
 | **Árbol de llamadas** desde los OB | ✅ | Detecta recursión |
 | Bloques nunca llamados | ✅ | |
 | Diagnóstico: **doble bobina**, set sin reset, **instancia compartida**, marcas leídas sin escribir, **direcciones solapadas**, bloques no llamados, inconsistentes, DB de instancia huérfanos, redes vacías, tags sin uso | ✅ | Cada regla es una función: fácil de ampliar |
-| Estado online / valores en vivo / búfer de diagnóstico | ❌ | Requiere ir online |
+| **Qué hacer con cada error conocido**: los informes de compilación e importación añaden un apartado "Qué hacer" | ⏳ | Catálogo hecho solo con mensajes que TIA V17 devolvió de verdad (hardware, llamadas, variables y tipos, importación); falta ver el apartado en una respuesta real de las herramientas |
+| **Código limpio** (`codigo_limpio`): FB que usa datos globales, instancia global dentro de un FB, direcciones sin nombre, OB con lógica, bloques y redes largos, redes sin título, bloques sin descripción, parámetros sin comentario, nombres por defecto | ⏳ | Dice qué simplificar, sin tocar nada. Los umbrales están en `analisis/codigo_limpio.py` |
+| Valores en vivo y búfer de diagnóstico | ❌ | Openness V17 no los da. Ver la sección 11: captura de pantalla del TIA en línea |
 
 ## 8. HMI (WinCC Basic / Comfort, p. ej. KTP400 Basic) — `tia_hmi`
 
@@ -237,11 +242,27 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
 - ✅ Las **contraseñas del CPU no pasan por el servidor**: solo puede dejar un CPU sin protección, y solo por decisión
   del usuario. Poner o cambiar una contraseña se hace en TIA.
 - ✅ Los atributos de hardware que se pueden cambiar son una **lista cerrada** de los comprobados en TIA real.
-- ❌ **Descarga al PLC, ir online, forzar valores, RUN/STOP**: no existen en el MCP y no se agregarán.
+- ❌ **Descarga al PLC, conectarse a un PLC, escribir o forzar valores, RUN/STOP**: no existen en el MCP y no se
+  agregarán. Una prueba automática revisa que el código no contenga ninguna de esas llamadas.
+- ✅ La observación online **no cambia nada**: mira el TIA que el usuario tiene abierto, no guarda ni cierra su
+  proyecto, y ese proyecto nunca pasa a ser el de trabajo del servidor (las herramientas que escriben no lo ven).
 
-## 11. Planeado 🗺️
+## 11. Observación online, solo lectura — `tia_online`
 
-- Tablas de observación (edición offline; las de forzado quedan fuera por seguridad).
+Para diagnosticar cuando **el usuario ya está en línea** con su TIA Portal (PLCSIM o CPU real). El servidor no
+establece ni corta la conexión: si el PLC no está en línea, lo dice y no hace nada más.
+
+| Función | Estado | Notas |
+|---|---|---|
+| TIA Portal abiertos (`instancias`): PID, proyecto, cuál es del usuario y cuál del servidor | ⏳ | |
+| **Estado de conexión** de cada PLC del proyecto del usuario (`estado`): en línea, offline, no alcanzable, protegido, incompatible | ⏳ | La 1.ª vez TIA pide permiso para Openness en la ventana del usuario |
+| **Comparar el proyecto con el PLC** (`comparar`): qué bloques difieren o faltan | ⏳ | Solo con el PLC ya en línea. Responde a "¿está cargado lo último?" |
+| **Captura PNG** de la ventana de TIA del usuario (`captura`) | ⏳ | Para leer lo que Openness V17 no da: valores de una tabla de observación, una red con Observar, el búfer de diagnóstico. Solo esa ventana, nunca el resto de la pantalla. Captura comprobada con una ventana de prueba; falta con TIA |
+| Leer valores del CPU real por su servidor web | 🗺️ | **Requiere tu decisión**: hay que activar el servidor web del CPU, crear un usuario de solo lectura y cargarlo una vez. No se implementa hasta que lo autorices. PLCSIM V17 no tiene servidor web |
+| Poner en línea, cargar, forzar, modificar valores, RUN/STOP | ❌ | No existen y no se agregarán |
+
+## 12. Planeado 🗺️
+
 - Librerías globales y tipos de librería.
 - Textos de alarma (las listas de textos HMI ya están).
 - Ejes de movimiento y objetos tecnológicos de conteo.
@@ -260,6 +281,7 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
 | v6_GeneradorFup | `crear_fup`: FB/FC/OB en FUP con el mismo JSON que KOP, y máquinas de estados en FUP; 32 patrones verificados importando y compilando en TIA V17 (`scripts/banco_fup.py`); el lector entiende cajas AND / OR / XOR y pines negados. HMI: se lee una lista de textos y el texto conserva su color en los rangos de apariencia. SCL: el verificador previo ya no confunde el texto de `REGION` / `TITLE` con palabras clave. `scripts/banco_plantillas.py` (compila en TIA los bloques de ejemplo de archivos Markdown) y `scripts/generar_referencia.py` (tabla de instrucciones desde el catálogo) |
 | v7_SclExperto | `tia_instrucciones` da ahora los **parámetros de cualquier instrucción** (leídos de la ayuda instalada de TIA: 287 de las 390), su **llamada en SCL** y su caja para KOP; 169 de 188 llamadas de instrucciones de librería verificadas importando y compilando en TIA V17 (`scripts/banco_scl_instrucciones.py`), con la versión documentada que acepta la CPU, los parámetros que no existen en S7-1200 y las que necesitan instancia según respondió TIA. Verificador previo de SCL con la línea de cada fallo (secciones, estructuras, paréntesis, comentarios sin terminar) y sin falsos errores por nombres de variable, texto tras `END_REGION` o `//` dentro de un texto. La compilación devuelve la lista completa con los errores primero. La referencia generada marca las llamadas SCL verificadas |
 | v8_HardwareProfinet | `tia_hardware`: versiones de una referencia, GSDML instalados con sus módulos e identificadores, posiciones válidas, atributos con valor anterior → nuevo (tiempos PROFINET, router, nombres), protección del CPU, identificadores de hardware, borrar equipos. `tia_red`: router y quitar módulos. OB de cualquier clase del S7-1200 con su número, tiempo de ciclo de la alarma cíclica y `crear_ob` para OB en SCL. `tia_compilar(hardware)`. Corregido: escribir un número entero en un atributo cerraba TIA |
+| v9_DiagnosticoYOnline | Catálogo de errores conocidos con "Qué hacer" en los informes de compilación e importación. `tia_analisis(codigo_limpio)` con 10 reglas de simplicidad. `tia_tags`: tablas de observación (listar, leer, crear, borrar), solo para observar. Herramienta nueva `tia_online` (instancias, estado, comparar, captura) para mirar el TIA del usuario cuando él ya está en línea, sin cambiar nada. Prueba automática que impide llamadas de descarga, forzado, conexión o contraseñas. Bancos con módulo común (`scripts/banco_comun.py`) y `scripts/banco_diagnostico.py` |
 
 ## Pendiente de prueba en TIA real
 
@@ -269,3 +291,5 @@ Se prueba todo junto al final; hasta entonces no cuenta como comprobado.
 | Versión | Qué falta probar | Cómo |
 |---|---|---|
 | v8 | Recorrido completo de hardware por las herramientas: CPU, módulo, panel, equipo GSDML, red, atributos, protección, OB por clase con su número y tiempo de ciclo, `crear_ob` + SCL, lista de bloques con la clase, compilación de hardware con sus indicaciones, renombrado de equipos | `scripts\banco_hardware.py` |
+| v9 | Sin PLC: tablas de observación (el XML que acepta TIA se ajusta comparándolo con una tabla exportada), "Qué hacer" en un error real, `codigo_limpio` sobre un proyecto, `tia_online` instancias y estado sin conexión, captura de la ventana de TIA | `scripts\banco_diagnostico.py` y `scripts\banco_diagnostico.py --interfaz` |
+| v9 | Con el usuario en línea (PLCSIM o CPU): `tia_online` estado, comparar (antes y después de cargar un cambio) y captura de una tabla de observación con valores | A mano, con el usuario: él abre su TIA, pone en línea y pide el diagnóstico |

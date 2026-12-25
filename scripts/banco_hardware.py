@@ -10,27 +10,18 @@ El resultado queda en .pruebas/banco_hardware.json. El nombre del GSDML usado no
 from __future__ import annotations
 
 import argparse
-import asyncio
-import json
-import os
 import re
-import shutil
 import sys
-from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
-for _flujo in (sys.stdout, sys.stderr):
-    _flujo.reconfigure(encoding="utf-8", errors="replace")
-PRUEBAS = RAIZ / ".pruebas"
-os.environ["TIA_MCP_RUTAS_PERMITIDAS"] = str(PRUEBAS)
-os.environ.setdefault("TIA_MCP_DIR_CONOCIMIENTO", str(PRUEBAS / "conocimiento"))
+from banco_comun import CPU, FIRMWARE, PRUEBAS, Banco, preparar_entorno, proyecto_limpio
+
+preparar_entorno()
 
 from tia_mcp.catalogo import gsdml  # noqa: E402
 from tia_mcp.openness import proyecto  # noqa: E402
 from tia_mcp.servidor import crear_servidor  # noqa: E402
 
 PROYECTO = "BancoHardware"
-CPU = "6ES7 214-1BG40-0XB0"
 MODULO_SENALES = "6ES7 223-1PL32-0XB0/V2.0"
 PANEL = "6AV2 123-2GB03-0AX0/17.0.0.0"
 EQUIPO = "Equipo_1"
@@ -38,33 +29,6 @@ TAGS = [{"nombre": "Banco_A", "tipo": "Bool", "direccion": "%M100.0"},
         {"nombre": "Banco_B", "tipo": "Bool", "direccion": "%M100.1"}]
 LOGICA = [{"contacto": '"Banco_A"'}, {"bobina": '"Banco_B"'}]
 OB_SCL = 'ORGANIZATION_BLOCK "OB_Arranque"\nBEGIN\n    "Banco_B" := FALSE;\nEND_ORGANIZATION_BLOCK\n'
-
-
-class Banco:
-    def __init__(self, servidor, ocultar: str) -> None:
-        self._servidor, self._ocultar = servidor, ocultar
-        self.resultados: dict[str, dict] = {}
-
-    def paso(self, nombre: str, herramienta: str, espera: str, falla: bool = False, **argumentos) -> str:
-        """Llama a la herramienta y comprueba que la respuesta contenga `espera` (expresión regular).
-
-        `falla=True`: lo correcto es que la herramienta se niegue con un mensaje que contenga `espera`.
-        """
-        try:
-            respuesta = asyncio.run(self._servidor.call_tool(herramienta, argumentos))
-            contenido = respuesta[0] if isinstance(respuesta, tuple) else getattr(respuesta, "content", respuesta)
-            texto = "\n".join(getattr(parte, "text", str(parte)) for parte in contenido)
-        except Exception as e:
-            texto = f"EXCEPCIÓN {type(e).__name__}: {e}"
-        correcto = re.search(espera, texto, re.S) is not None and texto.startswith("EXCEPCIÓN") == falla
-        visible = self._limpio(texto)
-        self.resultados[nombre] = {"estado": "ok" if correcto else "fallo", "esperaba": espera,
-                                   "respuesta": visible[:1500]}
-        print(f"{'ok   ' if correcto else 'FALLO'} {nombre}: {visible[:300].replace(chr(10), ' | ')}", flush=True)
-        return texto
-
-    def _limpio(self, texto: str) -> str:
-        return re.sub(re.escape(self._ocultar), "<GSDML>", texto, flags=re.I) if self._ocultar else texto
 
 
 def _elegir_gsdml(filtro: str):
@@ -86,15 +50,15 @@ def main() -> int:  # noqa: PLR0915  (guion lineal de pasos)
     servidor, ctx = crear_servidor()
     s, ej = ctx.sesion, ctx.ejecutor.ejecutar_sincrono
     banco = Banco(servidor, equipo.archivo if equipo else "")
-    if (PRUEBAS / PROYECTO).exists():
-        shutil.rmtree(PRUEBAS / PROYECTO)
+    proyecto_limpio(PROYECTO)
     print(ej(s.conectar, args.interfaz, None, True), flush=True)
     try:
         ej(proyecto.crear, s, str(PRUEBAS), PROYECTO)
         p = banco.paso
         # ---------------------------------------------------------------- catálogo y CPU
         p("versiones del CPU", "tia_hardware", r"V4\.5", action="versiones", referencia=CPU)
-        p("agregar CPU", "tia_hardware", "PLC_1", action="agregar_plc", nombre="PLC_1", referencia=f"{CPU}/V4.5")
+        p("agregar CPU", "tia_hardware", "PLC_1", action="agregar_plc", nombre="PLC_1",
+          referencia=f"{CPU}/{FIRMWARE}")
         libres = p("posiciones libres", "tia_hardware", r"Rack_0: 2\.\.", action="posiciones", nombre="PLC_1")
         p("dónde cabe el módulo", "tia_hardware", "Rack_0", action="posiciones", nombre="PLC_1",
           referencia=MODULO_SENALES)
@@ -116,8 +80,7 @@ def main() -> int:  # noqa: PLR0915  (guion lineal de pasos)
         p("IP del panel", "tia_red", r"192\.168\.0\.2", action="configurar", dispositivo="HMI_1", ip="192.168.0.2")
         # ---------------------------------------------------------------- equipo GSDML
         if equipo is None:
-            banco.resultados["equipo GSDML"] = {"estado": "omitido", "respuesta": "No hay GSDML instalados en TIA."}
-            print("OMITIDO equipo GSDML: no hay GSDML instalados en TIA.", flush=True)
+            banco.omitir("equipo GSDML", "No hay GSDML instalados en TIA.")
         else:
             cabecera = equipo.cabeceras[0]
             p("listar GSDML", "tia_hardware", r"GSDML instalados", action="gsdml")
@@ -181,13 +144,7 @@ def main() -> int:  # noqa: PLR0915  (guion lineal de pasos)
         finally:
             ej(s.desconectar)
             ctx.ejecutor.cerrar()
-    PRUEBAS.mkdir(exist_ok=True)
-    (PRUEBAS / "banco_hardware.json").write_text(json.dumps(banco.resultados, ensure_ascii=False, indent=1),
-                                                 encoding="utf-8")
-    fallos = [n for n, r in banco.resultados.items() if r["estado"] == "fallo"]
-    print(f"\n{len(banco.resultados) - len(fallos)} de {len(banco.resultados)} pasos correctos."
-          + (f" FALLAN: {', '.join(fallos)}" if fallos else ""), flush=True)
-    return 1 if fallos else 0
+    return banco.cerrar("banco_hardware.json")
 
 
 if __name__ == "__main__":

@@ -14,7 +14,10 @@ proyectos de **Siemens TIA Portal V17** (S7-1200 / S7-1500) usando **TIA Opennes
 - **Estilos de programación**: genera **máquinas de estados Moore o Mealy** en KOP, FUP o SCL (con su diagrama
   Mermaid); la programación por **banderas** (S/R) se hace con el KOP normal.
 - **Aprende** el estilo del equipo (PLC **y HMI**) a partir de proyectos anteriores (`PERFIL_ESTILO.md`).
-- **Seguro por diseño**: solo trabaja sobre copias, nunca descarga al PLC ni va online.
+- **Diagnóstico**: cada error conocido de TIA sale con su arreglo, revisión de **código limpio** y **tablas de
+  observación** para tus pruebas. Cuando tú ya estás en línea, **mira** tu TIA (estado, comparación con el PLC,
+  captura de pantalla) sin cambiar nada.
+- **Seguro por diseño**: solo trabaja sobre copias; nunca descarga, se conecta a un PLC, fuerza ni escribe valores.
 
 👉 Lista completa de lo que puede y no puede hacer: **[CAPACIDADES.md](CAPACIDADES.md)**
 
@@ -67,8 +70,10 @@ Habla con Claude en lenguaje natural, por ejemplo:
 - *"Lee la pantalla HOME del KTP400 y hazme una pantalla de diagnóstico con el mismo diseño"*
 - *"Haz el arranque/paro del motor como máquina de estados Moore en KOP (Reposo, Marcha, Falla)"*
 - *"¿Qué parámetros lleva RDREC y cómo se llama en SCL? Úsalo para leer el registro 47 del variador"*
+- *"Hazme una tabla de observación con las señales de la bomba para probarla en PLCSIM"*
+- *"Ya estoy en línea: ¿está cargado lo último? Mira mi pantalla y dime por qué no arranca el motor"*
 
-### Herramientas (14 herramientas, 90 acciones)
+### Herramientas (15 herramientas, 98 acciones)
 
 | Herramienta | Para qué |
 |---|---|
@@ -81,11 +86,12 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `tia_instrucciones` | Todas las instrucciones de S7-1200 de tu TIA (versiones, lenguajes) y la ficha de cualquiera: parámetros con tipo y descripción (de la ayuda instalada), llamada en SCL y caja para KOP |
 | `tia_udt` | Tipos de datos de usuario |
 | `tia_compilar` | Compilar el programa, un bloque o el hardware de un equipo y devolver errores con ubicación |
-| `tia_tags` | Tablas, ocupación de direcciones, siguiente libre, organizar por categorías |
+| `tia_tags` | Tablas, ocupación de direcciones, siguiente libre, organizar por categorías, tablas de observación |
 | `tia_tecnologia` | PID_Compact / PID_3Step / PID_Temp y sus parámetros |
-| `tia_analisis` | Referencias cruzadas, árbol de llamadas, diagnóstico |
+| `tia_analisis` | Referencias cruzadas, árbol de llamadas, diagnóstico, código limpio |
 | `tia_conocimiento` | Aprender de proyectos anteriores (PLC + HMI) y leer su perfil de estilo |
 | `tia_hmi` | Paneles HMI: agregar, red, pantallas/tags/listas desde JSON, leer diseño, vista previa PNG, compilar, exportar |
+| `tia_online` | Solo lectura, con el usuario ya en línea: TIA abiertos, estado de conexión, comparación proyecto ↔ PLC, captura de la ventana |
 
 ## Configuración (variables de entorno opcionales)
 
@@ -111,7 +117,8 @@ src/tia_mcp/
 ├─ simaticml/      Python puro: generador KOP y FUP (JSON → XML), lector XML → lógica en texto, validador XSD
 │   ├─ hmi/        pantallas, tags HMI y listas (prototipos neutros copiados de exports V17)
 │   └─ estilos/    máquinas de estados Moore/Mealy → KOP, FUP o SCL + diagrama Mermaid
-├─ analisis/       Python puro: referencias, árbol de llamadas, diagnóstico, direcciones, estilo, organizar tags
+├─ analisis/       Python puro: referencias, árbol de llamadas, diagnóstico, código limpio, errores conocidos,
+│                  direcciones, estilo, organizar tags
 ├─ scl/            Python puro: verificación previa y usos de operandos en SCL
 ├─ catalogo/       Python puro: paleta de instrucciones y tablas de parámetros leídas de la instalación de TIA,
 │                  llamada SCL y caja KOP de cada instrucción de librería, resultado del banco SCL,

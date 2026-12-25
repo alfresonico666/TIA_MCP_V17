@@ -1,6 +1,7 @@
 """Análisis sin TIA: referencias, árbol de llamadas, diagnóstico, direcciones, SCL y estilo."""
 from dataclasses import dataclass
 
+from tia_mcp.analisis import codigo_limpio
 from tia_mcp.analisis import diagnostico as dx
 from tia_mcp.analisis.arbol_llamadas import arbol_texto, no_llamados
 from tia_mcp.analisis.direcciones import siguiente_libre, solapamientos
@@ -132,3 +133,57 @@ def test_organizar_tags_simula_plan_con_reglas_sugeridas_y_propias():
     propias = [ReglaCategoria.desde_dict({"tabla": "Prensa", "prefijos": ["LVDT"], "direcciones": ["%IW64"],
                                           "todas": True})]
     assert [m.destino for m in planificar(tags, propias)[0]] == ["Prensa"]
+
+
+# --------------------------------------------------------------------------- código limpio
+def _sin_titulos(tipo, nombre, redes, interfaz=None):
+    datos = {"tipo": tipo, "nombre": nombre, "numero": 9, "interfaz": interfaz or {},
+             "redes": [{"logica": r} for r in redes]}
+    tipos = {"FB_Motor": {"Marcha": ("Input", "Bool"), "Motor": ("Output", "Bool")}}
+    return leer_bloque(documento(bloque_desde_json(datos, lambda b: tipos[b])))
+
+
+def test_codigo_limpio_dice_que_simplificar():
+    parametros = [{"nombre": n} for n in ("Marcha", "Paro", "Falla", "Auto")]
+    fb = _sin_titulos("FB", "FB_Bomba", [
+        [{"contacto": "Permiso_Global"}, {"contacto": "%I0.5"}, {"bobina": "#Motor"}],
+        {"llamar": "FB_Motor", "instancia": "DB_M1", "parametros": {"Marcha": "#Marcha", "Motor": "#Motor"}},
+    ], {"Input": parametros, "Output": [{"nombre": "Motor"}]})
+    main = _bloque("OB", "Main", 1, [[{"contacto": "Auto"}, {"bobina": f"Piloto_{i}"}] for i in range(5)])
+    limpio = _bloque("FC", "Block_1", 3, [[{"contacto": "#A"}, {"bobina": "#B"}]],
+                     {"Input": [{"nombre": "A", "comentario": "Entrada"}], "Output": [{"nombre": "B"}]})
+    programa = dx.Programa(bloques=[fb, main, limpio], tags=[TagFalso("Tag_3", "%M5.0")])
+    reglas = {h.regla: h for h in codigo_limpio.revisar(programa)}
+
+    assert "Permiso_Global" in reglas["FB con datos globales"].mensaje
+    assert "DB_M1" not in reglas["FB con datos globales"].mensaje          # la instancia se cuenta aparte
+    assert '"DB_M1"' in reglas["instancia global dentro de un FB"].mensaje
+    assert "%I0.5" in reglas["dirección sin nombre"].mensaje
+    assert reglas["OB con lógica"].mensaje.startswith("Main escribe 5 señales")
+    assert "FB_Bomba: 2 de 2 redes" in reglas["redes sin título"].mensaje
+    assert "FB_Bomba" in reglas["bloque sin descripción"].mensaje
+    assert "FB_Bomba: 5 de 5 parámetros" in reglas["parámetros sin comentario"].mensaje
+    assert "Block_1" in reglas["nombres por defecto"].mensaje and "Tag_3" in reglas["nombres por defecto"].mensaje
+    gravedades = [h.gravedad for h in codigo_limpio.revisar(programa)]
+    assert gravedades == sorted(gravedades, key=["error", "advertencia", "info"].index)
+
+
+def test_codigo_limpio_no_molesta_a_un_bloque_bien_hecho():
+    fb = _bloque("FB", "FB_Motor", 1, [[{"contacto": "#Marcha"}, {"bobina": "#Motor"}]],
+                 {"Input": [{"nombre": "Marcha"}], "Output": [{"nombre": "Motor"}]})
+    main = _bloque("OB", "Main", 1, [
+        {"llamar": "FB_Motor", "instancia": "DB_M1", "parametros": {"Marcha": "Marcha", "Motor": "Motor"}}])
+    hallazgos = codigo_limpio.revisar(dx.Programa(bloques=[fb, main]))
+    assert {h.regla for h in hallazgos} <= {"bloque sin descripción"}      # solo falta el título del bloque
+
+
+def test_redes_y_bloques_largos():
+    larga = [{"contacto": f"#E{i}"} for i in range(codigo_limpio.MAX_OPERANDOS_RED)] + [{"bobina": "#S"}]
+    interfaz = {"Input": [{"nombre": f"E{i}"} for i in range(codigo_limpio.MAX_OPERANDOS_RED)],
+                "Output": [{"nombre": "S"}]}
+    muchas = [[{"contacto": "#E0"}, {"bobina": "#S"}]] * (codigo_limpio.MAX_REDES + 1)
+    programa = dx.Programa(bloques=[_bloque("FC", "FC_Red_Larga", 1, [larga], interfaz),
+                                    _bloque("FC", "FC_Muchas_Redes", 2, muchas, interfaz)])
+    reglas = {h.regla: h for h in codigo_limpio.revisar(programa)}
+    assert "FC_Red_Larga: las redes 1 " in reglas["red larga"].mensaje
+    assert f"FC_Muchas_Redes tiene {codigo_limpio.MAX_REDES + 1} redes" in reglas["bloque largo"].mensaje
