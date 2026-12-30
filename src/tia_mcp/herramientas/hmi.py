@@ -33,8 +33,9 @@ OBJETO: "tipo" + "x", "y", "ancho", "alto" (+ "nombre"). Tipos con nombre en esp
               "modo": "invisible", "autorizacion": "Grupo", "al_pulsar": [["SetBit", "Cmd_Marcha"]],
               "al_soltar": [["ResetBit", "Cmd_Marcha"]], "al_click": [["ActivateScreen", "Diagnostico", 0]]}
  circulo     {"fondo", "borde"}
- campo_es    {"tag": "Velocidad", "formato": "999.9", "modo": "salida|entrada|entrada_salida", "al_cambiar": [...]}
- campo_simbolico {"tag": "Modo", "lista": "Modos", "modo": "entrada_salida"}
+ campo_es    {"tag": "Velocidad", "formato": "999.9", "modo": "salida|entrada|entrada_salida"}  (sin eventos:
+              TIA no los admite en un campo de E/S)
+ campo_simbolico {"tag": "Modo", "lista": "Modos", "modo": "entrada_salida", "al_cambiar": [...]}
  fecha_hora  {"fecha": true, "hora": true}
  barra       {"tag": "Nivel", "minimo": 0, "maximo": 100}
  visor_grafico {"imagen": "Logo"}      (la imagen tiene que estar en los gráficos del proyecto)
@@ -47,12 +48,16 @@ Para cualquier objeto:
    (rango = [valor | [desde, hasta], fondo, texto opcional])    "parpadeo_en": 1
  "visible_si": {"tag": "Falla", "desde": 1, "hasta": 1, "visible": true}
  "mover_x" | "mover_y": {"tag": "Pos", "desde": 0, "hasta": 100, "destino": 300}
-FUNCIONES en eventos: [["Funcion", argumento, ...]]. Texto = nombre de variable o pantalla; número = valor.
- action='funciones' las lista; con `nombre`, su ficha y parámetros. Momentáneo: SetBit al pulsar + ResetBit al soltar.
+FUNCIONES en eventos: [["Funcion", argumento, ...]]. Texto = nombre de variable o pantalla; número = valor;
+ null en el nombre de pantalla = esta misma pantalla (así lee TIA un botón que abre la pantalla en la que está).
+ action='funciones' las lista y marca las comprobadas en TIA; con `nombre`, su ficha y parámetros. SetBit, ResetBit
+ e InvertBit piden una variable Bool. Momentáneo: SetBit al pulsar + ResetBit al soltar.
 TAGS (crear_tags): `nombre` de la tabla + `tags`: [{"nombre": "Cmd_Marcha", "tipo": "Bool|Int|Real|Word|...",
  "conexion": "HMI_Connection_1", "tag_plc": "DB_HMI.Cmd_Marcha", "ciclo": "100 ms", "adquisicion": "visible|continua",
  "escala": {"plc": [0, 27648], "hmi": [0, 100]}, "valor_inicial": 0, "comentario": "..."}]
- Sin `conexion` = variable interna. Con "direccion": "%DB10.DBW4" en vez de `tag_plc` = acceso absoluto.
+ Sin `conexion` = variable interna. En el panel un tiempo (Time) se guarda como DInt en milisegundos y un texto
+ (String, Char) como WString; Byte, Word y DWord, como enteros sin signo.
+ Con "direccion": "%DB10.DBW4" en vez de `tag_plc` = acceso absoluto.
  tags_de_db arma esta lista desde un bloque de datos del PLC.
 LISTAS (crear_lista_textos): `nombre` + `entradas`: {"0": "Parado", "1": "En marcha"} o
  [[0, "Parado"], [1, 9, "En marcha"]] ([desde, hasta, texto] = rango).
@@ -227,6 +232,7 @@ def _registrar_proyecto(servidor: MCPServer, ctx: Contexto) -> None:
           maestra) → crea lo que lleve: un panel ya configurado (con su conexión HMI, pantalla inicial, clases de
           aviso y usuarios), un grupo PLC + panel, o una pantalla, plantilla o tabla de variables en `panel`.
           Es la forma de tener lo que Openness no deja crear (conexión HMI, pantalla inicial, visor de avisos).
+          El panel llega sin subred: únelo al PLC con tia_hmi(conectar_plc) y compila.
         - idiomas: idiomas del proyecto. activar_idioma: `idioma` (p. ej. 'en-US').
         - exportar_textos: `archivo` .xlsx nuevo + `idioma` (origen) + `idioma_destino` → Excel para traducir.
           importar_textos: `archivo` ya traducido (`actualizar_origen`=true también cambia el texto de origen).
@@ -323,8 +329,7 @@ def _funciones(ctx: Contexto, nombre: str | None, filtro: str | None) -> str:
             parecidas = difflib.get_close_matches(nombre, [*todas, *funciones.VISTAS], n=5, cutoff=0.4)
             raise EntradaInvalida(f"No hay una función de sistema '{nombre}' para paneles Basic."
                                   + (f" Parecidas: {', '.join(parecidas)}." if parecidas else ""))
-        vista = "probada en exportaciones reales" if nombre in funciones.VISTAS else "aún sin probar en TIA"
-        lineas = [f"{ficha.firma()}  [{vista}]", ficha.descripcion]
+        lineas = [f"{ficha.firma()}  [{_estado_funcion(nombre)}]", ficha.descripcion]
         lineas += [f"  {parametro}: {explicacion}" for parametro, explicacion in ficha.parametros]
         lineas.append("En un evento: [\"" + ficha.nombre + "\"" + "".join(f", <{p}>" for p in ficha.nombres) + "]. "
                       "Un texto es el nombre de una variable o pantalla; un número, un valor.")
@@ -335,9 +340,29 @@ def _funciones(ctx: Contexto, nombre: str | None, filtro: str | None) -> str:
                    or (n in todas and filtro.lower() in todas[n].descripcion.lower())]
     origen = "" if todas else (" (no se encontró la ayuda de WinCC en esta instalación: solo las vistas en "
                                "exportaciones reales)")
-    return formato.lineas(f"Funciones de sistema de paneles Basic{origen}; * = probada en exportaciones reales",
-                          [f"{'*' if n in funciones.VISTAS else ' '} {todas[n].firma() if n in todas else n}"
-                           for n in nombres])
+    return formato.lineas(f"Funciones de sistema de paneles Basic{origen}; * = comprobada en TIA V17, "
+                          f"- = no existe en un panel Basic, ! = no compila en un botón o el panel no la tiene",
+                          [f"{_marca_funcion(n)} {todas[n].firma() if n in todas else n}" for n in nombres])
+
+
+def _marca_funcion(nombre: str) -> str:
+    if nombre in funciones.NO_EN_BASIC:
+        return "-"
+    if nombre in funciones.NO_EN_BOTON or nombre in funciones.NO_EN_KTP:
+        return "!"
+    return "*" if nombre in funciones.VISTAS or nombre in funciones.COMPROBADAS else " "
+
+
+def _estado_funcion(nombre: str) -> str:
+    if nombre in funciones.NO_EN_BASIC:
+        return "NO existe en un panel Basic: TIA V17 rechaza la pantalla que la usa"
+    if nombre in funciones.NO_EN_BOTON:
+        return "se importa, pero TIA V17 no la compila en el evento Click de un botón"
+    if nombre in funciones.NO_EN_KTP:
+        return "se importa, pero un KTP700 Basic no la tiene: compila con la advertencia \"Invalid function\""
+    if nombre in funciones.VISTAS:
+        return "probada en exportaciones reales"
+    return "comprobada: TIA V17 la importa" if nombre in funciones.COMPROBADAS else "aún sin comprobar en TIA"
 
 
 def _objetos(nombre: str | None) -> str:

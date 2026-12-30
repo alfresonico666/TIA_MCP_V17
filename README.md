@@ -107,7 +107,7 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `tia_hmi_proyecto` | HMI a nivel de proyecto: librería base, idiomas, textos, imágenes, avisos por Excel, captura del simulador |
 | `tia_online` | Solo lectura, con el usuario ya en línea: TIA abiertos, estado de conexión, comparación proyecto ↔ PLC, captura de la ventana |
 | `tia_trace` | Medición de Trace exportada a CSV: formato, resumen, flancos, tiempo entre señales, respuesta al escalón |
-| `tia_dcp` | Equipos PROFINET reales: tarjetas de red, buscar, comparar con el proyecto, parpadear, dar el nombre de dispositivo |
+| `tia_dcp` | Equipos PROFINET reales: tarjetas de red, buscar, comparar con el proyecto, parpadear, dar el nombre de dispositivo y la dirección IP (nunca a un CPU) |
 
 ## Configuración (variables de entorno opcionales)
 
@@ -136,7 +136,7 @@ src/tia_mcp/
 │   └─ estilos/    máquinas de estados Moore/Mealy → KOP, FUP o SCL + diagrama Mermaid
 ├─ analisis/       Python puro: referencias, árbol de llamadas, diagnóstico, código limpio, errores conocidos,
 │                  direcciones, estilo, organizar tags, mediciones de Trace
-├─ campo/          red real de la máquina, sin TIA: PROFINET DCP (buscar, parpadear, nombre de dispositivo)
+├─ campo/          red real de la máquina, sin TIA: PROFINET DCP (buscar, parpadear, nombre de dispositivo, IP)
 ├─ scl/            Python puro: verificación previa y usos de operandos en SCL
 ├─ catalogo/       Python puro: paleta de instrucciones y tablas de parámetros leídas de la instalación de TIA,
 │                  llamada SCL y caja KOP de cada instrucción de librería, resultado del banco SCL,

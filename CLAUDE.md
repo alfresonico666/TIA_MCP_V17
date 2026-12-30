@@ -22,10 +22,26 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
   cambios sin guardar): `.venv\Scripts\python scripts\banco_robustez.py`
 - Banco de diagnóstico (errores conocidos, código limpio, tablas de observación, `tia_online` sin PLC):
   `.venv\Scripts\python scripts\banco_diagnostico.py [--interfaz]`
-- Los bancos abren su propia instancia de TIA: **uno a la vez** (comprobar que no haya `Siemens.Automation.Portal`).
+- Banco de HMI (variables de cada tipo, listas, pantallas con cada objeto, animación y evento, plantilla, juego
+  base, textos e idiomas, imagen, funciones de sistema comprobadas, copias maestras, no pisar lo que ya estaba):
+  `.venv\Scripts\python scripts\banco_hmi.py --base <carpeta de un proyecto con panel y conexión HMI>`. El
+  proyecto base solo se lee (se copia a `.pruebas`). `--sondear-funciones` es lento y solo hace falta para
+  descubrir qué funciones acepta TIA.
+- **Varios bancos de una vez**: `.venv\Scripts\python scripts\tanda.py hardware diagnostico "tecnologia
+  --libreria <.al17>" robustez "hmi --base <carpeta>"`. Los ejecuta uno tras otro, deja el registro de cada uno en
+  `.pruebas\tanda_<banco>.log` e imprime solo el total y los pasos que fallan.
+- Los bancos abren su propia instancia de TIA **sin interfaz**: no hace falta que el usuario abra TIA. **Uno a la
+  vez** (comprobar que no haya `Siemens.Automation.Portal` iniciado por otro banco).
   Los nuevos comparten `scripts\banco_comun.py` (clase `Banco`: un paso = una herramienta + lo que debe responder).
-- Desde v8 las pruebas contra TIA real se hacen todas juntas al final: lo nuevo se marca ⏳ en `CAPACIDADES.md` y
-  se anota en su tabla "Pendiente de prueba en TIA real". Las pruebas offline y el linter sí van en cada cambio.
+- Forma de trabajo con TIA real: lanzar la tanda en segundo plano, leer solo los fallos, corregir y repetir solo el
+  banco afectado. Para una función nueva: una prueba sin TIA en `tests\` y **un paso** en el banco de su tema; no
+  se crea un banco por función.
+- Ante un error o un formato que TIA rechaza: **primero investigar la causa** (una exportación hecha por TIA, la
+  ayuda instalada, los nombres dentro de los binarios de TIA, el manual de Openness, foros) y solo después probar.
+  Con la hipótesis hecha, una sonda temporal fuera del repo la confirma con una sola importación y la causa exacta
+  que devuelve TIA. Ir probando variantes a ciegas sale caro: cada rechazo en HMI cierra TIA.
+- Lo que aún no se ha ejecutado contra TIA real se marca ⏳ en `CAPACIDADES.md` y se anota en su tabla "Pendiente
+  de prueba en TIA real". Las pruebas offline y el linter van en cada cambio.
 
 ## Reglas de arquitectura
 1. Solo `src/tia_mcp/openness/` importa .NET/Openness. `simaticml/`, `analisis/`, `scl/` son Python puro y llevan pruebas.
@@ -45,10 +61,12 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
 - `tia_online` solo **mira** el TIA del usuario cuando él ya está en línea: no pone en línea, no desconecta, no
   guarda ni cierra su proyecto, y ese proyecto nunca queda como proyecto de trabajo (`online.observar`).
 - Tablas de observación: solo observar. Nada de valores de modificación ni tablas de forzado.
-- Red real (`campo/dcp.py`): solo buscar, parpadear y dar el nombre de dispositivo. Nunca añadir cambio de IP,
-  restablecer de fábrica ni escritura a un CPU (`tests/test_dcp.py` lo vigila). El nombre se escribe solo con la
-  MAC confirmada; sin confirmación es simulación. Ninguna prueba automática envía tramas a la red, y los bancos
-  tampoco: DCP se prueba con el usuario presente.
+- Red real (`campo/dcp.py`): solo buscar, parpadear, dar el nombre de dispositivo y dar la dirección IP (esta
+  última la pidió el usuario el 2026-12-30 para no configurar a mano los paneles nuevos). Nunca añadir restablecer
+  de fábrica ni escritura a un CPU, y la IP solo se escribe desde `asignar_ip`, que pasa por `plan_ip`
+  (`tests/test_dcp.py` lo vigila). Nombre e IP se escriben solo con la MAC confirmada; sin confirmación es
+  simulación. Ninguna prueba automática envía tramas a la red, y los bancos tampoco: DCP se prueba con el usuario
+  presente.
 - Librerías globales (`openness/librerias.py`): solo `OpenMode.ReadOnly`. Nunca guardar, convertir
   (`OpenWithUpgrade`), archivar ni actualizar una librería (`tests/test_tecnologia_librerias.py` lo vigila). Su
   ruta llega como parámetro: no se escribe en el repo.
@@ -133,41 +151,75 @@ Tag git + GitHub Release `vN_DescripcionSinEspaciosNiAcentos` (ej. `v1_ServidorM
   Sin pretty_print en XML HMI (TIA muestra los espacios dentro de <body><p>).
 - KTP400 Basic: `6AV2 123-2DB03-0AX0/17.0.0.0`. Basic no admite por Openness: visor de alarmas ni popups.
 - Si el usuario tiene TIA abierto trabajando, conectar con `nueva_instancia=true` para no interferir.
-- Online (visto por reflexión, **falta probar en TIA**): el estado está en el servicio `OnlineProvider` de un ítem
-  del dispositivo (`Offline`, `Connecting`, `Online`, `Incompatible`, `NotReachable`, `Protected`,
-  `Disconnecting`); `PlcSoftware.CompareToOnline()` da un árbol de `CompareResultElement` (`LeftName`,
-  `RightName`, `ComparisonResult`, `DetailedInformation`, `Elements`). Openness no da valores en vivo ni el búfer
-  de diagnóstico: para eso está la captura de la ventana (`openness/ventana.py`, PrintWindow; no usa Openness).
+- Online: el estado está en el servicio `OnlineProvider` de un ítem del dispositivo (`Offline`, `Connecting`,
+  `Online`, `Incompatible`, `NotReachable`, `Protected`, `Disconnecting`); comprobado `Offline` sin PLC y la lista
+  de instancias (`TiaPortal.GetProcesses`). **Falta con el usuario en línea**: los demás estados y
+  `PlcSoftware.CompareToOnline()` (árbol de `CompareResultElement`: `LeftName`, `RightName`, `ComparisonResult`,
+  `DetailedInformation`, `Elements`). Openness no da valores en vivo ni el búfer de diagnóstico: para eso está la
+  captura de la ventana (`openness/ventana.py`, PrintWindow; no usa Openness; comprobada con una ventana de TIA).
+- Un TIA iniciado **con interfaz** no se cierra con `Dispose()`: la ventana queda abierta (sin interfaz sí se
+  cierra). `desconectar` lo dice, y el banco que usa `--interfaz` cierra el suyo por su PID.
 - Tablas de observación: `PlcSoftware.WatchAndForceTableGroup.WatchTables`; las propiedades de una entrada
   (`Name`, `Address`, `DisplayFormat`...) son de solo lectura, así que la tabla se crea importando XML
-  (`simaticml/observacion.py`). El formato del XML es el supuesto por la API: `banco_diagnostico.py` exporta una
-  tabla hecha por TIA a `.pruebas/observacion_export` para ajustarlo.
+  (`simaticml/observacion.py`). Formato comprobado: cada entrada lleva `Address` (solo si no hay nombre),
+  `DisplayFormat`, `MonitorTrigger` y `Name`; con el nombre TIA resuelve dirección y formato. `ModifyIntention` es
+  de solo lectura: con él TIA rechaza la tabla (y además sería un valor de modificación: no se escribe nunca).
+  **Cierran TIA**: `Entries.Create()` y recorrer las entradas de una tabla inconsistente (pasa al importar una
+  tabla vacía como primera tabla del PLC). Por eso se mira `IsConsistent` antes de recorrer y nunca se importa una
+  tabla sin entradas.
 - Objetos tecnológicos: `TechnologicalObjects.Create(nombre, tipo, Version)`; la versión válida depende del
-  firmware y Openness no la dice, así que `crear` prueba las del catálogo de la más nueva a la más antigua.
+  firmware y Openness no la dice, así que `crear` prueba las del catálogo de la más nueva a la más antigua
+  (firmware 4.5: PID_Compact V2.3, eje y tabla de órdenes V8.0).
   `TechnologicalParameter.Value` es `object`: el valor se convierte al tipo .NET exacto (`atributos.valor_net`),
-  igual que en `SetAttribute`. S7-1200 no tiene objeto tecnológico de contaje ni avisos de programa.
-- Librerías (visto por reflexión, **falta probar en TIA**): `TiaPortal.GlobalLibraries` (`GetGlobalLibraryInfos`,
-  `Open(FileInfo, OpenMode)`), `Project.ProjectLibrary`; cada una con `MasterCopyFolder` y `TypeFolder`. Al PLC:
-  `Blocks.CreateFrom(MasterCopy | CodeBlockLibraryTypeVersion)`, `Types.CreateFrom(MasterCopy |
-  PlcTypeLibraryTypeVersion)`, `Groups.CreateFrom(MasterCopy)`, `TagTables.CreateFrom(MasterCopy)`. Una copia
-  maestra dice lo que lleva en `ContentDescriptions` (`ContentName`, `ContentType`).
-- Robustez (**falta probar en TIA**): el respaldo usa `Project.Archive` antes del primer cambio, cuando el
-  proyecto aún no tiene cambios sin guardar; si TIA se niega, no se cambia nada y el mensaje pide guardar y
-  repetir. La fecha de cambio de un bloque o UDT es el atributo `ModifiedDate` (se guarda como texto y solo se
-  compara consigo misma); si un objeto no la da, basta con haberlo leído. `Project.IsModified` dice si hay cambios
-  sin guardar. Los bancos llaman a `Programador` directamente y crean proyectos nuevos: no pasan por esta red.
+  igual que en `SetAttribute`. Algunos parámetros los calcula TIA y no se escriben ("'set_Value' is not supported
+  ... The property 'Value' is read-only"). Un eje recién creado no compila ("No pulse generator selected") y
+  arrastra ese error a la compilación del PLC entero. S7-1200 no tiene objeto tecnológico de contaje ni avisos de
+  programa.
+- Librerías (comprobado con la del proyecto y con una global en solo lectura): `TiaPortal.GlobalLibraries`
+  (`GetGlobalLibraryInfos`, `Open(FileInfo, OpenMode)`), `Project.ProjectLibrary`; cada una con `MasterCopyFolder`
+  y `TypeFolder`. Al PLC: `Blocks.CreateFrom(MasterCopy | CodeBlockLibraryTypeVersion)`, `Types.CreateFrom(MasterCopy
+  | PlcTypeLibraryTypeVersion)`, `Groups.CreateFrom(MasterCopy)`, `TagTables.CreateFrom(MasterCopy)`. Una copia
+  maestra dice lo que lleva en `ContentDescriptions` (`ContentName`, `ContentType`); el `ContentType` de un equipo
+  entero es `DeviceImpl` (se le quita el `Impl`). Instanciar un tipo de una librería global lo añade a la librería
+  del proyecto. Como todo Openness, `ProjectLibrary` solo se toca desde el hilo STA: fuera de él responde
+  "Cross-thread operation is not valid in Openness within STA".
+- Robustez (comprobado): el respaldo usa `Project.Archive` antes del primer cambio, cuando el proyecto aún no
+  tiene cambios sin guardar; si TIA se niega, no se cambia nada y el mensaje pide guardar y repetir. La fecha de
+  cambio de un bloque o UDT es el atributo `ModifiedDate` (se guarda como texto y solo se compara consigo misma);
+  si un objeto no la da, basta con haberlo leído. `Project.IsModified` dice si hay cambios sin guardar. Los bancos
+  antiguos llaman a `Programador` directamente y crean proyectos nuevos: no pasan por esta red.
+- Mensajes de error de TIA: la causa real suele venir en la segunda línea o en la `InnerException`
+  (`proyecto.detalle_error` las junta, sin la pila).
 - Trace: Openness V17 no los expone. `analisis/trace.py` lee el CSV exportado detectando el formato (falta
   ajustarlo con una medición real). Una señal llamada `Tiempo_…` no es el eje de tiempo: la columna de tiempo es la
   que está al principio o trae la unidad entre corchetes.
 - DCP: `pnio_dcp.DCP(ip_de_la_tarjeta)`; `identify_all()` da `name_of_station`, `MAC`, `IP`, `netmask`, `gateway`,
   `family`. La librería no tiene cierre público: `dcp.conexion` cierra su socket al terminar cada operación.
+  `set_ip_address(mac, [ip, mascara, router])` guarda de forma permanente y devuelve un código (0 = aceptado;
+  5 y 6 = el equipo no lo permite ahora). Sin router se envía `0.0.0.0`. Un KTP400 Basic nuevo (con DHCP sin
+  servidor, sin IP) responde a la búsqueda como `SIMATIC-HMI` y acepta nombre e IP por DCP.
 - Importar tags HMI externos cuya conexión NO existe **cierra la instancia de TIA** (no solo falla): nunca
   "tantear"; `crear_tags` exige `conexion_confirmada=true`. Guardar el proyecto antes de pasos HMI arriesgados.
-- HMI v13 (**falta probar en TIA**): los hijos de un objeto se exportan por orden alfabético de `CompositionName`
-  y los eventos por nombre; las animaciones, en orden de creación. Textos con formato llevan siempre
-  `<body><p>` (también vacíos; salto de línea = `<br/>`). Parámetro de función sin asignar =
-  `<Value TargetID="#0"/>`. Un error fuera de `ctx.ejecutar` llega al agente sin mensaje: toda acción, también
-  las que no usan TIA, pasa por `ctx.ejecutar`. Prototipos aprendidos en esta PC: carpeta `_prototipos_hmi` del
-  conocimiento (nunca en el repo). Avisos, recetas y usuarios no tienen API.
+- HMI v13 (comprobado con `banco_hmi.py`): los hijos de un objeto se exportan por orden alfabético de
+  `CompositionName` y los eventos por nombre; las animaciones, en orden de creación. Textos con formato llevan
+  siempre `<body><p>` (también vacíos; salto de línea = `<br/>`). Un error fuera de `ctx.ejecutar` llega al agente
+  sin mensaje: toda acción, también las que no usan TIA, pasa por `ctx.ejecutar`. Prototipos aprendidos en esta
+  PC: carpeta `_prototipos_hmi` del conocimiento (nunca en el repo). Avisos, recetas y usuarios no tienen API.
+- HMI, lo que respondió TIA:
+  - `<Value TargetID="#0"/>` en `Screen name` es **la propia pantalla** (no "sin asignar"); `#N` apunta a otro
+    objeto del mismo documento.
+  - Un `IOField` no admite eventos al importarlo ("'Events' is a read-only attribute of type IOField").
+  - Funciones de sistema (`simaticml/hmi/funciones.py`): 5 de la ayuda no existen en un panel Basic ("invalid name
+    for a system function", e invalidan el proyecto), 9 no valen en un botón ("not allowed at this usage
+    location", al compilar) y 2 no las tiene el KTP700 (advertencia "Invalid function"). `SetBit`, `ResetBit` e
+    `InvertBit` piden una variable Bool.
+  - Variables: un panel Basic no tiene los tipos `Time`, `Char` ni `String` ("The HMI data type Time was not
+    found"): TIA usa `DInt` y `WString`. Una interna con tipo de PLC (`Word`) tampoco existe. `Real` y `LReal`
+    llevan `Coding` = `IEEE754Float` (lo que exporta TIA; con `Binary`: "Coding is not possible for used data
+    type"). Cualquiera de estos rechazos **cierra TIA**.
+  - Imagen: el archivo va en `<nombre del xml> files\DefaultImageStream.<ext>`.
+  - Un panel creado desde una copia maestra trae pantallas, variables, conexión HMI y pantalla inicial, pero no la
+    subred ("Local subnet is not connected"): con `conectar_plc` compila con 0 errores.
+  - Al comparar una pantalla exportada con otra, quitar `<Created>` (cambia en cada exportación).
 - `Hmi.Screen.Screen` no expone `Number` por GetAttribute: se lee del export. Números de pantalla únicos.
 - Valores válidos de `FlashingType` en rangos de apariencia: `No`, `Medium` (no `Yes`).

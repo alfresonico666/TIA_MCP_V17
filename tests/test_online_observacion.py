@@ -29,7 +29,7 @@ PROHIBIDO = {
     "SetPlcMasterSecret": "manejar contraseñas",
     ".Protect(": "poner contraseñas",
     "ChangePassword": "cambiar contraseñas",
-    "set_ip_address": "cambiar la IP de un equipo real",
+    # La IP de un equipo real solo la escribe `campo/dcp.py` (asignar_ip): lo vigila tests/test_dcp.py.
     "reset_to_factory": "restablecer de fábrica un equipo real",
     "factory_reset": "restablecer de fábrica un equipo real",
 }
@@ -45,14 +45,22 @@ def test_el_codigo_no_contiene_ninguna_llamada_peligrosa():
 
 def test_la_tabla_de_observacion_nunca_lleva_valores_de_modificacion():
     xml = observacion.documento("Prueba", [observacion.Entrada(nombre='"Motor"', direccion="%Q0.0", formato="Bool")])
-    assert "ModifyValue" not in xml
-    assert re.findall(r"<ModifyIntention>(\w+)</ModifyIntention>", xml) == ["false"]
+    assert "Modify" not in xml          # TIA V17 rechaza la tabla si lleva ModifyIntention (solo lectura)
     for campo in ("valor", "modificar", "ModifyValue", "forzar"):
         with pytest.raises(EntradaInvalida, match="solo observa"):
             observacion.entrada_desde_json({"nombre": "Motor", campo: "1"})
 
 
 # --------------------------------------------------------------------------- tablas de observación
+def test_la_entrada_se_escribe_como_la_exporta_tia():
+    xml = observacion.documento("Prueba", [observacion.Entrada(nombre='"Motor"', direccion="%Q0.0", formato="Bool"),
+                                           observacion.Entrada(direccion="%M100.0")])
+    filas = re.findall(r"<AttributeList>(.*?)</AttributeList></SW", xml)
+    assert filas == ["<DisplayFormat>Bool</DisplayFormat><MonitorTrigger>Permanent</MonitorTrigger>"
+                     "<Name>\"Motor\"</Name>",
+                     "<Address>%M100.0</Address><MonitorTrigger>Permanent</MonitorTrigger>"]
+
+
 def test_entradas_con_formato_segun_el_tipo_de_la_variable():
     tipos = {"Motor": ("Bool", "%Q0.0"), "Nivel": ("Int", "%IW64"), "Caudal": ("Real", "%MD10"),
              "Estado": ("Word", "%MW20"), "T_Espera": ("Time", "%MD30")}
@@ -83,7 +91,7 @@ def test_documento_de_la_tabla():
     assert tabla.findtext("AttributeList/Name") == "Bomba <1>"
     filas = tabla.findall("ObjectList/SW.WatchAndForceTables.PlcWatchTableEntry")
     assert [f.get("ID") for f in filas] == ["1", "2"] and {f.get("CompositionName") for f in filas} == {"Entries"}
-    assert filas[0].findtext("AttributeList/Address") == "%Q0.0"
+    assert filas[0].find("AttributeList/Address") is None       # con nombre, TIA no exporta la dirección
     assert filas[0].findtext("AttributeList/DisplayFormat") == "Bool"
     assert filas[1].findtext("AttributeList/Name") == '"DB_Bomba".Velocidad'
     assert filas[1].find("AttributeList/Address") is None and filas[1].find("AttributeList/DisplayFormat") is None

@@ -6,7 +6,8 @@ nombre; un número va como valor con su tipo .NET.
 
 `VISTAS` son las funciones vistas en exportaciones reales de TIA V17, con la forma de cada parámetro. Las demás
 funciones de un panel Basic se escriben con la misma regla, tomando los nombres de parámetro de la ayuda instalada
-(`catalogo/funciones_hmi.py`), y se avisa de que aún no hay una exportación real que lo confirme.
+(`catalogo/funciones_hmi.py`). `COMPROBADAS` son las que TIA V17 importó así en un KTP700 Basic
+(`scripts/banco_hmi.py --sondear-funciones`); de las demás se avisa de que falta comprobarlas.
 """
 from __future__ import annotations
 
@@ -30,7 +31,32 @@ VISTAS: dict[str, tuple[tuple[str, str], ...]] = {
     "ShowLogonDialog": (),
     "StopRuntime": (("Mode", ENTERO),),
 }
+_E, _N, _S = ENLACE, ENTERO, "System.String"
+# Forma de cada parámetro, en el orden de la ayuda, con la que TIA V17 importó la función en un KTP700 Basic.
+COMPROBADAS: dict[str, tuple[str, ...]] = {
+    "ActivateCleanScreen": (_N,), "ActivatePreviousScreen": (), "AdjustContrast": (_N,), "CalibrateTouchScreen": (),
+    "ClearDataRecord": (_N, _N, _N, _N, _E), "DecreaseFocusedValue": (_N,), "DecreaseTag": (_E, _N),
+    "ExportDataRecords": (_N, _N, _S, _N, _N, _E), "GetDataRecordFromPLC": (_N, _N, _N, _N, _E),
+    "GetDataRecordTagsFromPLC": (_N, _E), "GetGroupNumber": (_E,), "GetUserName": (_E,), "GoToEnd": (),
+    "GoToHome": (), "ImportDataRecords": (_S, _N, _N, _N, _E), "IncreaseFocusedValue": (_N,),
+    "IncreaseTag": (_E, _N), "InvertBitInTag": (_E, _N), "LinearScaling": (_E, _N, _E, _N),
+    "LoadDataRecord": (_N, _N, _E), "LogTag": (_E,), "PageDown": (), "PageUp": (), "ResetBitInTag": (_E, _N),
+    "SafelyRemoveHardware": (_S, _E), "SaveDataRecord": (_N, _N, _N, _N, _E), "SetBacklightColor": (_N,),
+    "SetBitInTag": (_E, _N), "SetBitWhileKeyPressed": (_E, _N), "SetDataRecordTagsToPLC": (_N, _E),
+    "SetDataRecordToPLC": (_N, _N, _N, _E), "SetDeviceMode": (_N,), "SetRecipeTags": (_N, _N, _N, _E),
+    "ShiftAndMask": (_E, _E, _N, _N), "SimulateTag": (_E, _N, _N, _N, _N), "TraceUserChange": (),
+    "UpdateTag": (_N,),
+}
+# TIA V17 responde "is an invalid name for a system function" en un panel Basic y el proyecto queda inservible
+# en la sesión: se rechazan antes de importar.
+NO_EN_BASIC = ("GetPLCMode", "InvertLinearScaling", "ReadPassword", "SetPLCDateTime", "SetPLCMode")
+# Se importan, pero en el evento Click de un botón no compilan ("not allowed at this usage location").
+NO_EN_BOTON = ("DecreaseFocusedValue", "GoToEnd", "GoToHome", "IncreaseFocusedValue", "PageDown", "PageUp",
+               "SetBitWhileKeyPressed", "SimulateTag", "TraceUserChange")
+# Se importan, pero un KTP700 Basic no las tiene: el panel compila con la advertencia "Invalid ... function".
+NO_EN_KTP = ("AdjustContrast", "SetBacklightColor")
 _OPCIONALES = {"ActivateScreen": {"Object number": 0}}
+_ESTA_PANTALLA, _DE_PANTALLA = "#0", ("Screen name",)
 _TIPOS_DE_VALOR = (ENTERO, DECIMAL, "System.String", "System.Boolean")
 
 
@@ -42,8 +68,8 @@ def entrada(accion, catalogo: Mapping[str, tuple[str, ...]] | None, avisos: list
     """`accion` = [función, argumento...] → su entrada en la lista de funciones de un evento.
 
     Cada argumento: un texto es el nombre de un objeto del panel (enlace); un entero o un decimal, un valor.
-    Para forzar la forma: {"enlace": "Nombre"} o {"valor": 5, "tipo": "System.Double"}. `None` deja el parámetro
-    sin asignar, como lo exporta TIA cuando el objeto al que apuntaba se borró.
+    Para forzar la forma: {"enlace": "Nombre"} o {"valor": 5, "tipo": "System.Double"}. `None` enlaza la propia
+    pantalla (`TargetID="#0"`): así exporta TIA un botón que abre la pantalla en la que está.
     """
     if isinstance(accion, (str, bytes)) or not accion:
         raise FuncionInvalida(f"Acción no válida: {accion!r}. Usa [\"SetBit\", \"Tag\"].")
@@ -59,8 +85,8 @@ def entrada(accion, catalogo: Mapping[str, tuple[str, ...]] | None, avisos: list
     atributos = etree.SubElement(nodo, "AttributeList")
     etree.SubElement(atributos, "Name").text = str(nombre)
     etree.SubElement(atributos, "Type").text = "SystemFunction"
-    if nombre not in VISTAS:
-        avisos.append(f"función {nombre}: aún no vista en una exportación real de TIA")
+    if nombre not in VISTAS and nombre not in COMPROBADAS:
+        avisos.append(f"función {nombre}: aún sin comprobar en TIA")
     if parametros:
         lista = etree.SubElement(nodo, "ObjectList")
         for (parametro, vista), valor in zip(parametros, argumentos, strict=True):
@@ -81,9 +107,10 @@ def leer(entrada_xml) -> list:
         enlace = parametro.find("LinkList/Value/Name")
         valor = parametro.find("AttributeList/Value")
         if enlace is not None:
-            accion.append(enlace.text or None)
+            accion.append(enlace.text or {"enlace": ""})
         elif parametro.find("LinkList") is not None:
-            accion.append(None)
+            propia = parametro.find("LinkList/Value").get("TargetID") == _ESTA_PANTALLA
+            accion.append(None if propia else {"objeto": referido(parametro)})
         elif valor is not None:
             accion.append(_leido(valor.text or "", valor.get("Type") or "",
                                  vistas.get(parametro.findtext("AttributeList/Name") or "")))
@@ -92,12 +119,33 @@ def leer(entrada_xml) -> list:
     return accion
 
 
+def referido(parametro) -> str:
+    """Nombre del objeto del mismo documento al que apunta un parámetro enlazado por identificador (`#N`).
+
+    `#0` es la raíz del documento: la propia pantalla. Sin enlace por identificador, texto vacío."""
+    destino = parametro.find("LinkList/Value")
+    referencia = (destino.get("TargetID") or "") if destino is not None else ""
+    if not referencia.startswith("#"):
+        return ""
+    for nodo in parametro.getroottree().iter():
+        if isinstance(nodo.tag, str) and nodo.get("ID") == referencia[1:]:
+            return nodo.findtext("AttributeList/ObjectName") or nodo.findtext("AttributeList/Name") or ""
+    return ""
+
+
 # --------------------------------------------------------------------------- internos
 def _parametros(nombre: str, catalogo) -> tuple[tuple[str, str | None], ...]:
     if nombre in VISTAS:
         return VISTAS[nombre]
+    if nombre in NO_EN_BASIC:
+        raise FuncionInvalida(f"La función de sistema '{nombre}' no existe en un panel Basic: TIA V17 rechaza la "
+                              f"pantalla (\"invalid name for a system function\") y deja el proyecto inservible en "
+                              f"la sesión.")
     if catalogo and nombre in catalogo:
-        return tuple((parametro, None) for parametro in catalogo[nombre])
+        formas = COMPROBADAS.get(nombre, ())
+        if len(formas) != len(catalogo[nombre]):
+            formas = (None,) * len(catalogo[nombre])
+        return tuple(zip(catalogo[nombre], formas, strict=True))
     parecidas = difflib.get_close_matches(nombre, conocidas(catalogo), n=4, cutoff=0.5)
     pista = f" ¿Quisiste decir {', '.join(parecidas)}?" if parecidas else ""
     origen = ("" if catalogo else " No se pudo leer la ayuda de WinCC de esta instalación: solo se conocen "
@@ -111,7 +159,11 @@ def _parametro(funcion: str, nombre: str, vista: str | None, valor, avisos: list
     atributos = etree.SubElement(nodo, "AttributeList")
     etree.SubElement(atributos, "Name").text = nombre
     if valor is None:
-        etree.SubElement(etree.SubElement(nodo, "LinkList"), "Value", TargetID="#0")
+        if nombre not in _DE_PANTALLA:
+            raise FuncionInvalida(f"{funcion}, parámetro '{nombre}': `null` enlaza la propia pantalla y solo vale en "
+                                  f"{', '.join(_DE_PANTALLA)}. TIA rechaza la pantalla donde se pide otra cosa y deja "
+                                  f"el proyecto inservible en la sesión.")
+        etree.SubElement(etree.SubElement(nodo, "LinkList"), "Value", TargetID=_ESTA_PANTALLA)
         return nodo
     forma, texto = _forma(funcion, nombre, vista, valor)
     if forma == ENLACE:
@@ -127,6 +179,10 @@ def _parametro(funcion: str, nombre: str, vista: str | None, valor, avisos: list
 
 def _forma(funcion: str, nombre: str, vista: str | None, valor) -> tuple[str, str]:
     if isinstance(valor, dict):
+        if "objeto" in valor:
+            raise FuncionInvalida(f"{funcion}, parámetro '{nombre}': apunta al objeto '{valor['objeto']}' de la misma "
+                                  f"pantalla, y ese enlace todavía no se sabe generar. Deja ese evento como está en "
+                                  f"TIA o configúralo a mano.")
         if "enlace" in valor:
             return ENLACE, str(valor["enlace"])
         tipo = valor.get("tipo", DECIMAL)

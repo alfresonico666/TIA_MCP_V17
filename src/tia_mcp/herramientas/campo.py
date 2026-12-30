@@ -14,8 +14,8 @@ from ..openness import red
 from .contexto import LECTURA, Contexto, accion_desconocida, requerido
 
 _ACCIONES_TRACE = ["cabecera", "resumen", "flancos", "entre", "escalon"]
-_ACCIONES_DCP = ["adaptadores", "buscar", "comparar", "parpadear", "asignar_nombre"]
-# Escribe en un equipo real de la red (solo su nombre de dispositivo): el cliente debe pedir permiso al usuario.
+_ACCIONES_DCP = ["adaptadores", "buscar", "comparar", "parpadear", "asignar_nombre", "asignar_ip"]
+# Escribe en un equipo real de la red (su nombre de dispositivo o su IP): el cliente debe pedir permiso al usuario.
 _EQUIPO_REAL = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True)
 
 
@@ -70,8 +70,10 @@ def _registrar_trace(servidor: MCPServer, ctx: Contexto) -> None:
 
 def _registrar_dcp(servidor: MCPServer, ctx: Contexto) -> None:
     @servidor.tool(annotations=_EQUIPO_REAL)
-    async def tia_dcp(action: Literal["adaptadores", "buscar", "comparar", "parpadear", "asignar_nombre"],
+    async def tia_dcp(action: Literal["adaptadores", "buscar", "comparar", "parpadear", "asignar_nombre",
+                                      "asignar_ip"],
                       ip_local: str | None = None, mac: str | None = None, nombre: str | None = None,
+                      ip: str | None = None, mascara: str | None = None, router: str | None = None,
                       confirmar_mac: str | None = None, espera: float = dcp.ESPERA_POR_DEFECTO) -> str:
         """Equipos PROFINET REALES de la red de la máquina (protocolo DCP), por una tarjeta de red de esta PC.
 
@@ -84,7 +86,13 @@ def _registrar_dcp(servidor: MCPServer, ctx: Contexto) -> None:
         - asignar_nombre: da a `mac` el nombre de dispositivo `nombre` (el de tia_red(interfaces), letra por letra).
           Sin `confirmar_mac` es SIMULACIÓN: muestra qué haría. Solo se ejecuta repitiendo la MAC en `confirmar_mac`,
           y eso se hace únicamente después de que el usuario confirme el equipo (parpadear), con la máquina
-          DETENIDA, y lo autorice expresamente. Nunca cambia un CPU, ni la IP, ni restablece de fábrica.
+          DETENIDA, y lo autorice expresamente.
+        - asignar_ip: da a `mac` la dirección `ip` con su `mascara` (y `router` si hay pasarela), guardada en el
+          equipo: lo que hace TIA en "Asignar dirección IP". Sirve para un panel o un equipo nuevo que aún no tiene
+          IP y hay que alcanzar para cargarle el proyecto. Mismas condiciones que asignar_nombre: SIMULACIÓN sin
+          `confirmar_mac`, usuario presente, equipo confirmado, máquina detenida y autorización expresa. Rechaza una
+          IP que ya tenga otro equipo de la red o esta PC.
+        Nunca cambia un CPU (ni nombre ni IP: los recibe del proyecto al cargar) ni restablece de fábrica.
         `espera`: segundos que se esperan las respuestas.
         """
         def ejecutar():
@@ -93,7 +101,7 @@ def _registrar_dcp(servidor: MCPServer, ctx: Contexto) -> None:
                     formato.fila(a.ip, tarjeta=a.nombre, mac=a.mac, estado="activa" if a.activo else "sin enlace")
                     for a in dcp.adaptadores()])
             local = requerido(ip_local, "ip_local", action)
-            if action == "asignar_nombre":
+            if action in ("asignar_nombre", "asignar_ip"):
                 ctx.exigir_escritura(cambia_proyecto=False)     # escribe en el equipo, no en el proyecto
             if action == "comparar":
                 esperados = [dcp.Esperado(i.dispositivo, i.nombre_profinet, i.ip or "")
@@ -110,6 +118,9 @@ def _registrar_dcp(servidor: MCPServer, ctx: Contexto) -> None:
                 if action == "asignar_nombre":
                     return dcp.asignar_nombre(cliente, requerido(mac, "mac", action),
                                               requerido(nombre, "nombre", action), confirmar_mac)
+                if action == "asignar_ip":
+                    return dcp.asignar_ip(cliente, requerido(mac, "mac", action), requerido(ip, "ip", action),
+                                          requerido(mascara, "mascara", action), router, confirmar_mac, local)
             raise accion_desconocida(action, _ACCIONES_DCP)
         return await ctx.ejecutar(ejecutar, "tia_dcp", action)
 

@@ -283,7 +283,8 @@ def _exigir_libre(existente, que: str, nombre: str) -> None:
 
 
 def clase_de(tipo_net) -> str:
-    return str(getattr(tipo_net, "Name", tipo_net) or "?")
+    """Nombre de la clase de Openness; de un dispositivo TIA da la interna (`DeviceImpl`): se le quita el sufijo."""
+    return str(getattr(tipo_net, "Name", tipo_net) or "?").removesuffix("Impl")
 
 
 def _ruta(info_archivo) -> str:

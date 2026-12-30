@@ -48,8 +48,9 @@ def desde_libreria(sesion: SesionTia, nombre_libreria: str, nombre_elemento: str
         if clase == "Device":
             _exigir_sin_dispositivo(proyecto, contenido)
             creado = proyecto.Devices.CreateFrom(elemento.objeto)
-            return (f"Dispositivo '{creado.Name}' creado desde la copia maestra '{elemento.ruta}'. Si es un panel, "
-                    f"comprueba con tia_hmi(paneles) que trae su conexión y compila con tia_hmi(compilar).")
+            return (f"Dispositivo '{creado.Name}' creado desde la copia maestra '{elemento.ruta}'. Si es un panel: "
+                    f"trae sus pantallas, variables, conexión HMI y pantalla inicial, pero no la subred; únelo al "
+                    f"PLC con tia_hmi(conectar_plc) y compila con tia_hmi(compilar).")
         if clase == "DeviceUserGroup":
             if any(str(g.Name) == contenido for g in proyecto.DeviceGroups):
                 raise EntradaInvalida(f"El proyecto ya tiene un grupo de dispositivos '{contenido}'.")

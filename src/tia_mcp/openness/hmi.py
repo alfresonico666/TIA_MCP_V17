@@ -126,9 +126,14 @@ def agregar_panel(sesion: SesionTia, nombre: str, referencia: str) -> str:
     return red.agregar_dispositivo(sesion, nombre, referencia)
 
 
-def conectar_a_plc(sesion: SesionTia, nombre_panel: str, nombre_plc: str, subred: str = red.SUBRED_POR_DEFECTO) -> str:
+def conectar_a_plc(sesion: SesionTia, nombre_panel: str, nombre_plc: str, subred: str | None = None) -> str:
+    """Panel y PLC a la misma subred: la que ya tenga el PLC (no se le cambia la red) o, si no tiene, la de siempre."""
+    actual = red._primer_nodo(sesion, nombre_plc).ConnectedSubnet
+    subred = subred or (str(actual.Name) if actual is not None else red.SUBRED_POR_DEFECTO)
     lineas = [red.conectar_subred(sesion, nombre_plc, subred), red.conectar_subred(sesion, nombre_panel, subred),
-              f"Siguiente paso MANUAL (una vez): {INSTRUCCIONES_CONEXION}"]
+              f"Un panel copiado de la librería base ya trae su conexión HMI y su pantalla inicial: compila con "
+              f"tia_hmi(compilar). Si el panel es nuevo (agregar_panel), falta un paso MANUAL (una vez): "
+              f"{INSTRUCCIONES_CONEXION}"]
     return "\n".join(lineas)
 
 

@@ -59,6 +59,13 @@ class ClienteSimulado:
     def get_name_of_station(self, mac):
         return next(a for a in self.aparatos if a.MAC.lower().replace("-", ":") == mac).name_of_station
 
+    def set_ip_address(self, mac, terna):
+        self.escrituras.append((mac, list(terna)))
+        if self.acepta:
+            aparato = next(a for a in self.aparatos if a.MAC.lower().replace("-", ":") == mac)
+            aparato.IP, aparato.netmask, aparato.gateway = terna
+        return Respuesta(self.acepta, "Code 05: SET not possible by local reasons")
+
 
 def _red() -> ClienteSimulado:
     return ClienteSimulado([Aparato("", "00-1B-1B-AA-BB-01", family="SINAMICS-G120"),
@@ -132,6 +139,69 @@ def test_parpadear_y_buscar():
     assert equipos[0].ip == "192.168.0.20" and equipos[2].ip == "" and equipos[1].es_cpu
 
 
+# --------------------------------------------------------------------------- protecciones al dar la IP
+def test_ip_y_mascara_validas_e_invalidas():
+    assert dcp.validar_ip(" 192.168.0.2 ") == "192.168.0.2"
+    for mala in ("0.0.0.0", "192.168.0", "192.168.0.256", "224.0.0.5", "127.0.0.1", "hmi-ktp400", ""):
+        with pytest.raises(EntradaInvalida):
+            dcp.validar_ip(mala)
+    for buena in ("255.255.255.0", "255.255.0.0", "255.255.255.252"):
+        assert dcp.validar_mascara(buena) == buena
+    for mala in ("0.0.0.0", "255.0.255.0", "0.0.0.255", "255.255.255.255", "255.255.255.254", "24", ""):
+        with pytest.raises(EntradaInvalida, match="máscara"):
+            dcp.validar_mascara(mala)
+
+
+def test_ip_sin_confirmacion_solo_simula():
+    red = _red()
+    lineas = dcp.asignar_ip(red, "00-1B-1B-AA-BB-01", "192.168.0.30", "255.255.255.0", ip_local="192.168.0.100")
+    assert lineas[0].startswith("SIMULACIÓN") and red.escrituras == []
+    assert "IP actual: no tiene." in lineas and f"confirmar_mac='{VARIADOR}'" in lineas[-1]
+    assert any("192.168.0.30 / 255.255.255.0, sin router" in linea for linea in lineas)
+    assert dcp.asignar_ip(red, VARIADOR, "192.168.0.30", "255.255.255.0", confirmar_mac=ISLA)[0].startswith("SIM")
+    assert red.escrituras == []
+
+
+def test_ip_con_la_mac_confirmada_escribe_y_lee_de_vuelta():
+    red = _red()
+    lineas = dcp.asignar_ip(red, VARIADOR, "192.168.0.30", "255.255.255.0", confirmar_mac="00-1B-1B-AA-BB-01")
+    assert red.escrituras == [(VARIADOR, ["192.168.0.30", "255.255.255.0", "0.0.0.0"])]
+    assert "sin IP → 192.168.0.30 / 255.255.255.0, leída de vuelta" in lineas[0]
+    assert "ya tiene la IP" in dcp.asignar_ip(red, VARIADOR, "192.168.0.30", "255.255.255.0", None, VARIADOR)[0]
+    assert len(red.escrituras) == 1
+    dcp.asignar_ip(red, VARIADOR, "192.168.0.31", "255.255.255.0", "192.168.0.254", VARIADOR)
+    assert red.escrituras[-1] == (VARIADOR, ["192.168.0.31", "255.255.255.0", "192.168.0.254"])
+
+
+def test_ip_nunca_a_un_cpu_ni_repetida_ni_la_de_la_pc_ni_fuera_de_la_subred():
+    red = _red()
+    casos = [(CPU, "192.168.0.5", "255.255.255.0", None, "es un CPU"),
+             (VARIADOR, "192.168.0.20", "255.255.255.0", None, "ya la tiene otro equipo"),
+             (VARIADOR, "192.168.0.100", "255.255.255.0", None, "tarjeta de red de esta PC"),
+             (VARIADOR, "192.168.0.255", "255.255.255.0", None, "de red o la de difusión"),
+             (VARIADOR, "192.168.0.0", "255.255.255.0", None, "de red o la de difusión"),
+             (VARIADOR, "192.168.0.30", "255.255.255.0", "192.168.1.1", "misma subred"),
+             (VARIADOR, "192.168.0.30", "255.255.255.0", "192.168.0.30", "misma subred"),
+             (VARIADOR, "0.0.0.0", "255.255.255.0", None, "no vale como dirección IP"),
+             (VARIADOR, "192.168.0.30", "255.0.255.0", None, "máscara de subred válida")]
+    for mac, ip, mascara, router, mensaje in casos:
+        with pytest.raises(EntradaInvalida, match=mensaje):
+            dcp.asignar_ip(red, mac, ip, mascara, router, mac, "192.168.0.100")
+    with pytest.raises(NoEncontrado, match="en la red"):
+        dcp.asignar_ip(red, "00:1b:1b:aa:bb:99", "192.168.0.30", "255.255.255.0", None, "00:1b:1b:aa:bb:99")
+    assert red.escrituras == []
+
+
+def test_ip_avisa_si_ya_tenia_otra_si_la_pc_no_la_alcanza_y_si_el_equipo_la_rechaza():
+    _, terna, avisos = dcp.plan_ip(dcp.buscar(_red()), ISLA, "10.0.0.20", "255.255.255.0", "no", "192.168.0.100")
+    assert terna == ("10.0.0.20", "255.255.255.0", "0.0.0.0")
+    assert any("ya tiene IP" in aviso for aviso in avisos) and any("no está en la subred" in aviso for aviso in avisos)
+    terca = _red()
+    terca.acepta = False
+    with pytest.raises(OperacionTiaFallida, match=r"Code 05.*DHCP.*máquina detenida"):
+        dcp.asignar_ip(terca, VARIADOR, "192.168.0.30", "255.255.255.0", None, VARIADOR)
+
+
 # --------------------------------------------------------------------------- proyecto frente a la red
 def test_comparar_proyecto_con_la_red():
     esperados = [dcp.Esperado("PLC_1", "plc_1", "192.168.0.1"),
@@ -154,11 +224,14 @@ def test_comparar_detecta_nombres_repetidos_y_equipos_de_mas():
 
 
 # --------------------------------------------------------------------------- seguridad y herramienta
-def test_el_codigo_no_cambia_la_ip_ni_restablece_de_fabrica():
-    prohibido = ("set_ip_address", "reset_to_factory", "factory_reset")
-    hallados = [f"{archivo.relative_to(FUENTES)}: {texto}" for archivo in FUENTES.rglob("*.py")
-                for texto in prohibido if texto in archivo.read_text(encoding="utf-8")]
-    assert hallados == []
+def test_el_codigo_no_restablece_de_fabrica_y_la_ip_solo_se_escribe_en_un_sitio():
+    textos = {archivo.relative_to(FUENTES).as_posix(): archivo.read_text(encoding="utf-8")
+              for archivo in FUENTES.rglob("*.py")}
+    assert [nombre for nombre, texto in textos.items()
+            if "reset_to_factory" in texto or "factory_reset" in texto] == []
+    # La IP solo la escribe `dcp.asignar_ip`, que pasa siempre por `plan_ip` (nunca un CPU, nunca repetida).
+    assert {nombre: texto.count("set_ip_address") for nombre, texto in textos.items()
+            if "set_ip_address" in texto} == {"campo/dcp.py": 1}
 
 
 def test_sin_la_libreria_el_error_dice_como_instalarla():
@@ -175,5 +248,9 @@ def test_herramienta_tia_dcp_exige_la_tarjeta_y_respeta_solo_lectura():
         with pytest.raises(Exception, match="SOLO LECTURA"):
             asyncio.run(servidor.call_tool("tia_dcp", {"action": "asignar_nombre", "ip_local": "192.168.0.100",
                                                        "mac": VARIADOR, "nombre": "variador-bomba"}))
+        with pytest.raises(Exception, match="SOLO LECTURA"):
+            asyncio.run(servidor.call_tool("tia_dcp", {"action": "asignar_ip", "ip_local": "192.168.0.100",
+                                                       "mac": VARIADOR, "ip": "192.168.0.30",
+                                                       "mascara": "255.255.255.0"}))
     finally:
         ctx.ejecutor.cerrar()

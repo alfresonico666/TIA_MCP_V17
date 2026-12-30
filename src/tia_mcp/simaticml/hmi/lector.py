@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from lxml import etree
 
 from ..xml_util import hijo, hijos, local, texto
+from . import funciones
 
 _PREFIJO_OBJETO = "Hmi.Screen."
 _RAICES_PANTALLA = ("Hmi.Screen.Screen", "Hmi.Screen.ScreenTemplate", "Hmi.Screen.ScreenPopup")
@@ -187,11 +188,12 @@ def _leer_evento(nodo) -> Evento:
         nombre = texto(hijo(entrada, "AttributeList"), "Name")
         parametros = []
         for p in entrada.iter("{*}Hmi.Event.FunctionListEntryParameter", "Hmi.Event.FunctionListEntryParameter"):
-            valor = _enlace(p, "Value") or texto(hijo(p, "AttributeList"), "Value")
+            destino = _enlace(p, "Value") or funciones.referido(p)
+            valor = destino or texto(hijo(p, "AttributeList"), "Value")
             if valor:
                 parametros.append(valor)
             if hijo(p, "LinkList") is not None:
-                evento.destinos.append((nombre, texto(hijo(p, "AttributeList"), "Name"), _enlace(p, "Value")))
+                evento.destinos.append((nombre, texto(hijo(p, "AttributeList"), "Name"), destino))
         evento.funciones.append(f"{nombre}({', '.join(parametros)})")
     return evento
 
@@ -245,6 +247,7 @@ def _enlace(nodo, nombre_enlace: str) -> str:
     enlaces = hijo(nodo, "LinkList")
     destino = hijo(enlaces, nombre_enlace)
     return texto(destino, "Name") if destino is not None else ""
+
 
 
 def pantalla_como_texto(p: PantallaHmi) -> str:

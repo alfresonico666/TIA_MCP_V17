@@ -75,8 +75,10 @@ def documento(nombre_tabla: str, entradas: list[Entrada]) -> str:
 
 
 def _fila(indice: int, e: Entrada) -> str:
-    atributos = [("Address", e.direccion), ("DisplayFormat", e.formato), ("ModifyIntention", "false"),
-                 ("ModifyTrigger", _SIEMPRE), ("MonitorTrigger", _SIEMPRE), ("Name", e.nombre)]
+    """Como la exporta TIA V17: con nombre no lleva dirección, y nada que hable de modificar (`ModifyIntention` es de
+    solo lectura: con ese atributo TIA rechaza la tabla entera)."""
+    atributos = [("Address", "" if e.nombre else e.direccion), ("DisplayFormat", e.formato),
+                 ("MonitorTrigger", _SIEMPRE), ("Name", e.nombre)]
     cuerpo = "".join(f"<{clave}>{escape(valor)}</{clave}>" for clave, valor in atributos if valor)
     return (f'\n      <SW.WatchAndForceTables.PlcWatchTableEntry ID="{indice}" CompositionName="Entries">'
             f"<AttributeList>{cuerpo}</AttributeList></SW.WatchAndForceTables.PlcWatchTableEntry>")

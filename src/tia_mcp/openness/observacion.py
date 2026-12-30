@@ -1,6 +1,7 @@
 """Tablas de observación del PLC: listar, leer, crear y borrar. Las tablas de forzado no se tocan.
 
 Openness V17 deja leer las entradas pero no escribirlas por propiedades: una tabla se crea importando su XML.
+`Entries.Create()` y recorrer las entradas de una tabla inconsistente cierran TIA: no se usan.
 """
 from __future__ import annotations
 
@@ -30,8 +31,10 @@ def recorrer(plc) -> Iterator[tuple[object, str]]:
     yield from _recorrer_grupo(plc.WatchAndForceTableGroup, "")
 
 
-def listar(plc) -> list[tuple[str, str, int]]:
-    return [(str(tabla.Name), carpeta, len(_entradas(tabla))) for tabla, carpeta in recorrer(plc)]
+def listar(plc) -> list[tuple[str, str, int | str]]:
+    """(nombre, carpeta, número de entradas); una tabla inconsistente no se recorre y lo dice en su lugar."""
+    return [(str(tabla.Name), carpeta, len(_entradas(tabla)) if tabla.IsConsistent else "inconsistente")
+            for tabla, carpeta in recorrer(plc)]
 
 
 def buscar(plc, nombre: str):
@@ -83,6 +86,9 @@ def _recorrer_grupo(grupo, carpeta: str) -> Iterator[tuple[object, str]]:
 
 
 def _entradas(tabla) -> list[EntradaLeida]:
+    if not tabla.IsConsistent:      # recorrer las entradas de una tabla inconsistente cierra TIA (visto en V17)
+        raise OperacionTiaFallida(f"La tabla de observación '{tabla.Name}' está inconsistente en TIA y no se puede "
+                                  f"leer desde aquí: ábrela en TIA y corrige las filas marcadas, o vuelve a crearla.")
     leidas = []
     for entrada in tabla.Entries:
         concreta = implementacion(entrada)

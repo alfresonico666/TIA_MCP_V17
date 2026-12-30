@@ -33,6 +33,7 @@ class SesionTia:
         self.vigilancia = Vigilancia()
         self._tia = None
         self._iniciado_por_nosotros = False
+        self._con_ventana = False
         self._pid: int | None = None
         self._proyecto = None
 
@@ -76,17 +77,20 @@ class SesionTia:
         modo = self.eng.TiaPortalMode.WithUserInterface if con_interfaz \
             else self.eng.TiaPortalMode.WithoutUserInterface
         self._tia = self.eng.TiaPortal(modo)
-        self._iniciado_por_nosotros = True
+        self._iniciado_por_nosotros, self._con_ventana = True, con_interfaz
         self._pid = int(self._tia.GetCurrentProcess().Id)
         return f"TIA Portal V17 iniciado {'con' if con_interfaz else 'sin'} interfaz."
 
     def desconectar(self) -> str:
         if self._tia is None:
             return "No había conexión."
-        cerrar = self._iniciado_por_nosotros
-        self._tia.Dispose()  # si lo iniciamos nosotros, Dispose también cierra TIA
+        propio, con_ventana = self._iniciado_por_nosotros, self._con_ventana
+        self._tia.Dispose()  # cierra el TIA que iniciamos sin interfaz; el que tiene ventana sigue abierto
         self._tia, self._proyecto, self._pid = None, None, None
-        return "TIA cerrado (lo había iniciado el servidor)." if cerrar \
+        if propio and con_ventana:
+            return ("Desconectado. La ventana de TIA que abrió el servidor sigue abierta para que el usuario la "
+                    "revise: la cierra él.")
+        return "TIA cerrado (lo había iniciado el servidor)." if propio \
             else "Desconectado; TIA sigue abierto para el usuario."
 
     @property

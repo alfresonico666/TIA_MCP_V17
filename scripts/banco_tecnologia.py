@@ -37,7 +37,8 @@ def _parametros(banco: Banco, objeto: str) -> dict[str, str]:
                        limite=0)
     SALIDA.mkdir(parents=True, exist_ok=True)
     (SALIDA / f"parametros_{objeto}.txt").write_text(texto, encoding="utf-8")
-    return dict(linea.strip().split(" = ", 1) for linea in texto.splitlines() if " = " in linea)
+    return {nombre: valor for nombre, _, valor in (linea.strip().partition(" =") for linea in texto.splitlines()
+                                                   if " = " in linea) for valor in [valor.strip()]}
 
 
 def _escribir_de_cada_clase(banco: Banco, objeto: str, parametros: dict[str, str]) -> None:
@@ -85,6 +86,15 @@ def _libreria_global(banco: Banco, archivo: str, elemento: str | None) -> None:
           nombre=elemento.rsplit("/", 1)[-1])
     else:
         banco.omitir("copiar de la librería global", "no se encontró un bloque en su contenido")
+    tipo = next((linea.split("  ")[2].strip() for linea in listado.splitlines()
+                 if linea.startswith("  tipo  ") and "[CodeBlock;" in linea and linea.count("/") >= 2), None)
+    if tipo:
+        p(f"instanciar el tipo {tipo}", "tia_libreria", "creado|instancia", action="copiar", libreria=nombre,
+          elemento=tipo, carpeta="De_Libreria_Global")
+        p("el tipo instanciado compila", "tia_compilar", r"errores: 0", action="bloque",
+          nombre=tipo.rsplit("/", 1)[-1])
+    else:
+        banco.omitir("instanciar un tipo de la librería global", "no trae tipos de bloque")
     p("cerrar la librería", "tia_libreria", "cerrada", action="cerrar", libreria=nombre)
 
 
@@ -109,6 +119,8 @@ def main() -> int:
           tipo="PID_Compact")
         p("eje sin indicar versión", "tia_tecnologia", r"creado \(V", action="crear", nombre="Eje_X",
           tipo="TO_PositioningAxis")
+        p("tabla de órdenes sin indicar versión", "tia_tecnologia", r"creado \(V", action="crear", nombre="Tabla_X",
+          tipo="TO_CommandTable")
         p("listar", "tia_tecnologia", r"PID_Nivel.*PID_Compact.*Eje_X|Eje_X.*PID_Nivel.*PID_Compact", action="listar")
         p("nombre repetido", "tia_tecnologia", "Ya existe", falla=True, action="crear", nombre="Eje_X",
           tipo="TO_PositioningAxis")

@@ -20,9 +20,9 @@ Leyenda: ✅ disponible y probado en TIA real · ⏳ implementado, falta su prue
 | Crear proyecto nuevo | ✅ | Nombres sin acentos ni espacios |
 | Desarchivar `.zap17` → copia en ruta permitida | ✅ | El `.zap17` original no se toca |
 | Guardar, cerrar, archivar `.zap17` (entregas / GitHub Release) | ✅ | |
-| **Respaldo automático**: antes del primer cambio en un proyecto que ya existía, el servidor lo archiva en `_mcp\<Proyecto>\respaldos`, junto a la carpeta del proyecto | ⏳ | Una vez desde que se abre el proyecto. Un proyecto creado o desarchivado en la sesión no lo necesita. Si no se puede archivar, no se cambia nada. Se conservan los 10 respaldos automáticos más recientes. Se desactiva con `TIA_MCP_RESPALDO_AUTOMATICO=0` |
-| **Bitácora** por proyecto (`bitacora`): fecha, herramienta, acción y resultado de cada cambio hecho con el servidor, también los que fallaron | ⏳ | Archivo `_mcp\<Proyecto>\bitacora.txt`. `tia_sesion estado` dice dónde está y cuál es el respaldo de la sesión. Las lecturas no se anotan |
-| No **desconectar** (cerrando el TIA que inició el servidor) con cambios sin guardar | ⏳ | Pide guardar, o cerrar el proyecto para descartarlos |
+| **Respaldo automático**: antes del primer cambio en un proyecto que ya existía, el servidor lo archiva en `_mcp\<Proyecto>\respaldos`, junto a la carpeta del proyecto | ✅ | Una vez desde que se abre el proyecto. Un proyecto creado o desarchivado en la sesión no lo necesita. Si no se puede archivar, no se cambia nada. Se conservan los 10 respaldos automáticos más recientes. Se desactiva con `TIA_MCP_RESPALDO_AUTOMATICO=0` |
+| **Bitácora** por proyecto (`bitacora`): fecha, herramienta, acción y resultado de cada cambio hecho con el servidor, también los que fallaron | ✅ | Archivo `_mcp\<Proyecto>\bitacora.txt`. `tia_sesion estado` dice dónde está y cuál es el respaldo de la sesión. Las lecturas no se anotan |
+| No **desconectar** (cerrando el TIA que inició el servidor) con cambios sin guardar | ✅ | Pide guardar, o cerrar el proyecto para descartarlos |
 | No cambiar ni cerrar un proyecto abierto en **el TIA del usuario** que tenga cambios suyos sin guardar | ⏳ | Solo cuando el servidor se conectó a un TIA que no inició él |
 | Bloqueo si TIA tiene abierto un proyecto que no es copia | ✅ | Regla de seguridad |
 | Proyectos V13–V16 (actualizar a V17) | ❌ | El equipo solo usa V17 |
@@ -48,12 +48,12 @@ Leyenda: ✅ disponible y probado en TIA real · ⏳ implementado, falta su prue
 | Ver y **cambiar direcciones E/S** (%I/%Q) de cada módulo | ✅ | |
 | **Ver atributos** de un equipo o módulo, de su nodo de red y de su conexión con el PLC (`atributos`) | ✅ | Marca cuáles se pueden cambiar aquí |
 | **Cambiar atributos** con valor anterior → nuevo (`cambiar_atributo`): nombre y comentario; router y nombre PROFINET; número de dispositivo, tiempo de actualización (automático o fijo) y factor de vigilancia | ✅ | Lista cerrada de atributos comprobados; lo demás se cambia en TIA. Si el equipo no admite el valor, se devuelve la respuesta de TIA |
-| Renombrar un equipo renombra también su cabecera (de ahí sale su nombre PROFINET automático) | ⏳ | |
+| Renombrar un equipo renombra también su cabecera (de ahí sale su nombre PROFINET automático) | ✅ | |
 | **Protección del CPU** (`proteccion`): ver el estado y dejar el CPU sin contraseñas | ✅ | Un CPU con firmware 4.5 creado por Openness no compila el hardware hasta decidir su protección. Las contraseñas **no pasan por el servidor**: las pone el usuario en TIA |
 | **Identificadores de hardware** (`identificadores`): constantes de sistema de cada módulo, interfaz y equipo | ✅ | Es el valor de `ID` / `LADDR` en RDREC, WRREC, contadores rápidos, DPRD_DAT |
-| **Compilar el hardware** de un equipo (`tia_compilar`, `hardware`) con qué hacer ante los mensajes conocidos | ⏳ | La compilación se probó en vivo (CPU + módulos + equipo GSDML: 0 errores); falta el recorrido por la herramienta |
+| **Compilar el hardware** de un equipo (`tia_compilar`, `hardware`) con qué hacer ante los mensajes conocidos | ✅ | CPU + módulo + panel + equipo GSDML: 0 errores y el aviso normal de protección sin configurar, con su explicación |
 | Marcas de sistema y de ciclo, arranque, tiempo de ciclo máximo, filtros de entrada, activar contadores rápidos y generadores de pulsos | ❌ | Openness V17 no expone esas propiedades del CPU: se ajustan en TIA (Propiedades del CPU) |
-| Asignar nombre PROFINET al equipo real / buscar equipos en la red | ⏳ | No es de Openness: se hace por DCP con `tia_dcp` (sección 13) |
+| Asignar nombre PROFINET y dirección IP al equipo real / buscar equipos en la red | ✅ | No es de Openness: se hace por DCP con `tia_dcp` (sección 13) |
 | Parámetros internos de drives (Startdrive, V-ASSISTANT) | ❌ | No los expone Openness V17 |
 
 **Verificación en TIA real.** Los servicios de esta sección se ejecutaron contra TIA Portal V17 (CPU 1214C,
@@ -66,15 +66,15 @@ está escrito y **pendiente de ejecutar** (ver la lista del final).
 | Función | Estado | Notas |
 |---|---|---|
 | Listar bloques (tipo, número, lenguaje, consistencia, carpeta) | ✅ | |
-| └ De cada OB, su clase y cada cuántos milisegundos se ejecuta | ⏳ | |
+| └ De cada OB, su clase y cada cuántos milisegundos se ejecuta | ✅ | |
 | **Leer KOP/FUP como lógica en texto** (`"Motor" := ("Marcha" OR "Motor") AND ...`) | ✅ | Incluye saltos, etiquetas, RET, rangos y bobinas de temporizador; en FUP, cajas AND / OR / XOR y pines negados |
 | Leer SCL/STL/DB como fuente | ✅ | |
 | XML SimaticML crudo de cualquier bloque | ✅ | |
 | **Crear FB/FC/OB en KOP** desde JSON | ✅ | Validado contra XSD V17 antes de importar |
 | **OB de cualquier clase del S7-1200** (`tipo_ob`): ciclo, arranque, alarma cíclica, de retardo, de proceso, horaria, error de tiempo, diagnóstico, extracción de módulo, fallo de estación, estado, actualización, perfil | ✅ | Cada clase se importó en TIA V17. La lista y sus números: `tia_programar(ayuda_ob)`. Una clase que no existe en S7-1200 se rechaza antes de importar |
-| Número del OB elegido solo (el habitual de su clase o uno libre desde 123) y conservado al volver a importar | ⏳ | |
-| **Tiempo de ciclo y desfase** de un OB de alarma cíclica (`tiempo_ciclo_ms`, `desfase_ms`) | ⏳ | El cambio se probó en vivo (50 ms, desfase 10 ms); falta el recorrido por la herramienta |
-| **OB en SCL de cualquier clase**: `crear_ob` crea el OB vacío y `importar_scl` le pone el código | ⏳ | Probado en vivo por partes: una fuente SCL sola siempre crea un OB de ciclo; sobre un OB que ya existe conserva clase, número y tiempo de ciclo |
+| Número del OB elegido solo (el habitual de su clase o uno libre desde 123) y conservado al volver a importar | ✅ | |
+| **Tiempo de ciclo y desfase** de un OB de alarma cíclica (`tiempo_ciclo_ms`, `desfase_ms`) | ✅ | |
+| **OB en SCL de cualquier clase**: `crear_ob` crea el OB vacío y `importar_scl` le pone el código | ✅ | Una fuente SCL sola siempre crea un OB de ciclo; sobre un OB que ya existe conserva clase, número y tiempo de ciclo |
 | MC-Servo y MC-Interpolator | ❌ | Los crea TIA al añadir un eje; MC-PreServo y MC-PostServo solo compilan si existe MC-Servo |
 | KOP · Elementos: contactos NA/NC, NOT, flancos P/N, bobina normal / negada / set / reset / de flanco P-N, serie, paralelo | ✅ | |
 | KOP · **Varias bobinas en serie** y **derivaciones** (`derivar`: varias salidas con el mismo flujo) | ✅ | Como las dibuja TIA |
@@ -102,9 +102,9 @@ está escrito y **pendiente de ejecutar** (ver la lista del final).
 | Importar XML SimaticML | ✅ | |
 | Crear DB de instancia, borrar bloques, carpetas de bloques | ✅ | |
 | **Restauración automática**: si un bloque existente no compila tras cambiarlo, se restaura | ✅ | |
-| **No pisar lo ajeno**: un bloque o UDT que ya estaba en el proyecto no se sobrescribe ni se borra sin haberlo leído, ni si cambió en TIA después de leerlo | ⏳ | `sobrescribir=true` lo reemplaza o lo borra sin leer, solo por orden del usuario. Lo creado en la sesión no tiene esa traba. Cubre bloques y UDT; variables, tablas de observación, hardware y pantallas HMI solo tienen el respaldo del proyecto (las pantallas, en v13). Falta comprobar en TIA que la fecha de cambio del bloque no se mueve al compilar otros |
+| **No pisar lo ajeno**: un bloque o UDT que ya estaba en el proyecto no se sobrescribe ni se borra sin haberlo leído, ni si cambió en TIA después de leerlo | ✅ | `sobrescribir=true` lo reemplaza o lo borra sin leer, solo por orden del usuario. Lo creado en la sesión no tiene esa traba. Cubre bloques y UDT; variables, tablas de observación, hardware y pantallas HMI solo tienen el respaldo del proyecto (las pantallas, en v13). |
 | **Compilar** y devolver la lista completa de mensajes con ubicación (bloque › red), los errores antes que las advertencias | ✅ | Claude los corrige y reintenta. Openness V17 no da el número de línea |
-| **Compilar el hardware** (`hardware`) | ⏳ | Ver la sección 2 |
+| **Compilar el hardware** (`hardware`) | ✅ | Ver la sección 2 |
 | **Crear FB/FC/OB en FUP** desde el mismo JSON que KOP (`crear_fup`) | ✅ | Generador básico (FUP se usa poco: la prioridad es KOP y SCL). Serie = caja `&`, paralelo = caja `>=1`, negación en el pin, asignaciones, set/reset, flancos, comparadores, temporizadores, contadores, cajas del catálogo y llamadas |
 | FUP · Límites | ❌ | `not` al inicio de una red; una misma señal negada y sin negar en la misma red; ramas en paralelo que terminan en asignación (usar `derivar`). La herramienta lo indica con el motivo |
 | GRAPH, STL nuevo, bloques de seguridad (F) | ❌ | No existen en S7-1200 (GRAPH, STL) o no los edita Openness V17 de forma fiable |
@@ -172,8 +172,8 @@ marca como FB pero necesita instancia: `TURCV`, `TUSEND`).
 | └ Reglas propias o sugeridas | ✅ | `reglas_sugeridas` muestra las de fábrica |
 | Renombrar tags | ❌ | Openness V17 no lo permite (nombre de solo lectura) |
 | Constantes de usuario | 🧪 | Se leen para escribirlas bien en KOP; crearlas o editarlas, planeado |
-| **Tablas de observación**: listar y leer sus entradas (`observacion`) | ⏳ | Avisa si alguna entrada trae un valor de modificación puesto en TIA |
-| **Crear una tabla de observación** con las señales de una prueba (`crear_observacion`) y borrarla | ⏳ | Formato de visualización según el tipo de la variable. Openness V17 no deja escribir las entradas por propiedades: se importa su XML. El usuario la abre en TIA y pulsa Observar |
+| **Tablas de observación**: listar y leer sus entradas (`observacion`) | ✅ | Avisa si alguna entrada trae un valor de modificación puesto en TIA. Una tabla que TIA da por inconsistente no se recorre (hacerlo cierra TIA): se lista como «inconsistente» |
+| **Crear una tabla de observación** con las señales de una prueba (`crear_observacion`) y borrarla | ✅ | Basta el nombre de la variable o una dirección: TIA resuelve la dirección y el formato de visualización (según el tipo). Openness V17 no deja escribir las entradas por propiedades: se importa su XML, sin valores ni disparos de modificación. El usuario la abre en TIA y pulsa Observar |
 | Valores de modificación en tablas de observación; tablas de forzado | ❌ | Por seguridad: este servidor solo observa. Se rechaza cualquier campo de valor, y una prueba automática lo vigila |
 
 ## 6. Objetos tecnológicos (PID, ejes) — `tia_tecnologia`
@@ -182,12 +182,12 @@ marca como FB pero necesita instancia: `TURCV`, `TUSEND`).
 |---|---|---|
 | Tipos que hay para S7-1200 y sus versiones en la instalación (`tipos`) | ✅ | No necesita proyecto. Las versiones salen del catálogo de instrucciones de TIA |
 | Crear **PID_Compact**, PID_3Step, PID_Temp | ✅ | Con la versión indicada |
-| Crear **sin indicar la versión**: prueba las de la instalación, de la más nueva a la más antigua, y se queda con la que acepta el firmware | ⏳ | |
+| Crear **sin indicar la versión**: prueba las de la instalación, de la más nueva a la más antigua, y se queda con la que acepta el firmware | ✅ | Con firmware 4.5: PID_Compact V2.3 (la V2.4 la rechaza el firmware), eje y tabla de órdenes V8.0 |
 | Crear un **eje de posicionamiento** (`TO_PositioningAxis`) | ✅ | Con la versión indicada (V7.0 en firmware 4.5, por el banco de plantillas). Recién creado no compila: TIA responde «No pulse generator selected» hasta que el eje tiene su accionamiento |
-| Crear una **tabla de órdenes** (`TO_CommandTable`) | ⏳ | |
+| Crear una **tabla de órdenes** (`TO_CommandTable`) | ✅ | |
 | Leer parámetros con filtro (`parametros`) | ✅ | Un eje tiene cientos: se filtra por la parte que interesa |
-| **Escribir parámetros**, uno o varios a la vez, con el valor convertido al tipo exacto del parámetro | ⏳ | Muestra de cada uno el valor anterior → el nuevo; si uno falla, dice cuál y sigue con los demás |
-| Configurar el eje completo (accionamiento, unidades, mecánica, límites, referenciado) por parámetros | ⏳ | Los nombres se leen del propio objeto. Falta comprobar en TIA cuáles admite por esta vía; en particular, si el accionamiento (generador de pulsos) se puede elegir así o queda como paso del usuario |
+| **Escribir parámetros**, uno o varios a la vez, con el valor convertido al tipo exacto del parámetro | ✅ | Muestra de cada uno el valor anterior → el nuevo; si uno falla, dice cuál y sigue con los demás. Algunos parámetros los calcula TIA y son de solo lectura: lo dice |
+| Configurar el eje completo (accionamiento, unidades, mecánica, límites, referenciado) por parámetros | 🧪 | Los nombres se leen del propio objeto. Comprobado: se escriben parámetros del eje de cada tipo (tipo de accionamiento, mecánica); otros los calcula TIA y son de solo lectura (velocidades del accionamiento, resolución del encóder). Falta elegir el generador de pulsos por esta vía: sin él el eje no compila («No pulse generator selected») y hoy es un paso del usuario en TIA (ver Planeado) |
 | Llamada al PID en OB de alarma cíclica (OB30) por SCL o KOP | ✅ | |
 | Programa de movimiento (MC_Power, MC_Home, MC_MoveAbsolute...) | ✅ | Por SCL, con la ficha de `tia_instrucciones` |
 | Autoajuste del PID, panel de mando y puesta en servicio del eje | ❌ | Son online: los hace el usuario |
@@ -201,12 +201,12 @@ nuevo. Una librería global se abre **siempre en solo lectura**.
 
 | Función | Estado | Notas |
 |---|---|---|
-| Librerías globales que TIA conoce y cuáles están abiertas (`globales`) | ⏳ | De Siemens, de la empresa y del usuario |
-| **Abrir** una librería global por su archivo `.al17` o por su nombre (`abrir`) | ⏳ | Solo lectura. Una comprimida (`.zal17`) o de otra versión de TIA se abre antes en TIA: convertirla escribe en su carpeta |
-| **Contenido** de una librería global o de la del proyecto (`contenido`): copias maestras con lo que contienen y tipos con sus versiones | ⏳ | Con filtro |
-| **Copiar al PLC** una copia maestra (bloque, carpeta de bloques, UDT, tabla de variables, objeto tecnológico) | ⏳ | Las copias maestras que agrupan varios objetos se arrastran en TIA |
-| **Instanciar un tipo** (bloque o UDT) con su versión por defecto o una concreta | ⏳ | Queda ligado a la librería, como en TIA |
-| **Guardar** un bloque, UDT o tabla de variables como copia maestra en la librería del proyecto (`guardar`) | ⏳ | |
+| Librerías globales que TIA conoce y cuáles están abiertas (`globales`) | ✅ | De Siemens, de la empresa y del usuario |
+| **Abrir** una librería global por su archivo `.al17` o por su nombre (`abrir`) | ✅ | Solo lectura. Una comprimida (`.zal17`) o de otra versión de TIA se abre antes en TIA: convertirla escribe en su carpeta |
+| **Contenido** de una librería global o de la del proyecto (`contenido`): copias maestras con lo que contienen y tipos con sus versiones | ✅ | Con filtro |
+| **Copiar al PLC** una copia maestra (bloque, carpeta de bloques, UDT, tabla de variables, objeto tecnológico) | ✅ | Las copias maestras que agrupan varios objetos se arrastran en TIA |
+| **Instanciar un tipo** (bloque o UDT) con su versión por defecto o una concreta | ✅ | Queda ligado a la librería, como en TIA: el tipo (y los que necesita) pasa a la librería del proyecto. Comprobado con un bloque de la LGF, que compila |
+| **Guardar** un bloque, UDT o tabla de variables como copia maestra en la librería del proyecto (`guardar`) | ✅ | |
 | Crear o modificar una librería global, publicar versiones de tipos, actualizar el proyecto desde la librería | 🗺️ | |
 
 ## 7. Diagnóstico y referencias cruzadas — `tia_analisis`
@@ -221,8 +221,8 @@ Openness V17 **no** tiene API de referencias cruzadas: el MCP las calcula leyend
 | **Árbol de llamadas** desde los OB | ✅ | Detecta recursión |
 | Bloques nunca llamados | ✅ | |
 | Diagnóstico: **doble bobina**, set sin reset, **instancia compartida**, marcas leídas sin escribir, **direcciones solapadas**, bloques no llamados, inconsistentes, DB de instancia huérfanos, redes vacías, tags sin uso | ✅ | Cada regla es una función: fácil de ampliar |
-| **Qué hacer con cada error conocido**: los informes de compilación e importación añaden un apartado "Qué hacer" | ⏳ | Catálogo hecho solo con mensajes que TIA V17 devolvió de verdad (hardware, llamadas, variables y tipos, importación); falta ver el apartado en una respuesta real de las herramientas |
-| **Código limpio** (`codigo_limpio`): FB que usa datos globales, instancia global dentro de un FB, direcciones sin nombre, OB con lógica, bloques y redes largos, redes sin título, bloques sin descripción, parámetros sin comentario, nombres por defecto | ⏳ | Dice qué simplificar, sin tocar nada. Los umbrales están en `analisis/codigo_limpio.py` |
+| **Qué hacer con cada error conocido**: los informes de compilación e importación añaden un apartado "Qué hacer" | ✅ | Catálogo hecho solo con mensajes que TIA V17 devolvió de verdad (hardware, llamadas, variables y tipos, importación) |
+| **Código limpio** (`codigo_limpio`): FB que usa datos globales, instancia global dentro de un FB, direcciones sin nombre, OB con lógica, bloques y redes largos, redes sin título, bloques sin descripción, parámetros sin comentario, nombres por defecto | ✅ | Dice qué simplificar, sin tocar nada. Los umbrales están en `analisis/codigo_limpio.py` |
 | Valores en vivo y búfer de diagnóstico | ❌ | Openness V17 no los da. Ver la sección 11: captura de pantalla del TIA en línea |
 
 ## 8. HMI (WinCC Basic / Comfort, p. ej. KTP400 Basic) — `tia_hmi`
@@ -233,14 +233,14 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
 | Función | Estado | Notas |
 |---|---|---|
 | Agregar panel por referencia (`6AV2 123-2DB03-0AX0/17.0.0.0` = KTP400 Basic) | ✅ | |
-| Conectar panel y PLC a la misma subred | ✅ | |
-| **Conexión HMI integrada** (simbólica) | ❌ | Openness V17 no puede crearla: 1 vez a mano en "Dispositivos y redes" (el MCP explica cómo). Usar proyecto/plantilla base |
-| **Pantalla inicial** del runtime | ❌ | No expuesta por Openness: 1 vez a mano |
+| Conectar panel y PLC a la misma subred | ✅ | A la subred que ya tenga el PLC; si no tiene, crea `PN/IE_1` |
+| **Conexión HMI integrada** (simbólica) | ❌ | Openness V17 no puede crearla. Llega hecha con el panel de la librería base (`tia_hmi_proyecto desde_libreria` + `conectar_plc`, sección 8.1); si no, 1 vez a mano en "Dispositivos y redes" (el MCP explica cómo) |
+| **Pantalla inicial** del runtime | ❌ | No expuesta por Openness: llega con el panel de la librería base o se elige 1 vez a mano |
 | Listar pantallas, plantillas, tablas de tags, listas de textos | ✅ | Las conexiones integradas no se listan |
 | **Leer una pantalla como texto** (objetos, posición, colores, fuente, eventos, animaciones, tags) | ✅ | Para copiar diseños de proyectos anteriores |
 | **Generar pantallas** desde JSON: rectángulo, texto, botón (Click/Press/Release: SetBit, ResetBit, InvertBit, ActivateScreen, SetTag), círculo, campo E/S, campo simbólico, fecha/hora, línea | ✅ | Importado y compilado en V17 |
 | Animaciones: color por valor (RangeAppearance) y visibilidad | ✅ | Un rango sin color de texto conserva el del objeto (antes tomaba el del fondo y el texto desaparecía) |
-| Evento `al_cambiar` en campos de entrada | 🧪 | Acciones al confirmar un valor. Existe desde v2 y ahora figura en la ayuda; falta comprobarlo en un panel |
+| Evento `al_cambiar` en campos de entrada | ✅ | En campos simbólicos: importado y compilado. Un campo de E/S numérico **no admite eventos** al importarlo (TIA: «'Events' is a read-only attribute of type IOField»): se rechaza antes de importar, con el motivo |
 | **Leer una lista de textos** (`leer` con `tipo="lista_textos"`) | ✅ | Valor → texto, para reutilizarla en otro proyecto |
 | Tamaño de pantalla por panel (`ancho`/`alto`: KTP400 480x272, KTP700/900 800x480) y rectángulos con esquinas redondeadas (`radio_esquina`) | ✅ | |
 | Cambiar el modelo de panel (KTP400 → KTP700) | ❌ | Openness V17 no tiene API de "cambiar dispositivo": se hace en TIA (clic derecho → Cambiar dispositivo), conserva conexión y tags |
@@ -251,36 +251,37 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
 | **Vista previa PNG** de una pantalla (desde JSON o desde el panel) | ✅ | Para revisar diseño y documentar sin abrir TIA |
 | Comprobación previa del **número de pantalla** (único por panel) | ✅ | Un import rechazado invalida el proyecto en la sesión: se evita antes |
 | Mensajes de error de importación con la **causa real** de TIA | ✅ | |
-| Imágenes, barras, interruptores, teclas de función | 🗺️ | Se agregan copiando un export real |
+| Imágenes, barras, interruptores, teclas de función | 🧪 | Imágenes, barras y teclas de función: sección 8.1. Interruptor, campo gráfico, elipse, polígono: se aprenden una vez de una pantalla del usuario (`aprender_objetos`) |
 | Visor de alarmas, popups, alarmas HMI | ❌ | No soportados por Openness en paneles Basic |
 | WinCC Unified, RT Professional | ❌ | Otra API |
 
 ## 8.1 HMI completo (v13) — `tia_hmi`, `tia_hmi_proyecto`
 
-Todo lo de esta tabla está escrito y pasa el linter y las pruebas que ya existían, pero **no se ha probado contra
-TIA Portal** y sus pruebas automáticas propias están por escribir. Lo comprobado sin TIA: 34 de 34 pantallas y
-plantillas reales salen idénticas tras leerlas a JSON y volver a generarlas.
+Comprobado contra TIA Portal V17 con `scripts/banco_hmi.py`, sobre la copia de un proyecto con un KTP700 Basic y
+su conexión HMI: lo marcado ✅ se importó por las herramientas y el panel compiló con **0 errores y 0
+advertencias**. Las pantallas leídas a JSON y vueltas a generar salen idénticas a las que exporta TIA (5 de 5
+en TIA; 34 de 34 exportaciones reales sin TIA). Tiene además sus pruebas automáticas (`tests/test_hmi_completo.py`).
 
 | Función | Estado | Notas |
 |---|---|---|
-| Generador por prototipos: cualquier objeto con prototipo, `atributos`, `enlaces`, `propiedades`, `textos`, `capa` | ⏳ | Prototipos neutros sacados de exportaciones reales; lo no visto en una exportación sale con aviso |
-| Objetos nuevos: barra, visor de gráficos, botón gráfico e invisible, teclas de función, eventos de pantalla | ⏳ | |
-| Animaciones: apariencia por rangos, visibilidad, movimiento horizontal y vertical | ⏳ | |
-| Textos en varios idiomas y de varias líneas; plantillas (`crear_plantilla`) | ⏳ | El enlace pantalla → plantilla no se ha visto en una exportación |
-| Todas las funciones de sistema de Basic (`funciones`): 96, leídas de la ayuda de WinCC instalada | ⏳ | 12 vistas en exportaciones reales; el resto se genera con la misma regla |
-| `especificacion`: pantalla o plantilla existente → JSON que la regenera igual | ⏳ | Dice lo que no pudo convertir |
-| `aprender_objetos`: prototipos de tipos nuevos desde una pantalla del usuario o un panel exportado | ⏳ | Se guardan en la carpeta de conocimiento, fuera del repo |
-| Variables HMI: absolutas, modo de adquisición, escala lineal, valor inicial; `tags_de_db` desde un DB del PLC | ⏳ | Los arreglos no se expanden |
-| Listas de textos con rangos; lectura y exportación de listas de gráficos, ciclos, pantalla global y vista general | ⏳ | |
-| `revisar`, `mapa`, `estilo`: revisión de diseño, navegación y perfil de estilo (panel, JSON o carpeta exportada) | ⏳ | Sin TIA para JSON y carpetas |
-| `vista_previa` con `estado`: colores y visibilidad como con las variables en 0 o 1 | ⏳ | |
-| `juego_base` y `bloque_equipo` (motor, válvula, analógica, PID) | ⏳ | Rejillas de 480×272 y 800×480 |
-| No pisar pantallas, plantillas, tablas ni listas que ya estaban sin leerlas (`sobrescribir`) | ⏳ | |
-| `tia_hmi_proyecto desde_libreria`: panel, grupo PLC + panel, pantalla, plantilla o tabla desde una copia maestra | ⏳ | Vía para conexión HMI, pantalla inicial, visor de avisos, usuarios |
-| Idiomas del proyecto, exportar e importar textos para traducir | ⏳ | |
-| `importar_imagen` a los gráficos del proyecto | ⏳ | Aprende el formato de una imagen ya exportada por TIA |
-| `avisos`: un bit por aviso, SCL del DB y la función, variables HMI y Excel para el editor de TIA | ⏳ | El Excel parte de uno exportado por el usuario; lo importa él |
-| `captura_simulador`: PNG del simulador del panel | ⏳ | Lo arranca el usuario |
+| Generador por prototipos: cualquier objeto con prototipo, `atributos`, `enlaces`, `propiedades`, `textos`, `capa` | ✅ | Prototipos neutros sacados de exportaciones reales; lo no visto en una exportación sale con aviso |
+| Objetos nuevos: barra, visor de gráficos, botón gráfico e invisible, teclas de función, eventos de pantalla | ✅ | Importados y compilados: barra, visor de gráficos, botón invisible, tecla de función y eventos al abrir y al cerrar la pantalla. El botón gráfico se genera, pero no entró en el banco |
+| Animaciones: apariencia por rangos, visibilidad, movimiento horizontal y vertical | ✅ | Con parpadeo; una pantalla con las cuatro compila |
+| Textos en varios idiomas y de varias líneas; plantillas (`crear_plantilla`) | ✅ | La pantalla queda enlazada a su plantilla (se lee de vuelta) |
+| Funciones de sistema de Basic (`funciones`), leídas de la ayuda de WinCC instalada | ✅ | `funciones` marca cada una. De las 98 de la ayuda, 49 se importan: 33 compilan juntas en botones, 5 piden algo más para compilar (una variable con archivo, una ruta válida, una ventana de avisos), 9 no valen en un botón y 2 no las tiene el KTP700 (el MCP avisa). Otras 5 no existen en un panel Basic y se rechazan antes de importar (invalidan el proyecto). Las 44 restantes (visores de curvas y de recetas, navegador y otras que piden un objeto de la pantalla) están sin comprobar: ver Planeado |
+| `especificacion`: pantalla o plantilla existente → JSON que la regenera igual | ✅ | Dice lo que no pudo convertir. Ida y vuelta idéntica en TIA |
+| `aprender_objetos`: prototipos de tipos nuevos desde una pantalla del usuario o un panel exportado | 🧪 | Se guardan en la carpeta de conocimiento, fuera del repo. Comprobado sobre un panel sin tipos nuevos; con un interruptor u otro tipo nuevo, con el muestrario del usuario |
+| Variables HMI: absolutas, modo de adquisición, escala lineal, valor inicial; `tags_de_db` desde un DB del PLC | ✅ | Una variable de cada tipo importada y compilada: Bool, Byte, Word, DWord, SInt, USInt, Int, UInt, DInt, UDInt, Real, LReal, Time, Char, String, WString y DTL. Un panel Basic no tiene Time, Char ni String: van como DInt (ms) y WString, igual que hace TIA. Los reales llevan su propia codificación. Los arreglos no se expanden; otros tipos (LInt, Date, Time_Of_Day) se rechazan antes de importar |
+| Listas de textos con rangos; lectura y exportación de listas de gráficos, ciclos, pantalla global y vista general | ✅ | |
+| `revisar`, `mapa`, `estilo`: revisión de diseño, navegación y perfil de estilo (panel, JSON o carpeta exportada) | ✅ | Sobre el panel abierto, un JSON o una carpeta exportada (sin TIA) |
+| `vista_previa` con `estado`: colores y visibilidad como con las variables en 0 o 1 | ✅ | |
+| `juego_base` y `bloque_equipo` (motor, válvula, analógica, PID) | ✅ | Rejillas de 480×272 y 800×480. Las pantallas generadas se importan y compilan |
+| No pisar pantallas, plantillas, tablas ni listas que ya estaban sin leerlas (`sobrescribir`) | ✅ | |
+| `tia_hmi_proyecto desde_libreria`: panel, grupo PLC + panel, pantalla, plantilla o tabla desde una copia maestra | ✅ | Comprobado con la librería del proyecto: una pantalla, y el **panel entero**, que llega con sus pantallas, variables, conexión HMI y pantalla inicial; le falta solo la subred (`conectar_plc`) y compila con 0 errores. Falta con el usuario: la librería base global hacia un proyecto nuevo y el grupo PLC + panel |
+| Idiomas del proyecto, exportar e importar textos para traducir | ✅ | |
+| `importar_imagen` a los gráficos del proyecto | ✅ | Aprende el formato de una imagen ya exportada por TIA (hace falta una en el proyecto). La pantalla con la imagen compila |
+| `avisos`: un bit por aviso, SCL del DB y la función, variables HMI y Excel para el editor de TIA | ⏳ | El plan, el SCL y las variables salen sin TIA. El Excel parte de uno exportado por el usuario y lo importa él: falta esa prueba |
+| `captura_simulador`: PNG del simulador del panel | ⏳ | Lo arranca el usuario. Sin simulador abierto lo dice; falta la captura con él abierto |
 | Avisos HMI, recetas y usuarios por API | ❌ | Openness V17 no los tiene. Recetas: estructura a mano en el editor; contraseñas, siempre el usuario |
 
 ## 9. Aprender de proyectos anteriores — `tia_conocimiento`
@@ -297,7 +298,7 @@ plantillas reales salen idénticas tras leerlas a JSON y volver a generarlas.
   una carpeta central (`<central>\mcp\TIA_MCP_V17`), las rutas por defecto son las de esa carpeta.
 - ✅ Se niega a tocar un proyecto abierto que no sea copia.
 - ✅ Modo **solo lectura** del servidor (`TIA_MCP_SOLO_LECTURA=1`) para diagnosticar sin riesgo.
-- ⏳ **Red de seguridad de cada sesión** (v12): el proyecto se archiva antes del primer cambio, cada cambio queda en
+- ✅ **Red de seguridad de cada sesión** (v12): el proyecto se archiva antes del primer cambio, cada cambio queda en
   la bitácora y lo que ya estaba no se pisa sin leerlo. El servidor solo borra archivos suyos: sus temporales y
   los respaldos automáticos que pasan de 10.
 - ✅ Las **contraseñas del CPU no pasan por el servidor**: solo puede dejar un CPU sin protección, y solo por decisión
@@ -309,10 +310,11 @@ plantillas reales salen idénticas tras leerlas a JSON y volver a generarlas.
   proyecto, y ese proyecto nunca pasa a ser el de trabajo del servidor (las herramientas que escriben no lo ven).
 - ✅ Las **librerías globales** se abren solo para leer: nunca se guardan, se convierten ni se actualizan (una
   prueba automática lo vigila).
-- ✅ En la red real (`tia_dcp`) solo existe **buscar, parpadear y dar el nombre de dispositivo**. No se cambia la IP
-  ni se restablece de fábrica (una prueba automática lo vigila). El nombre se escribe solo si el equipo responde en
-  ese momento, no es un CPU, el nombre es válido, ningún otro equipo lo tiene y se repite la MAC como confirmación;
-  sin esa confirmación la llamada es una simulación. El modo solo lectura del servidor también lo bloquea.
+- ✅ En la red real (`tia_dcp`) solo existe **buscar, parpadear, dar el nombre de dispositivo y dar la dirección
+  IP**. No se restablece de fábrica y a un CPU no se le cambia nada (una prueba automática lo vigila). El nombre o
+  la IP se escriben solo si el equipo responde en ese momento, no es un CPU, el valor es válido, ningún otro equipo
+  lo tiene (la IP, tampoco esta PC) y se repite la MAC como confirmación; sin esa confirmación la llamada es una
+  simulación. El modo solo lectura del servidor también lo bloquea.
 
 ## 11. Observación online, solo lectura — `tia_online`
 
@@ -321,10 +323,10 @@ establece ni corta la conexión: si el PLC no está en línea, lo dice y no hace
 
 | Función | Estado | Notas |
 |---|---|---|
-| TIA Portal abiertos (`instancias`): PID, proyecto, cuál es del usuario y cuál del servidor | ⏳ | |
-| **Estado de conexión** de cada PLC del proyecto del usuario (`estado`): en línea, offline, no alcanzable, protegido, incompatible | ⏳ | La 1.ª vez TIA pide permiso para Openness en la ventana del usuario |
+| TIA Portal abiertos (`instancias`): PID, proyecto, cuál es del usuario y cuál del servidor | ✅ | |
+| **Estado de conexión** de cada PLC del proyecto del usuario (`estado`): en línea, offline, no alcanzable, protegido, incompatible | ⏳ | La 1.ª vez TIA pide permiso para Openness en la ventana del usuario. Comprobado sin conexión (`Offline`); los demás estados, con el usuario en línea |
 | **Comparar el proyecto con el PLC** (`comparar`): qué bloques difieren o faltan | ⏳ | Solo con el PLC ya en línea. Responde a "¿está cargado lo último?" |
-| **Captura PNG** de la ventana de TIA del usuario (`captura`) | ⏳ | Para leer lo que Openness V17 no da: valores de una tabla de observación, una red con Observar, el búfer de diagnóstico. Solo esa ventana, nunca el resto de la pantalla. Captura comprobada con una ventana de prueba; falta con TIA |
+| **Captura PNG** de la ventana de TIA del usuario (`captura`) | ✅ | Para leer lo que Openness V17 no da: valores de una tabla de observación, una red con Observar, el búfer de diagnóstico. Solo esa ventana, nunca el resto de la pantalla. Comprobada con una ventana de TIA; con una tabla en línea y sus valores, con el usuario |
 | Leer valores del CPU real por su servidor web | 🗺️ | **Requiere tu decisión**: hay que activar el servidor web del CPU, crear un usuario de solo lectura y cargarlo una vez. No se implementa hasta que lo autorices. PLCSIM V17 no tiene servidor web |
 | Poner en línea, cargar, forzar, modificar valores, RUN/STOP | ❌ | No existen y no se agregarán |
 
@@ -344,22 +346,41 @@ la receta que le da el agente, exporta la medición a CSV y el MCP calcula. No n
 ## 13. Equipos PROFINET reales (DCP) — `tia_dcp`
 
 No usa TIA ni Openness: habla con los equipos por una tarjeta de red de la PC (librería libre `pnio-dcp`; necesita
-Npcap). Es lo que hace TIA en "Dispositivos accesibles" y "Asignar nombre de dispositivo". Se usa con el usuario
-presente.
+Npcap). Es lo que hace TIA en "Dispositivos accesibles", "Asignar nombre de dispositivo" y "Asignar dirección
+IP". Se usa con el usuario presente.
 
 | Función | Estado | Notas |
 |---|---|---|
 | Tarjetas de red de la PC (`adaptadores`) | ✅ | No envía nada a la red |
-| **Buscar equipos** (`buscar`): nombre de dispositivo, MAC, IP, tipo | ⏳ | Falta probar con equipos reales |
+| **Buscar equipos** (`buscar`): nombre de dispositivo, MAC, IP, tipo | ✅ | Probado con un S7-1211C y un KTP400 Basic reales |
 | **Comparar el proyecto con la red** (`comparar`): qué equipos están con su nombre, cuáles faltan, cuáles no tienen nombre, nombres repetidos | ⏳ | La comparación está probada con datos simulados |
 | **Parpadear** el LED de un equipo (`parpadear`) | ⏳ | Para que el usuario confirme cuál es |
-| **Dar el nombre de dispositivo** (`asignar_nombre`) | ⏳ | Simulación por defecto. Se ejecuta solo con la MAC repetida, la máquina detenida y la autorización del usuario. Las protecciones están probadas con un equipo simulado |
-| Cambiar la IP de un equipo, restablecer de fábrica, cambiar el nombre de un CPU | ❌ | No existen y no se agregarán |
+| **Dar el nombre de dispositivo** (`asignar_nombre`) | ✅ | Simulación por defecto. Se ejecuta solo con la MAC repetida, la máquina detenida y la autorización del usuario. Probado en un KTP400 Basic real (sin nombre → nombre, leído de vuelta) |
+| **Dar la dirección IP** (`asignar_ip`): IP, máscara y router opcional, guardados en el equipo | ✅ | Para un panel o un equipo nuevo sin IP al que hay que cargarle el proyecto. Mismas protecciones que el nombre; además rechaza una IP que ya tenga otro equipo o esta PC, la dirección de red, la de difusión y 0.0.0.0. Probado en un KTP400 Basic real recién sacado de la caja (sin IP → 192.168.0.2, leída de vuelta, responde al ping) |
+| Restablecer de fábrica, cambiar el nombre o la IP de un CPU | ❌ | No existen y no se agregarán: el CPU los recibe del proyecto al cargar |
 
 ## 14. Planeado 🗺️
 
-- **Cierre de v13:** pruebas automáticas de los módulos HMI nuevos, banco `scripts/banco_hmi.py`, muestrario y
-  librería base del usuario, generación de listas de gráficos y del CSV de recetas (falta una exportación real).
+Hallazgos de la tanda de pruebas en TIA real y mejoras que faltan. **Nada de esto está implementado ni probado.**
+
+HMI
+- Funciones de sistema que piden un **objeto de la pantalla** (visores de curvas y de recetas, navegador,
+  `PressButton`, `ReleaseButton`...) y el enlace a un objeto de la misma pantalla; las que piden otra forma de
+  argumento (`Logon`, `ShowAlarmWindow`, `ShowOperatorNotes`, `SimulateSystemKey`); y las 9 que no valen en un
+  botón, en el evento donde sí valen.
+- Objetos que faltan: botón gráfico (comprobarlo), interruptor, campo gráfico, elipse, polígono (con el muestrario
+  del usuario y `aprender_objetos`); generar listas de gráficos y el CSV de recetas (falta una exportación real).
+- Más tipos de variable: Date, Time_Of_Day, WChar y elementos de un arreglo.
+- `importar_imagen` sin tener que aprender antes de una imagen exportada (plantilla neutra del gráfico).
+- Guardar el proyecto solo antes de una importación HMI arriesgada: un rechazo puede cerrar TIA y se pierde lo que
+  no estaba guardado.
+- Librería base del usuario (panel con conexión, pantalla inicial, clases de aviso, usuarios) y muestrario;
+  comprobar el panel y el grupo PLC + panel llevados a un proyecto nuevo, y un KTP400 con conexión.
+
+PLC y proyecto
+- Eje de posicionamiento: elegir el generador de pulsos por parámetros para que el eje compile sin pasos manuales.
+- Sesión: reconectar sola cuando TIA se cierra, y `cerrar` / `desconectar` que no fallen si TIA ya no está.
+- Constantes de usuario: crearlas y editarlas.
 - Librería global propia del equipo (crearla, publicar versiones, actualizar proyectos).
 - Plantillas propias de bloques KOP a partir de proyectos aprendidos.
 
@@ -380,20 +401,21 @@ presente.
 | v11_TecnologiaYLibrerias | Ejes de posicionamiento y tablas de órdenes; los objetos tecnológicos se crean sin tener que saber la versión; se cambian varios parámetros a la vez con el tipo exacto de cada uno. Herramienta nueva `tia_libreria`: abrir librerías globales en solo lectura (LGF), ver su contenido, copiar bloques y tipos al PLC y guardar copias maestras en la librería del proyecto |
 | v12_Robustez | Respaldo automático del proyecto antes del primer cambio, bitácora de cambios por proyecto (`tia_proyecto bitacora`), protección de bloques y UDT que ya estaban (leer antes de escribir encima o borrar; aviso si cambiaron en TIA), y no perder cambios sin guardar al cerrar o desconectar |
 | v13_HmiCompleto | HMI de inicio a fin (sección 8.1): generador por prototipos, todas las funciones de sistema, lector a JSON, revisión de diseño, mapa, estilo, bloques de equipo y juego base, variables desde un DB, plantillas, y la herramienta nueva `tia_hmi_proyecto` (librería base, idiomas, textos, imágenes, avisos por Excel, captura del simulador). Dependencia nueva: `openpyxl`. Publicada sin pruebas propias ni prueba en TIA |
+| v14_VerificadoEnTia | Todo lo de v8 a v13 ejecutado contra TIA Portal V17 con bancos por herramientas (`scripts/tanda.py` los encadena; nuevo `scripts/banco_hmi.py`) y corregido lo que falló. Tablas de observación con el formato que acepta TIA, y sin recorrer las inconsistentes (cerraba TIA). HMI: funciones de sistema marcadas como comprobadas, inexistentes en un panel Basic o no válidas en un botón; el botón que abre su propia pantalla ya no sale como error en la revisión; campo de E/S sin eventos; una variable de cada tipo (los reales con su codificación; Time, Char y String como los guarda el panel); importar imagen; panel entero desde una copia maestra y `conectar_plc` a la subred que ya tiene el PLC. Errores de TIA con su causa completa. Al desconectar un TIA con ventana se avisa de que sigue abierto. Pruebas automáticas propias del HMI (`tests/test_hmi_completo.py`). `tia_dcp`: acción nueva `asignar_ip` (IP, máscara y router a un equipo real que no sea un CPU, como un panel nuevo; simulación por defecto y las mismas protecciones que el nombre); buscar, dar el nombre y dar la IP probados con un S7-1211C y un KTP400 Basic reales |
 
 ## Pendiente de prueba en TIA real
 
-Lo marcado con ⏳ está implementado y pasa las pruebas automáticas, pero aún no se ejecutó contra TIA Portal.
-Se prueba todo junto al final; hasta entonces no cuenta como comprobado.
+La tanda de pruebas de v8 a v13 contra TIA Portal V17 se ejecutó el 2026-12-29 con los bancos por herramientas
+(`scripts\tanda.py`; CPU 1214C con firmware 4.5 y KTP700 Basic): hardware 49 de 49 pasos, diagnóstico 18 de 18,
+tecnología y librerías 47 de 47, robustez 25 de 25 y HMI 91 de 91. Lo que salió mal se corrigió y se repitió.
+
+Lo que sigue marcado con ⏳ está implementado y pasa las pruebas automáticas, pero **necesita al usuario presente**
+(un PLC en línea, un equipo real o algo que solo se hace en la ventana de TIA):
 
 | Versión | Qué falta probar | Cómo |
 |---|---|---|
-| v8 | Recorrido completo de hardware por las herramientas: CPU, módulo, panel, equipo GSDML, red, atributos, protección, OB por clase con su número y tiempo de ciclo, `crear_ob` + SCL, lista de bloques con la clase, compilación de hardware con sus indicaciones, renombrado de equipos | `scripts\banco_hardware.py` |
-| v9 | Sin PLC: tablas de observación (el XML que acepta TIA se ajusta comparándolo con una tabla exportada), "Qué hacer" en un error real, `codigo_limpio` sobre un proyecto, `tia_online` instancias y estado sin conexión, captura de la ventana de TIA | `scripts\banco_diagnostico.py` y `scripts\banco_diagnostico.py --interfaz` |
-| v9 | Con el usuario en línea (PLCSIM o CPU): `tia_online` estado, comparar (antes y después de cargar un cambio) y captura de una tabla de observación con valores | A mano, con el usuario: él abre su TIA, pone en línea y pide el diagnóstico |
-| v10 | `tia_trace` con una medición real exportada de TIA (ajustar el lector a su formato exacto) | Con el usuario: registra un Trace, lo exporta a CSV y se analiza |
-| v10 | `tia_dcp` con equipos reales: buscar, comparar con el proyecto, parpadear y dar un nombre | Con el usuario y un equipo PROFINET, máquina detenida |
-| v11 | Objetos tecnológicos sin indicar versión, eje y tabla de órdenes, escritura de parámetros de cada tipo, compilación con un eje | `scripts/banco_tecnologia.py` |
-| v11 | Librería del proyecto (guardar y copiar) y una librería global en solo lectura: abrir, contenido, copiar un bloque y compilarlo | `scripts/banco_tecnologia.py --libreria <archivo .al17>` (la LGF) |
-| v12 | Respaldo antes del primer cambio (que `Archive` funcione en ese momento), bitácora, bloque que no se pisa ni se borra sin leerlo, dos escrituras seguidas sin falsa alarma (fecha de cambio que da TIA), desconectar con cambios sin guardar | `scripts/banco_robustez.py` |
-| v13 | Todo lo de la sección 8.1: importar y compilar cada objeto, evento, función y animación; plantilla y su enlace; copias maestras de panel y de grupo; idiomas y textos; imagen; variables desde un DB; no pisar pantallas; Excel de avisos en el editor; captura del simulador | Banco `scripts/banco_hmi.py` (por escribir) con un KTP400 y un KTP700; con el usuario: librería base, muestrario, importar el Excel y simulador |
+| v9 | `tia_online` con el PLC en línea: los estados que no son `Offline`, comparar (antes y después de cargar un cambio) y la captura de una tabla de observación con valores | El usuario abre su TIA, pone en línea (PLCSIM o CPU) y pide el diagnóstico |
+| v10 | `tia_trace` con una medición real exportada de TIA (ajustar el lector a su formato exacto) | El usuario registra un Trace, lo exporta a CSV y se analiza |
+| v10 | `tia_dcp` con equipos reales: comparar con el proyecto y parpadear (buscar, dar el nombre y dar la IP ya se probaron el 2026-12-30) | Con el usuario y un equipo PROFINET, máquina detenida |
+| v12 | No cambiar ni cerrar un proyecto abierto en el TIA del usuario que tenga cambios suyos sin guardar | Con el TIA del usuario abierto en una copia modificada |
+| v13 | Excel de avisos en el editor de TIA; captura del simulador del panel; librería base global llevada a un proyecto nuevo (panel y grupo PLC + panel); un tipo de objeto nuevo con `aprender_objetos` | Con el usuario: exporta una vez el Excel de avisos, arranca el simulador y prepara la librería base y el muestrario |

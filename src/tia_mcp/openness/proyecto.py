@@ -121,12 +121,15 @@ def exigir_sin_cambios_pendientes(sesion: SesionTia) -> None:
 
 
 def detalle_error(error: Exception) -> str:
-    """Mensaje de una excepción .NET incluyendo las internas (TIA suele esconder ahí la causa real)."""
-    partes, actual = [str(error).splitlines()[0] if str(error) else type(error).__name__], error
+    """Mensaje de una excepción .NET con su causa: TIA la da en las líneas siguientes a la primera y en las
+    excepciones internas. La pila de llamadas de .NET no se incluye."""
+    partes = [linea.strip() for linea in str(error).splitlines()
+              if linea.strip() and not linea.lstrip().startswith(("en ", "at ", "---"))] or [type(error).__name__]
+    actual = error
     while getattr(actual, "InnerException", None) is not None:
         actual = actual.InnerException
-        partes.append(str(actual.Message))
-    return " | ".join(partes)
+        partes += [linea.strip() for linea in str(actual.Message).splitlines() if linea.strip()]
+    return " | ".join(dict.fromkeys(partes))[:1500]
 
 
 def informacion(sesion: SesionTia) -> dict:

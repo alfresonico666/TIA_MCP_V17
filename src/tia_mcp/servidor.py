@@ -41,8 +41,8 @@ Flujo: tia_sesion(conectar) → tia_proyecto(abrir/crear, solo COPIAS) → leer/
 - Al terminar: tia_proyecto(guardar) antes de tia_sesion(desconectar); cerrar sin guardar descarta los cambios.
 - Trace: dale al usuario la receta (señales, OB, disparo); cuando exporte la medición a CSV, analízala con
   tia_trace (primero cabecera).
-- Equipos reales de la red: tia_dcp(buscar / comparar / parpadear) con el usuario presente. asignar_nombre solo
-  con la máquina detenida, el equipo confirmado por parpadeo y la autorización expresa del usuario.
+- Equipos reales de la red: tia_dcp(buscar / comparar / parpadear) con el usuario presente. asignar_nombre y
+  asignar_ip solo con la máquina detenida, el equipo confirmado y la autorización expresa del usuario; nunca en un CPU.
 - HMI: tia_hmi(ayuda) da el formato; para cambiar una pantalla que ya existe, léela con (especificacion). Antes de
   entregar: (revisar) y (compilar). Conexión HMI, pantalla inicial y visor de avisos llegan con el panel de la
   librería base: tia_hmi_proyecto(desde_libreria). Las contraseñas del panel las pone el usuario.

@@ -12,6 +12,7 @@ Con PLC (lo hace el usuario; ver CAPACIDADES.md): con su TIA en línea, `tia_onl
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 
 from banco_comun import CPU, FIRMWARE, PRUEBAS, Banco, preparar_entorno, proyecto_limpio
@@ -97,8 +98,11 @@ def main() -> int:
         try:
             ej(proyecto.cerrar, s)
         finally:
+            propio = ej(lambda: s.pid_propio) if args.interfaz else None
             ej(s.desconectar)
             ctx.ejecutor.cerrar()
+            if propio:      # con interfaz, desconectar deja la ventana abierta: la de este banco se cierra aquí
+                subprocess.run(["taskkill", "/PID", str(propio), "/T", "/F"], capture_output=True, check=False)
     return banco.cerrar("banco_diagnostico.json")
 
 

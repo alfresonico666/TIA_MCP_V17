@@ -58,6 +58,7 @@ EVENTOS_PROPIOS = {"SoftKey": {"al_pulsar": "KeyDown", "al_soltar": "KeyUp"},
 # Lo visto en exportaciones reales de TIA V17, por clase de objeto. Lo demás se genera con aviso.
 EVENTOS_VISTOS = {"Button": ("Click", "Press", "Release"), "SymbolicIOField": ("Change",),
                   "Screen": ("GenerateScreen", "ClearScreen"), "SoftKey": ("KeyDown",)}
+SIN_EVENTOS = ("IOField",)      # TIA V17 rechaza la importación: su composición de eventos es de solo lectura
 ENLACES_VISTOS = {"Button": ("Authorization", "PictureOff", "PictureOn"), "GraphicView": ("Picture",),
                   "SymbolicIOField": ("TextList",)}
 PROPIEDADES_VISTAS = {clase: ("ProcessValue",) for clase in ("Bar", "IOField", "SymbolicIOField", "DateTimeField")}
@@ -88,14 +89,18 @@ _TEXTOS_CON_FORMATO = ("Text", "TextOff", "TextOn")      # llevan <body><p>, tam
 _ALINEACIONES = {"izquierda": "Left", "centro": "Center", "derecha": "Right"}
 _IDENTIFICADOR = re.compile(r"^[A-Za-z][A-Za-z0-9_.]*$")
 _NO_LIBRES = ("ObjectName", "Name")
-# Variables HMI. tipo del PLC -> (tipo en el panel, longitud). Los primeros, de exportaciones reales.
+# Variables HMI. tipo del PLC -> (tipo en el panel, longitud). Cada uno importado y compilado en TIA V17 (panel
+# Basic): un panel Basic no tiene Time, Char ni String, así que un tiempo va como DInt (ms) y un texto como WString.
+# Con un tipo de panel que no existe TIA rechaza la tabla y SE CIERRA ("The HMI data type Time was not found").
 _TIPOS_TAG = {
     "Bool": ("Bool", 1), "Byte": ("USInt", 1), "Word": ("UInt", 2), "Int": ("Int", 2), "UInt": ("UInt", 2),
     "DInt": ("DInt", 4), "DTL": ("DateTime", 12), "DateTime": ("DateTime", 8), "WString": ("WString", 254),
-    "SInt": ("SInt", 1), "USInt": ("USInt", 1), "Char": ("Char", 1), "UDInt": ("UDInt", 4), "DWord": ("UDInt", 4),
-    "Real": ("Real", 4), "LReal": ("LReal", 8), "Time": ("Time", 4), "String": ("String", 254),
+    "SInt": ("SInt", 1), "USInt": ("USInt", 1), "Char": ("WString", 1), "UDInt": ("UDInt", 4), "DWord": ("UDInt", 4),
+    "Real": ("Real", 4), "LReal": ("LReal", 8), "Time": ("DInt", 4), "String": ("WString", 254),
 }
-TIPOS_TAG_VISTOS = ("Bool", "Byte", "Word", "Int", "UInt", "DInt", "DTL", "DateTime", "WString")
+# Los números reales llevan su propia codificación: con "Binary" TIA rechaza la variable ("Coding is not possible
+# for used data type") y se cierra. "IEEE754Float" es lo que exporta TIA.
+_CODIFICACION = {"Real": "IEEE754Float", "LReal": "IEEE754Float"}
 _ADQUISICION = {"visible": "Visible", "continua": "Continuous"}
 
 
@@ -505,6 +510,11 @@ def _eventos(spec: dict, clase: str, que: str, ctx: _Contexto) -> list:
     for evento, acciones in (spec.get("eventos") or {}).items():
         if acciones:
             pedidos[str(evento)] = acciones
+    if pedidos and clase in SIN_EVENTOS:
+        raise EspecificacionHmiInvalida(
+            f"{que}: un {clase} no admite eventos al importarlo (TIA V17 responde \"'Events' is a read-only "
+            f"attribute\"). Pon la función en un botón, o en el evento de cambio de valor de la variable HMI, que se "
+            f"configura a mano en TIA.")
     resultado = []
     for evento, acciones in sorted(pedidos.items()):      # TIA los exporta por orden alfabético
         if evento not in EVENTOS_VISTOS.get(clase, ()):
@@ -521,6 +531,11 @@ def _eventos(spec: dict, clase: str, que: str, ctx: _Contexto) -> list:
                 entradas.append(funciones.entrada(accion, ctx.catalogo, ctx.avisos))
             except funciones.FuncionInvalida as e:
                 raise EspecificacionHmiInvalida(f"{que}, evento {evento}: {e}") from e
+            if clase == "Button" and accion[0] in funciones.NO_EN_BOTON:
+                ctx.avisar(f"{que}: TIA no compila {accion[0]} en un botón (\"not allowed at this usage location\")")
+            if accion[0] in funciones.NO_EN_KTP:
+                ctx.avisar(f"{que}: un KTP700 Basic no tiene {accion[0]} (compila con la advertencia \"Invalid "
+                           f"function\")")
         resultado.append(nodo)
     return resultado
 
@@ -666,10 +681,10 @@ def _tag(t: dict, ctx: _Contexto) -> etree._Element:
     if tipo not in _TIPOS_TAG:
         raise EspecificacionHmiInvalida(f"Tipo de tag HMI no soportado: {tipo}. Usa: {', '.join(_TIPOS_TAG)}.")
     que = f"tag {t['nombre']}"
-    if tipo not in TIPOS_TAG_VISTOS:
-        ctx.avisar(f"variable HMI de tipo {tipo}")
     tipo_hmi, longitud = _TIPOS_TAG[tipo]
     externa, absoluta = bool(t.get("conexion")), bool(t.get("direccion"))
+    if not externa:     # una interna no tiene tipo de PLC: lleva el del panel ("Word" haría que TIA se cerrara)
+        tipo, longitud = tipo_hmi, 8 if tipo_hmi == "DateTime" else longitud
     if absoluta and not externa:
         raise EspecificacionHmiInvalida(f"Falta `conexion` en {que}: la dirección absoluta es de una variable "
                                         f"externa.")
@@ -684,7 +699,8 @@ def _tag(t: dict, ctx: _Contexto) -> etree._Element:
     tag = etree.Element("Hmi.Tag.Tag", ID="0", CompositionName="Tags")
     atributos = _attrs(
         tag, AcquisitionTriggerMode=_ADQUISICION.get(adquisicion, str(adquisicion)),
-        AddressAccessMode="Absolute" if absoluta else "Symbolic", Coding="Binary", ConfirmationType="None",
+        AddressAccessMode="Absolute" if absoluta else "Symbolic", Coding=_CODIFICACION.get(tipo_hmi, "Binary"),
+        ConfirmationType="None",
         GmpRelevant="false", JobNumber="0", Length=str(int(t.get("longitud", longitud))),
         LinearScaling=_bool(escala), LogicalAddress=str(t.get("direccion") or ""), MandatoryCommenting="false",
         Name=t["nombre"], Persistency="false", QualityCode="false", ScalingHmiHigh=hmi[1], ScalingHmiLow=hmi[0],

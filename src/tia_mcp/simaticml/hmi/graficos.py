@@ -57,11 +57,16 @@ def generar(plantilla: str | bytes, nombre: str, extension: str) -> GraficoNuevo
     archivos = []
     for nodo in documento.iter():
         texto = nodo.text or ""
-        if not isinstance(nodo.tag, str) or len(nodo) or _NOMBRE not in texto:
+        # La ruta de la imagen no siempre lleva el nombre del gráfico (TIA la llama `DefaultImageStream`).
+        if not isinstance(nodo.tag, str) or len(nodo) or not (_NOMBRE in texto or _EXTENSION in texto):
             continue
         nodo.text = texto.replace(_NOMBRE, nombre).replace(_EXTENSION, extension)
         if texto.endswith(_EXTENSION):
             archivos.append(nodo.text)
+    if not archivos:
+        raise FormatoDesconocido("La plantilla de gráfico aprendida no dice dónde va el archivo de la imagen: bórrala "
+                                 "del conocimiento (_prototipos_hmi) para que se aprenda otra vez de una imagen del "
+                                 "proyecto.")
     for indice, nodo in enumerate(n for n in documento.iter() if n.get("ID") is not None):
         nodo.set("ID", format(indice, "X"))
     return GraficoNuevo(etree.tostring(documento, xml_declaration=True, encoding="utf-8").decode("utf-8"),

@@ -1,18 +1,21 @@
-"""PROFINET DCP: ver qué equipos hay en la red, hacer parpadear uno y darle su nombre de dispositivo.
+"""PROFINET DCP: ver qué equipos hay en la red, hacer parpadear uno y darle su nombre de dispositivo o su IP.
 
 No usa TIA ni Openness: habla con los equipos por una tarjeta de red de la PC (librería libre `pnio-dcp`, sobre
-Npcap). Es lo que hace TIA en "Dispositivos accesibles" y "Asignar nombre de dispositivo".
+Npcap). Es lo que hace TIA en "Dispositivos accesibles", "Asignar nombre de dispositivo" y "Asignar dirección IP".
 
 Reglas de este módulo (no negociables):
-- Solo existen tres operaciones: buscar, parpadear y asignar el nombre. No se cambia la IP, no se restablece de
-  fábrica y no se escribe nada más en ningún equipo.
-- A un CPU nunca se le cambia el nombre: lo recibe del proyecto cuando el usuario carga.
+- Solo existen cuatro operaciones: buscar, parpadear, asignar el nombre y asignar la dirección IP. No se
+  restablece de fábrica y no se escribe nada más en ningún equipo.
+- A un CPU nunca se le cambia ni el nombre ni la IP: los recibe del proyecto cuando el usuario carga.
 - El nombre solo se escribe si el equipo responde en ese momento, el nombre es válido, ningún otro equipo de la
   red lo tiene ya, y quien llama repite la MAC como confirmación. Sin confirmación solo se muestra lo que haría.
+- La IP, igual: el equipo responde, la dirección y la máscara son válidas, ningún otro equipo de la red ni esta PC
+  la tienen ya, y quien llama repite la MAC. No se admite 0.0.0.0 (eso sería borrarla).
 """
 from __future__ import annotations
 
 import contextlib
+import ipaddress
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -106,6 +109,74 @@ def plan_nombre(equipos: list[Equipo], mac: str, nombre: str) -> tuple[Equipo, l
         avisos.append("AVISO: el equipo ya tiene nombre. Si está funcionando con un controlador, al cambiarlo "
                       "deja de comunicarse hasta que el nombre coincida con el del proyecto cargado.")
     return equipo, avisos
+
+
+def validar_ip(texto: str, que: str = "dirección IP") -> str:
+    """Una dirección IPv4 que se puede dar a un equipo (ni 0.0.0.0, ni multidifusión, ni la de bucle)."""
+    try:
+        ip = ipaddress.IPv4Address(str(texto).strip())
+    except ValueError as e:
+        raise EntradaInvalida(f"'{texto}' no es una {que} IPv4 (cuatro números de 0 a 255, p. ej. "
+                              f"192.168.0.2).") from e
+    if ip.is_unspecified or ip.is_multicast or ip.is_loopback or ip.is_reserved:
+        raise EntradaInvalida(f"'{texto}' no vale como {que} de un equipo (0.0.0.0, multidifusión, bucle o "
+                              f"reservada).")
+    return str(ip)
+
+
+def validar_mascara(texto: str) -> str:
+    """Máscara de subred con los unos seguidos y sitio para equipos (hasta 255.255.255.252)."""
+    try:
+        bits = int(ipaddress.IPv4Address(str(texto).strip()))
+    except ValueError as e:
+        raise EntradaInvalida(f"'{texto}' no es una máscara de subred (p. ej. 255.255.255.0).") from e
+    ceros = ~bits & 0xFFFFFFFF
+    if bits == 0 or ceros & (ceros + 1) or ceros < 3:
+        raise EntradaInvalida(f"'{texto}' no es una máscara de subred válida: los unos van seguidos y debe dejar "
+                              f"sitio para equipos (p. ej. 255.255.255.0).")
+    return str(ipaddress.IPv4Address(bits))
+
+
+def plan_ip(equipos: list[Equipo], mac: str, ip: str, mascara: str, router: str | None = None,
+            ip_local: str | None = None) -> tuple[Equipo, tuple[str, str, str], list[str]]:
+    """El equipo al que se le pondría la IP, la terna (ip, máscara, router) tal como va al equipo y lo que hay
+    que saber antes. Lanza si no se debe hacer. `router` vacío = sin pasarela (0.0.0.0)."""
+    mac, ip, mascara = normalizar_mac(mac), validar_ip(ip), validar_mascara(mascara)
+    red = ipaddress.IPv4Network(f"{ip}/{mascara}", strict=False)
+    if ipaddress.IPv4Address(ip) in (red.network_address, red.broadcast_address):
+        raise EntradaInvalida(f"{ip} es la dirección de red o la de difusión de {red}: no se puede dar a un equipo.")
+    puerta = "0.0.0.0"
+    if router and str(router).strip().lower() != "no":
+        puerta = validar_ip(router, "dirección de router")
+        if puerta == ip or ipaddress.IPv4Address(puerta) not in red or puerta == str(red.broadcast_address):
+            raise EntradaInvalida(f"El router {puerta} debe ser otra dirección de la misma subred que {ip} ({red}).")
+    equipo = next((e for e in equipos if e.mac == mac), None)
+    if equipo is None:
+        raise NoEncontrado("en la red un equipo con MAC", mac, [e.mac for e in equipos][:8])
+    if equipo.es_cpu:
+        raise EntradaInvalida(
+            f"{mac} es un CPU ({equipo.familia}): su dirección IP no se cambia desde aquí. La recibe del proyecto "
+            f"cuando el usuario carga la configuración de hardware.")
+    otro = next((e for e in equipos if e.ip == ip and e.mac != mac), None)
+    if otro is not None:
+        raise EntradaInvalida(
+            f"La IP {ip} ya la tiene otro equipo de la red (MAC {otro.mac}, {otro.familia}, "
+            f"'{otro.nombre or 'sin nombre'}'). Dos equipos con la misma IP fallan los dos: elige otra.")
+    if ip_local and ip == ip_local:
+        raise EntradaInvalida(f"La IP {ip} es la de la tarjeta de red de esta PC: elige otra para el equipo.")
+    actual = f"{equipo.ip} / {equipo.mascara or '—'}" if equipo.ip else "no tiene"
+    avisos = [f"Equipo: {equipo.familia or 'tipo desconocido'}, MAC {equipo.mac}, "
+              f"nombre '{equipo.nombre or 'sin nombre'}'.",
+              f"IP actual: {actual}.",
+              f"IP nueva: {ip} / {mascara}, " + (f"router {puerta}" if puerta != "0.0.0.0" else "sin router")
+              + " (guardada de forma permanente en el equipo)."]
+    if equipo.ip and equipo.ip != ip:
+        avisos.append("AVISO: el equipo ya tiene IP. Lo que esté comunicando con él por esa dirección (un "
+                      "controlador, un panel, TIA) deja de hacerlo hasta que use la nueva.")
+    if ip_local and ipaddress.IPv4Address(ip_local) not in red:
+        avisos.append(f"AVISO: la tarjeta de esta PC ({ip_local}) no está en la subred {red}: desde aquí no se "
+                      f"podrá cargar ni hacer ping al equipo hasta que la PC tenga una IP de esa subred.")
+    return equipo, (ip, mascara, puerta), avisos
 
 
 def comparar(esperados: list[Esperado], encontrados: list[Equipo]) -> list[str]:
@@ -225,6 +296,36 @@ def asignar_nombre(cliente, mac: str, nombre: str, confirmar_mac: str | None = N
             "Cuando el controlador arranque con el proyecto cargado le dará su IP y empezará el intercambio."]
 
 
+def asignar_ip(cliente, mac: str, ip: str, mascara: str, router: str | None = None,
+               confirmar_mac: str | None = None, ip_local: str | None = None) -> list[str]:
+    """Da la dirección IP al equipo `mac`. Sin `confirmar_mac` igual a `mac`, solo muestra el plan."""
+    equipo, (ip, mascara, puerta), avisos = plan_ip(buscar(cliente), mac, ip, mascara, router, ip_local)
+    sin_router = puerta == "0.0.0.0" and equipo.puerta in ("", equipo.ip)   # sin pasarela: 0.0.0.0 o la propia IP
+    if (equipo.ip, equipo.mascara) == (ip, mascara) and (sin_router or equipo.puerta == puerta):
+        return [f"El equipo {equipo.mac} ya tiene la IP {ip} / {mascara}: no se cambia nada."]
+    if confirmar_mac is None or normalizar_mac(confirmar_mac) != equipo.mac:
+        return ["SIMULACIÓN: no se ha escrito nada.", *avisos,
+                "Antes de ejecutarlo: máquina detenida, el usuario confirma que ese es el equipo (parpadear, o su "
+                f"MAC en la etiqueta) y autoriza el cambio. Entonces repite la llamada con "
+                f"confirmar_mac='{equipo.mac}'."]
+    _exigir_exito(_pedir(lambda: cliente.set_ip_address(equipo.mac, [ip, mascara, puerta]), equipo.mac),
+                  f"El equipo {equipo.mac} rechazó la dirección IP",
+                  "Un equipo en intercambio de datos con su controlador, o con la IP fijada por otro medio (DHCP o "
+                  "ajuste local del equipo), suele rechazar el cambio.")
+    leido = next((e for e in buscar(cliente) if e.mac == equipo.mac), None)
+    if leido is None:
+        raise OperacionTiaFallida(f"Se envió la IP {ip} a {equipo.mac} y el equipo la aceptó, pero ya no responde "
+                                  f"a la búsqueda. Espera unos segundos y repite `buscar` para ver cómo quedó.")
+    if (leido.ip, leido.mascara) != (ip, mascara):
+        raise OperacionTiaFallida(f"Se envió la IP {ip} / {mascara} a {equipo.mac}, pero el equipo responde "
+                                  f"{leido.ip or 'sin IP'} / {leido.mascara or '—'}. Revisa el equipo: puede tener "
+                                  f"la dirección fijada por otro medio (DHCP o ajuste local).")
+    return [f"Dirección IP de {equipo.mac} ({equipo.familia}): {equipo.ip or 'sin IP'} → {ip} / {mascara}, "
+            + (f"router {puerta}, " if puerta != "0.0.0.0" else "") + "leída de vuelta del equipo.",
+            "Queda guardada en el equipo. Si es un dispositivo IO, su controlador le pondrá la IP del proyecto al "
+            "arrancar; un panel la conserva hasta que se le cargue un proyecto con otra."]
+
+
 # --------------------------------------------------------------------------- internos
 def _importar(modulo: str):
     try:
@@ -242,11 +343,11 @@ def _pedir(operacion, mac: str):
         raise ErrorTia(f"Fallo de PROFINET DCP con {mac} ({type(e).__name__}: {e}).") from e
 
 
-def _exigir_exito(respuesta, mensaje: str) -> None:
+def _exigir_exito(respuesta, mensaje: str, pista: str = "Un equipo en intercambio de datos con su controlador "
+                                                        "suele rechazar cambios.") -> None:
     if not respuesta:
         detalle = respuesta.get_message() if hasattr(respuesta, "get_message") else "sin detalle"
-        raise OperacionTiaFallida(f"{mensaje}: {detalle}. Un equipo en intercambio de datos con su controlador "
-                                  f"suele rechazar cambios: se hace con la máquina detenida.")
+        raise OperacionTiaFallida(f"{mensaje}: {detalle}. {pista} Se hace con la máquina detenida.")
 
 
 def _ip(valor) -> str:
