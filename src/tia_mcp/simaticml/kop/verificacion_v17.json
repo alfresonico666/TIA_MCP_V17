@@ -1,7 +1,7 @@
 {
  "tia": "TIA Portal V17",
  "cpu": "6ES7 214-1BG40-0XB0/V4.5",
- "fecha": "2026-12-25",
+ "fecha": "2026-12-30",
  "instrucciones": {
   "ABS": {
    "estado": "ok",
@@ -43,6 +43,10 @@
    "estado": "ok",
    "detalle": ""
   },
+  "COUNT_OF_ELEMENTS": {
+   "estado": "ok",
+   "detalle": ""
+  },
   "CTD": {
    "estado": "ok",
    "detalle": ""
@@ -67,6 +71,10 @@
    "estado": "ok",
    "detalle": ""
   },
+  "DESERIALIZE": {
+   "estado": "ok",
+   "detalle": ""
+  },
   "DIV": {
    "estado": "ok",
    "detalle": ""
@@ -75,11 +83,35 @@
    "estado": "ok",
    "detalle": ""
   },
+  "ENDIS_PW": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "EQ_ELEMTYPE": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "EQ_TYPE": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "EQ_TYPEOFDB": {
+   "estado": "ok",
+   "detalle": ""
+  },
   "EXP": {
    "estado": "ok",
    "detalle": ""
   },
   "EXPT": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "FIELDREAD": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "FIELDWRITE": {
    "estado": "ok",
    "detalle": ""
   },
@@ -99,6 +131,22 @@
    "estado": "ok",
    "detalle": ""
   },
+  "GATHER": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "GATHER_BLK": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "GET_ERROR": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "GET_ERR_ID": {
+   "estado": "ok",
+   "detalle": ""
+  },
   "INC": {
    "estado": "ok",
    "detalle": ""
@@ -111,11 +159,23 @@
    "estado": "ok",
    "detalle": ""
   },
+  "IS_ARRAY": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "IS_NULL": {
+   "estado": "ok",
+   "detalle": ""
+  },
   "LIMIT": {
    "estado": "ok",
    "detalle": ""
   },
   "LN": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "LOWER_BOUND": {
    "estado": "ok",
    "detalle": ""
   },
@@ -139,6 +199,10 @@
    "estado": "ok",
    "detalle": ""
   },
+  "MOVE_BLK_VARIANT": {
+   "estado": "ok",
+   "detalle": ""
+  },
   "MUL": {
    "estado": "ok",
    "detalle": ""
@@ -151,7 +215,23 @@
    "estado": "ok",
    "detalle": ""
   },
+  "NE_ELEMTYPE": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "NE_TYPE": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "NE_TYPEOFDB": {
+   "estado": "ok",
+   "detalle": ""
+  },
   "NORM_X": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "NOT_NULL": {
    "estado": "ok",
    "detalle": ""
   },
@@ -183,6 +263,10 @@
    "estado": "ok",
    "detalle": ""
   },
+  "RE_TRIGR": {
+   "estado": "ok",
+   "detalle": ""
+  },
   "ROL": {
    "estado": "ok",
    "detalle": ""
@@ -199,6 +283,10 @@
    "estado": "ok",
    "detalle": ""
   },
+  "RUNTIME": {
+   "estado": "ok",
+   "detalle": ""
+  },
   "R_TRIG": {
    "estado": "ok",
    "detalle": ""
@@ -207,7 +295,19 @@
    "estado": "ok",
    "detalle": ""
   },
+  "SCATTER": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "SCATTER_BLK": {
+   "estado": "ok",
+   "detalle": ""
+  },
   "SEL": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "SERIALIZE": {
    "estado": "ok",
    "detalle": ""
   },
@@ -236,6 +336,10 @@
    "detalle": ""
   },
   "SR": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "STP": {
    "estado": "ok",
    "detalle": ""
   },
@@ -276,6 +380,18 @@
    "detalle": ""
   },
   "UMOVE_BLK": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "UPPER_BOUND": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "VARIANT_GET": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "VARIANT_PUT": {
    "estado": "ok",
    "detalle": ""
   },
@@ -337,6 +453,10 @@
    "estado": "ok",
    "detalle": ""
   },
+  "caja_libre_con_eno": {
+   "estado": "ok",
+   "detalle": ""
+  },
   "cajas_en_serie": {
    "estado": "ok",
    "detalle": ""
@@ -382,6 +502,18 @@
    "detalle": ""
   },
   "retornos": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "salto_por_comparacion": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "salto_por_comparacion_real": {
+   "estado": "ok",
+   "detalle": ""
+  },
+  "salto_por_lista": {
    "estado": "ok",
    "detalle": ""
   },

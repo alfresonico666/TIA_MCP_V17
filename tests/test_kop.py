@@ -98,7 +98,11 @@ def test_fc_lleva_ret_val(validador):
     ({"paralelo": [{"bobina": "#A"}, {"contacto": "#B"}]}, "no pueden terminar en bobina"),
     ([{"derivar": [{"bobina": "#A"}, {"bobina": "#B"}]}, {"contacto": "#C"}], "deben ir al final"),
     ({"caja": "NO_EXISTE"}, "no está en el catálogo"),
-    ({"caja": "JMP_LIST"}, "usar CASE en SCL"),
+    ({"caja": "JMP_LIST"}, "no es una caja.*saltar_lista"),
+    ({"saltar_lista": "#Paso", "destinos": ["UNA"]}, "al menos 2 etiquetas"),
+    ({"saltar_segun": "#N", "casos": [["==", "1", "A"]], "si_no": "FIN"}, "al menos 2 casos"),
+    ({"saltar_segun": "#N", "casos": [["~", "1", "A"], ["==", "2", "B"]], "si_no": "FIN"}, "Comparador no válido"),
+    ({"saltar_segun": "#N", "casos": [["==", "1", "A"], ["==", "2", "B"]]}, "incompleto"),
     ({"contacto": "#Vec[1"}, "mal formado"),
     ({"caja": "CALCULATE", "entradas": {"in1": "#A", "in2": "#B"}}, "falta `ecuacion`"),
     ({"caja": "ADD", "ecuacion": "IN1", "entradas": {"in1": "#A"}}, "no lleva `ecuacion`"),
@@ -206,6 +210,63 @@ def test_caja_libre_para_instrucciones_de_libreria(validador):
     assert len(list(raiz.iter("{*}OpenCon"))) == 0  # solo se cablean los pines que se indican
 
 
+@pytest.mark.parametrize("caja, parte, esperado", [
+    ({"caja": "IS_NULL", "entradas": {"operand": "#Dato"}},
+     "IS_NULL", '<TemplateValue Name="var_type" Type="Type">Variant</TemplateValue>'),
+    ({"caja": "EQ_Type", "entradas": {"in1": "#Dato", "in2": "#Modelo"}},
+     "EQ_Type", '<TemplateValue Name="in2_type" Type="Type">Variant</TemplateValue>'),
+    ({"caja": "GATHER", "entradas": {"IN": "#Bits"}, "salidas": {"OUT": "#Byte"}},
+     "GATHER", '<Part Name="GATHER" Version="1.2" UId="21" DisabledENO="false">'),
+    ({"caja": "GATHER_BLK", "plantillas": {"dest_type": "DWord"}, "entradas": {"IN": "#Bits[0]", "COUNT_OUT": "2"},
+      "salidas": {"OUT": "#Palabras[0]"}},
+     "GATHER_BLK", '<ConstantType>UInt</ConstantType><ConstantValue>2</ConstantValue>'),
+    ({"caja": "SERIALIZE", "entradas": {"SRC_VARIABLE": "#Dato", "POS": "#Pos"}, "salidas": {"DEST_ARRAY": "#Bytes"}},
+     "Serialize", '<Part Name="Serialize" Version="2.2" UId="21">'),
+    ({"caja": "VARIANT_PUT", "entradas": {"src": "#Valor", "dst": "#Destino"}},
+     "VariantPut", '<TemplateValue Name="dst_type" Type="Type">Variant</TemplateValue>'),
+    ({"caja": "GET_ERROR", "salidas": {"error": "#Error"}}, "GetError", '<Part Name="GetError" UId="21" />'),
+    ({"caja": "RUNTIME", "entradas": {"mem": "#Inicio"}, "salidas": {"ret_val": "#Segundos"}},
+     "Runtime", '<Part Name="Runtime" UId="21" />'),
+    ({"caja": "STP"}, "STP", '<Part Name="STP" Version="1.0" UId="21" />'),
+])
+def test_cajas_de_variant_arreglos_y_control(validador, caja, parte, esperado):
+    """Formatos confirmados importando y compilando en TIA V17 (scripts/banco_instrucciones.py)."""
+    xml = flgnet(nodo([caja] + ([] if cat.definicion(caja["caja"]).flujo_salida is None else [{"bobina": "#Ok"}])))
+    assert validador.errores(f"<Document>{xml}</Document>") == []
+    partes, _, _ = _partes(xml)
+    assert parte in partes and esperado in xml
+
+
+def test_variant_put_lleva_el_destino_como_entrada():
+    assert cat.definicion("VARIANT_PUT").entradas == ("src", "dst") and not cat.definicion("VARIANT_PUT").salidas
+    with pytest.raises(EntradaInvalida, match="desconocidas"):
+        flgnet(nodo({"caja": "VARIANT_PUT", "entradas": {"src": "#A"}, "salidas": {"dst": "#B"}}))
+
+
+def test_caja_libre_puede_pedir_eno_escrito():
+    libre = {"caja_libre": {"parte": "GATHER", "version": "1.2"}, "entradas": {"IN": "#Bits"}}
+    assert "DisabledENO" not in flgnet(nodo([libre]))
+    assert 'DisabledENO="false"' in flgnet(nodo([{**libre, "eno": True}]))
+
+
+def test_lector_lee_un_tipo_de_datos_como_operando():
+    red = ('<FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4"><Parts>'
+           '<Access Scope="LocalVariable" UId="21"><Symbol><Component Name="Db" /></Symbol></Access>'
+           '<Access Scope="SystemType" UId="22"><DataType>IEC_TIMER</DataType></Access>'
+           '<Access Scope="LocalVariable" UId="23"><Symbol><Component Name="Ok" /></Symbol></Access>'
+           '<Part Name="EQ_TypeOfDB" UId="24" /><Part Name="Coil" UId="25" /></Parts><Wires>'
+           '<Wire UId="26"><Powerrail /><NameCon UId="24" Name="pre" /></Wire>'
+           '<Wire UId="27"><IdentCon UId="21" /><NameCon UId="24" Name="in1" /></Wire>'
+           '<Wire UId="28"><IdentCon UId="22" /><NameCon UId="24" Name="in2" /></Wire>'
+           '<Wire UId="29"><NameCon UId="24" Name="out" /><NameCon UId="25" Name="in" /></Wire>'
+           '<Wire UId="30"><IdentCon UId="23" /><NameCon UId="25" Name="operand" /></Wire></Wires></FlgNet>')
+    xml = documento(bloque_desde_json(_red_json([{"contacto": "#A"}, {"bobina": "#Ok"}])))
+    xml = xml[:xml.index("<FlgNet")] + red + xml[xml.index("</FlgNet>") + 9:]
+    bloque = leer_bloque(xml)
+    assert bloque.redes[0].sentencias[0] == "EQ_TypeOfDB(pre:=1, in1:=#Db, in2:=IEC_TIMER)"
+    assert "IEC_TIMER" not in {u.operando for u in bloque.usos}
+
+
 def test_lector_entiende_rangos(validador):
     bloque = _generar_y_leer(_red_json([{"caja": "IN_RANGE", "entradas": {"min": "0", "in": "#T", "max": "100"}},
                                         {"bobina": "#Ok"}]), validador)
@@ -228,8 +289,43 @@ def test_saltos_etiquetas_y_retornos(validador):
                           ["ETIQUETA FIN:", "#M := #D"]]
 
 
+def test_salto_por_lista_y_por_comparacion(validador):
+    datos = _red_json([{"contacto": "#A"}, {"saltar_lista": "#Paso", "destinos": ["P0", "P1"]}])
+    datos["redes"] += [
+        {"titulo": "", "logica": [{"saltar_segun": "#Nivel", "tipo": "Int", "si_no": "P1",
+                                   "casos": [["==", "0", "P0"], [">", "#Maximo", "P1"]]}]},
+        {"titulo": "", "etiqueta": "P0", "logica": [{"contacto": "#B"}, {"bobina": "#M"}]},
+        {"titulo": "", "etiqueta": "P1", "logica": [{"contacto": "#C"}, {"bobina": "#N"}]}]
+    xml = documento(bloque_desde_json(datos))
+    assert validador.errores(xml) == []
+    # Formato que TIA V17 importa y compila: salidas destN (y else) cableadas a una etiqueta; la comparación de
+    # cada caso es una plantilla de tipo Operation.
+    assert '<Part Name="JmpList" UId="23"><TemplateValue Name="Card" Type="Cardinality">2</TemplateValue></Part>' in xml
+    assert ('<TemplateValue Name="CASE0" Type="Operation">EQ</TemplateValue>'
+            '<TemplateValue Name="CASE1" Type="Operation">GT</TemplateValue>'
+            '<TemplateValue Name="SrcType" Type="Type">Int</TemplateValue>') in xml
+    partes, cables, red = _partes(xml[xml.index("<FlgNet"):xml.index("</FlgNet>") + 9])
+    uid = partes["JmpList"].get("UId")
+    etiquetas = {a.get("UId") for a in red.iter("{*}Access") if a.get("Scope") == "Label"}
+    destinos = [w for w in cables if w[0].get("UId") == uid and w[0].get("Name", "").startswith("dest")]
+    assert len(destinos) == 2 and len(etiquetas) == 2
+    assert all(w[1].tag.endswith("IdentCon") and w[1].get("UId") in etiquetas for w in destinos)
+    sentencias = [r.sentencias for r in leer_bloque(xml).redes]
+    assert sentencias[:2] == [["JMP_LIST #Paso -> P0, P1  SI #A"],
+                              ["SWITCH #Nivel: == 0 -> P0; > #Maximo -> P1; si no -> P1  SI 1"]]
+    usos = {(u.operando, u.acceso) for u in leer_bloque(xml).usos}
+    assert {("#Paso", Acceso.LECTURA), ("#Nivel", Acceso.LECTURA), ("#Maximo", Acceso.LECTURA)} <= usos
+    assert not any(operando in ("P0", "P1") for operando, _ in usos)        # una etiqueta no es una variable
+
+
 @pytest.mark.parametrize("redes, mensaje", [
     ([{"logica": [{"saltar": "NO_EXISTE"}]}], "ninguna red declara"),
+    ([{"logica": [{"saltar_lista": "#P", "destinos": ["A", "NO_EXISTE"]}]},
+      {"etiqueta": "A", "logica": [{"bobina": "#X"}]}], "ninguna red declara"),
+    ([{"logica": [{"saltar_segun": "#P", "casos": [["==", "1", "A"], [">", "5", "A"]], "si_no": "NO_EXISTE"}]},
+      {"etiqueta": "A", "logica": [{"bobina": "#X"}]}], "ninguna red declara"),
+    ([{"logica": [{"saltar_lista": "#P", "destinos": ["A", "A"]}, {"bobina": "#X"}]},
+      {"etiqueta": "A", "logica": [{"bobina": "#X"}]}], "deben ir al final"),
     ([{"logica": [{"saltar": "A"}]}, {"etiqueta": "A", "logica": [{"bobina": "#X"}]},
       {"etiqueta": "A", "logica": [{"bobina": "#Y"}]}], "repetidas"),
     ([{"etiqueta": "con espacio", "logica": [{"bobina": "#X"}]}], "no válida"),
@@ -264,4 +360,4 @@ def test_catalogo_coherente_con_la_verificacion():
     verificadas = cat._verificacion()
     assert set(verificadas) <= set(cat.CATALOGO), "el JSON de verificación tiene instrucciones que ya no existen"
     assert cat.estado_verificacion("TON") == "ok" and cat.estado_verificacion("conv") == "ok"
-    assert "usar CASE" in cat.ayuda_instruccion("SWITCH")
+    assert "saltar_segun" in cat.ayuda_instruccion("SWITCH") and "saltar_lista" in cat.ayuda_instruccion("jmp_list")

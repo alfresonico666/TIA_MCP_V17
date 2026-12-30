@@ -28,7 +28,7 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
           con declaración, tipo y descripción (leídos de la ayuda instalada de TIA), la llamada en SCL, la caja
           para crear_kop y si está verificada en TIA V17.
         - catalogo_kop: cajas que genera crear_kop, por `familia` (bits, temporizadores, contadores, comparacion,
-          matematicas, transferencia, conversion, logica_palabras, desplazamiento, regulacion).
+          matematicas, transferencia, conversion, logica_palabras, desplazamiento, control_programa, regulacion).
         """
         def ejecutar():
             if action == "catalogo_kop":

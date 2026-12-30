@@ -96,6 +96,19 @@ Tag git + GitHub Release `vN_DescripcionSinEspaciosNiAcentos` (ej. `v1_ServidorM
   `SBitfield`/`RBitfield` con flujo por `en`, MIN/MAX/LIMIT/SEL = plantilla `value_type`, DECO = `value_type` +
   `return_type`, ENCO = `src_type`, saltos = pin `label` + `<Labels><LabelDeclaration>` en la red destino,
   bobinas CoilTON/TP/TOF/TONR = `time_type` + pines `operand`/`value`, PtCoil = `operand`/`pt`.
+- Cajas de v15, con el formato que aceptó TIA: `IS_NULL` / `NOT_NULL` / `IS_ARRAY` (flujo `pre` → `out`, entrada
+  `operand`, plantilla `var_type` = Variant); `EQ_Type` / `NE_Type` / `EQ_ElemType` / `NE_ElemType` (`in1`, `in2`,
+  plantillas `in1_type` + `in2_type` = Variant; `in2` es una variable del tipo a comparar: un nombre de tipo da
+  'Tag "Int" not defined'); `EQ_TypeOfDB` / `NE_TypeOfDB` (`in1_type` = DB_ANY, `in2_type` = Int; `in2` es un tipo
+  de sistema y va como `<Access Scope="SystemType">`); `GetError` (salida `error`), `GetErrorID` (`id`), `Runtime`
+  (`mem` → `ret_val`); `GATHER` / `SCATTER` y sus `_BLK` llevan `DisabledENO="false"` escrito y plantillas
+  `src_type` + `dest_type` (las `_BLK`, además `count_type` = UInt); `Serialize` / `Deserialize` 2.2 (`src_type` +
+  `dest_type` = Variant); `VariantGet` / `VariantPut` (`src_type` + `dst_type`; en VariantPut `dst` es entrada);
+  `FieldRead` / `FieldWrite` (`SrcType`).
+- Saltos múltiples: `JmpList` = pin `k`, plantilla `Card`, salidas `dest0..N` hacia `<Access Scope="Label">`.
+  `Switch` = `k`, `case0..N`, `dest0..N` y `else` (obligatoria), plantillas `Card`, `CASEn` (`Type="Operation"`:
+  EQ, NE, GT, GE, LT, LE) y `SrcType`. Los dos piden al menos 2 salidas ("At least two non-Boolean inputs are
+  necessary").
 - Operaciones básicas: sin `Version`, `DisabledENO="true"` como las inserta TIA (SEL/MUX/DEMUX no lo admiten) y
   pines sin usar sin cable; las de librería llevan `<OpenCon>` en los pines de datos libres.
 - Literales hexadecimales (`16#FF`) van como `LiteralConstant` con tipo Byte/Word/DWord, no como `TypedConstant`.
@@ -152,11 +165,15 @@ Tag git + GitHub Release `vN_DescripcionSinEspaciosNiAcentos` (ej. `v1_ServidorM
 - KTP400 Basic: `6AV2 123-2DB03-0AX0/17.0.0.0`. Basic no admite por Openness: visor de alarmas ni popups.
 - Si el usuario tiene TIA abierto trabajando, conectar con `nueva_instancia=true` para no interferir.
 - Online: el estado está en el servicio `OnlineProvider` de un ítem del dispositivo (`Offline`, `Connecting`,
-  `Online`, `Incompatible`, `NotReachable`, `Protected`, `Disconnecting`); comprobado `Offline` sin PLC y la lista
-  de instancias (`TiaPortal.GetProcesses`). **Falta con el usuario en línea**: los demás estados y
+  `Online`, `Incompatible`, `NotReachable`, `Protected`, `Disconnecting`). Comprobados con un S7-1211C real y el
+  usuario en línea: `Online`, `Offline`, la lista de instancias (`TiaPortal.GetProcesses`) y
   `PlcSoftware.CompareToOnline()` (árbol de `CompareResultElement`: `LeftName`, `RightName`, `ComparisonResult`,
-  `DetailedInformation`, `Elements`). Openness no da valores en vivo ni el búfer de diagnóstico: para eso está la
-  captura de la ventana (`openness/ventana.py`, PrintWindow; no usa Openness; comprobada con una ventana de TIA).
+  `DetailedInformation`, `Elements`) con el programa recién cargado, sin diferencias. **Falta**: verlo con
+  diferencias y los estados `NotReachable`, `Protected` e `Incompatible`. Openness no da valores en vivo ni el
+  búfer de diagnóstico: para eso está la captura de la ventana (`openness/ventana.py`, PrintWindow; no usa
+  Openness). TIA no se adapta a la escala de pantalla de Windows: la ventana se mide con su mismo contexto de DPI
+  (`SetThreadDpiAwarenessContext`); medida en píxeles reales, la imagen sale con el dibujo en una esquina y el
+  resto en negro.
 - Un TIA iniciado **con interfaz** no se cierra con `Dispose()`: la ventana queda abierta (sin interfaz sí se
   cierra). `desconectar` lo dice, y el banco que usa `--interfaz` cierra el suyo por su PID.
 - Tablas de observación: `PlcSoftware.WatchAndForceTableGroup.WatchTables`; las propiedades de una entrada

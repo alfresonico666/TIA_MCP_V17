@@ -11,6 +11,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 from ...errores import EntradaInvalida
 from .elementos import (
+    OPERACIONES_SALTO,
     SECCIONES_FB,
     SECCIONES_FC,
     SECCIONES_OB,
@@ -28,6 +29,8 @@ from .elementos import (
     Red,
     Retorno,
     Salto,
+    SaltoLista,
+    SaltoSegun,
     Serie,
     Variable,
 )
@@ -109,6 +112,7 @@ class _ConstructorRed:
             Comparacion: self._comparacion, Caja: self._caja, LlamadaBloque: self._llamada,
             Serie: self._serie, Paralelo: self._paralelo, Negacion: self._negacion, Derivacion: self._derivacion,
             BobinaTemporizador: self._bobina_temporizador, Salto: self._salto, Retorno: self._retorno,
+            SaltoLista: self._salto_lista, SaltoSegun: self._salto_segun,
         }
         emisor = emisores.get(type(elemento))
         if emisor is None:
@@ -151,12 +155,42 @@ class _ConstructorRed:
         self._entrada_desde(b.tiempo, uid, "pt" if b.tipo == "PT" else "value", "Time")
         return self._flujo_bobina(entrada, uid)
 
+    def _etiqueta_de_salto(self, nombre: str) -> tuple:
+        uid = self._nuevo_uid()
+        self._accesos.append(f'<Access Scope="Label" UId="{uid}"><Label Name="{nombre}" /></Access>')
+        return ("ident", uid)
+
     def _salto(self, s: Salto, entrada: tuple) -> None:
-        uid_etiqueta, uid = self._nuevo_uid(), self._nuevo_uid()
-        self._accesos.append(f'<Access Scope="Label" UId="{uid_etiqueta}"><Label Name="{s.etiqueta}" /></Access>')
+        etiqueta, uid = self._etiqueta_de_salto(s.etiqueta), self._nuevo_uid()
         self._pieza(uid, "JumpNot" if s.si_no else "Jump")
-        self._conectar(("ident", uid_etiqueta), ("name", uid, "label"))
+        self._conectar(etiqueta, ("name", uid, "label"))
         self._flujo(entrada, uid, "in", None)
+
+    def _salto_lista(self, s: SaltoLista, entrada: tuple) -> None:
+        """JMP_LIST: las salidas dest0..destN van cada una a su etiqueta (TIA las exige todas conectadas)."""
+        uid = self._nuevo_uid()
+        self._pieza(uid, "JmpList", f'<TemplateValue Name="Card" Type="Cardinality">{len(s.destinos)}</TemplateValue>')
+        self._flujo(entrada, uid, "en", None)
+        self._entrada_desde(s.indice, uid, "k", "UInt")
+        for n, etiqueta in enumerate(s.destinos):
+            self._conectar(("name", uid, f"dest{n}"), self._etiqueta_de_salto(etiqueta))
+
+    def _salto_segun(self, s: SaltoSegun, entrada: tuple) -> None:
+        """SWITCH: cada caso es una comparación (plantilla CASEn de tipo Operation) con su valor y su etiqueta."""
+        uid = self._nuevo_uid()
+        operaciones = "".join(
+            f'<TemplateValue Name="CASE{n}" Type="Operation">{OPERACIONES_SALTO[c.operador]}</TemplateValue>'
+            for n, c in enumerate(s.casos))
+        plantillas = (f'<TemplateValue Name="Card" Type="Cardinality">{len(s.casos)}</TemplateValue>{operaciones}'
+                      f'<TemplateValue Name="SrcType" Type="Type">{escape(s.tipo)}</TemplateValue>')
+        self._pieza(uid, "Switch", plantillas)
+        self._flujo(entrada, uid, "en", None)
+        self._entrada_desde(s.valor, uid, "k", s.tipo)
+        for n, caso in enumerate(s.casos):
+            self._entrada_desde(caso.valor, uid, f"case{n}", s.tipo)
+        for n, caso in enumerate(s.casos):
+            self._conectar(("name", uid, f"dest{n}"), self._etiqueta_de_salto(caso.etiqueta))
+        self._conectar(("name", uid, "else"), self._etiqueta_de_salto(s.si_no))
 
     def _retorno(self, r: Retorno, entrada: tuple) -> None:
         uid = self._nuevo_uid()
@@ -200,8 +234,11 @@ class _ConstructorRed:
                          for n, v in plantillas.items() if v != AUTO)
         hijos += "".join(f'<AutomaticTyped Name="{n}" />' for n, v in plantillas.items() if v == AUTO)
         version = caja.version or d.version
-        atributos = (f' Version="{version}"' if version else "") + f' UId="{uid}"' \
-            + (' DisabledENO="true"' if d.eno_desactivado and not caja.eno else "")
+        if d.eno_desactivado and not caja.eno:
+            eno = ' DisabledENO="true"'
+        else:      # GATHER y SCATTER lo exigen escrito; en una caja libre lo pide `"eno": true`
+            eno = ' DisabledENO="false"' if d.eno_explicito or (caja.libre and caja.eno) else ""
+        atributos = (f' Version="{version}"' if version else "") + f' UId="{uid}"' + eno
         self._pieza(uid, d.parte, hijos, atributos)
         salida = self._flujo(entrada, uid, d.flujo_entrada, d.flujo_salida)
         for pin, texto in caja.entradas.items():
@@ -307,7 +344,7 @@ def _cardinalidad(d: DefinicionCaja, caja: Caja) -> int:
 
 
 def _termina_en_salida(elemento) -> bool:
-    if isinstance(elemento, (Bobina, BobinaTemporizador, Derivacion, Salto, Retorno)):
+    if isinstance(elemento, (Bobina, BobinaTemporizador, Derivacion, Salto, SaltoLista, SaltoSegun, Retorno)):
         return True
     return isinstance(elemento, Serie) and _termina_en_salida(elemento.elementos[-1])
 

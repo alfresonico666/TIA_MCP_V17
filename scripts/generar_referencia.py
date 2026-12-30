@@ -21,7 +21,8 @@ from tia_mcp.simaticml.kop import instrucciones as cat
 FAMILIAS = {"bits": "Operaciones con bits", "temporizadores": "Temporizadores", "contadores": "Contadores",
             "comparacion": "Comparación", "matematicas": "Funciones matemáticas", "transferencia": "Transferencia",
             "conversion": "Conversión y escalado", "logica_palabras": "Lógica de palabras y selección",
-            "desplazamiento": "Desplazamiento y rotación", "regulacion": "Regulación"}
+            "desplazamiento": "Desplazamiento y rotación", "control_programa": "Control del programa",
+            "regulacion": "Regulación"}
 PALETAS = {"basicas": "Instrucciones básicas", "extendidas": "Instrucciones avanzadas", "tecnologia": "Tecnología",
            "comunicacion": "Comunicación", "opcionales": "Paquetes opcionales"}
 ESTADOS = {"ok": "sí", "falla": "NO (usar SCL)", "sin_probar": "sin banco"}
@@ -78,8 +79,10 @@ def referencia_kop() -> str:
                "|---|---|---|"]
     lineas += [f"| `{nodo}` | {descripcion} | `{ejemplo}` |"
                for nodo, (descripcion, ejemplo, _) in cat.ELEMENTOS_BASICOS.items()]
-    lineas += ["", "## Instrucciones básicas que no se generan en KOP", "", "| Instrucción | Qué usar |", "|---|---|"]
-    lineas += [f"| {nombre} | {motivo} |" for nombre, motivo in sorted(cat.MEJOR_EN_SCL.items())]
+    if cat.MEJOR_EN_SCL:
+        lineas += ["", "## Instrucciones básicas que no se generan en KOP", "", "| Instrucción | Qué usar |",
+                   "|---|---|"]
+        lineas += [f"| {nombre} | {motivo} |" for nombre, motivo in sorted(cat.MEJOR_EN_SCL.items())]
     return "\n".join(lineas) + "\n"
 
 

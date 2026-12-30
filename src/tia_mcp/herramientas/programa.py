@@ -32,6 +32,9 @@ NODO (lista = serie):
  {"bobina_flanco": "P", "operando": "#Pulso", "memoria": "#Pulso_Mem"} {"reset_temporizador": "#T_Arranque"}
  {"bobina_temporizador": "TON", "instancia": "#T_Arranque", "tiempo": "T#5s"}   (TP, TON, TOF, TONR o PT)
  {"saltar": "FIN"} {"saltar_si_no": "FIN"}  (la red destino lleva "etiqueta": "FIN")  {"retornar": true}
+ {"saltar_lista": "#Paso", "destinos": ["P0", "P1", "P2"]}   (JMP_LIST: #Paso = 0 salta a P0, 1 a P1...)
+ {"saltar_segun": "#Nivel", "tipo": "Int", "casos": [["==", "0", "VACIO"], [">", "90", "LLENO"]],
+  "si_no": "NORMAL"}   (SWITCH: salta a la etiqueta del primer caso que se cumple; si ninguno, a `si_no`)
  {"comparar": ["#Nivel", ">", "50"], "tipo": "Int"}
  {"caja": "TON", "instancia": "#T_Arranque", "entradas": {"PT": "T#5s"}, "salidas": {"ET": "#Tiempo"}}
  {"caja": "ADD", "entradas": {"in1": "#A", "in2": "#B", "in3": "5"}, "salidas": {"out": "#Suma"}}  (tipo Auto)

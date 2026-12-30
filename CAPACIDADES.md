@@ -7,8 +7,8 @@ Leyenda: ✅ disponible y probado en TIA real · ⏳ implementado, falta su prue
 > Todo trabaja sobre **copias** de proyectos y **offline**. El MCP **nunca** descarga a un PLC, ni se conecta a
 > uno, ni escribe o fuerza valores, ni cambia RUN/STOP: eso lo hace siempre una persona desde TIA Portal.
 > Cuando el usuario ya está en línea con su TIA, el MCP puede **mirar** (estado, comparación, captura): sección 11.
-> Lo único que se escribe en un equipo real es su **nombre de dispositivo PROFINET**, con la MAC confirmada y nunca
-> en un CPU: sección 13.
+> Lo único que se escribe en un equipo real es su **nombre de dispositivo PROFINET** y su **dirección IP**, con la
+> MAC confirmada y nunca en un CPU: sección 13.
 
 ## 1. Sesión y proyecto — `tia_sesion`, `tia_proyecto`
 
@@ -82,20 +82,22 @@ está escrito y **pendiente de ejecutar** (ver la lista del final).
 | KOP · Bits: F_TRIG, N_TRIG, P_TRIG, RESET_BF, RS, R_TRIG, SET_BF, SR | ✅ |  |
 | KOP · Temporizadores: TOF, TON, TONR, TP | ✅ |  |
 | KOP · Contadores: CTD, CTU, CTUD | ✅ |  |
-| KOP · Comparación: IN_RANGE, NOT_OK, OK, OUT_RANGE | ✅ |  |
+| KOP · Comparación: IN_RANGE, NOT_OK, OK, OUT_RANGE; de tipo y de puntero: EQ_TYPE, NE_TYPE, EQ_ELEMTYPE, NE_ELEMTYPE, EQ_TYPEOFDB, NE_TYPEOFDB, IS_NULL, NOT_NULL, IS_ARRAY | ✅ | En las de tipo, `in2` es una variable del tipo con el que se compara (un nombre de tipo como `Int` no vale en KOP); en `EQ_TYPEOFDB` / `NE_TYPEOFDB`, el nombre de un tipo de sistema (`IEC_TIMER`) |
 | KOP · Matemáticas: ABS, ACOS, ADD, ASIN, ATAN, CALCULATE, COS, DEC, DIV, EXP, EXPT, FRAC, INC, LIMIT, LN, MAX, MIN, MOD, MUL, NEG, SIN, SQR, SQRT, SUB, TAN | ✅ |  |
-| KOP · Transferencia: FILL_BLK, MOVE, MOVE_BLK, SWAP, UFILL_BLK, UMOVE_BLK | ✅ |  |
+| KOP · Transferencia: FILL_BLK, MOVE, MOVE_BLK, SWAP, UFILL_BLK, UMOVE_BLK; con Variant y arreglos: MOVE_BLK_VARIANT, SERIALIZE, DESERIALIZE, VARIANT_GET, VARIANT_PUT, COUNT_OF_ELEMENTS, LOWER_BOUND, UPPER_BOUND, FIELDREAD, FIELDWRITE; bits ↔ palabra: GATHER, SCATTER, GATHER_BLK, SCATTER_BLK | ✅ | Las de Variant y serializar antes se dejaban a SCL; desde v15 se generan con el formato que exporta TIA |
 | KOP · Conversión: CEIL, CONVERT, FLOOR, NORM_X, ROUND, SCALE_X, TRUNC | ✅ |  |
 | KOP · Lógica de palabras: AND, DECO, DEMUX, ENCO, INV, MUX, OR, SEL, XOR | ✅ |  |
 | KOP · Desplazamiento y rotación: ROL, ROR, SHL, SHR | ✅ |  |
 | KOP · Regulación: PID_COMPACT | 🧪 | Sin banco automático: PID_COMPACT (necesita su objeto tecnológico) |
 | KOP · Bobinas de temporizador TP / TON / TOF / TONR, **RT** (reset) y **PT** (cargar tiempo) | ✅ | |
 | KOP · Control del programa: **JMP, JMPN, LABEL, RET** (con valor TRUE / FALSE / operando) | ✅ | Etiqueta por red; se comprueba que el destino exista |
+| KOP · Saltos múltiples: **JMP_LIST** (`saltar_lista`: salta a la etiqueta que ocupa el lugar del índice) y **SWITCH** (`saltar_segun`: un comparador por caso y la etiqueta `si_no`) | ✅ | TIA exige al menos 2 salidas ("At least two non-Boolean inputs are necessary"): con menos, la herramienta lo dice antes de importar. El lector los devuelve como texto. En FUP se generan igual, pero ahí están sin comprobar (⏳) |
+| KOP · Control del programa (cajas): RE_TRIGR, STP, ENDIS_PW, GET_ERROR, GET_ERR_ID, RUNTIME | ✅ |  |
 | KOP · Operandos: **arreglos** con índice constante o variable, **bit de palabra** (`#W.%X0`), constantes locales y de usuario, hexadecimales, tiempos, DB, direcciones absolutas | ✅ | |
 | KOP · `ENO` como lo inserta TIA (sin evaluar en operaciones básicas; `"eno": true` lo activa) y tipo automático | ✅ | |
 | KOP · **Cualquier otra instrucción de librería** con `caja_libre` (parte, versión, pines) | ✅ | Probado con RD_SYS_T; los pines salen de `tia_instrucciones` o de la ayuda de TIA |
 | KOP · llamadas a FB (con instancia) y FC, con tipos leídos de TIA | ✅ | |
-| KOP · JMP_LIST, SWITCH, SERIALIZE, DESERIALIZE, VARIANT_*, MOVE_BLK_VARIANT | ❌ | Por diseño: en SCL son más claras (CASE, acceso directo); la herramienta lo indica |
+| KOP · **Paleta básica completa**: las 128 instrucciones básicas de S7-1200 que existen en KOP | ✅ | 99 cajas del catálogo y 29 como elementos de red (contactos, bobinas, flancos, comparadores, saltos, bobinas de temporizador). Comparado con la paleta que instala TIA. Las avanzadas, de tecnología y de comunicación van con `caja_libre` o en SCL (sección 3.1) |
 | **Máquinas de estados Moore / Mealy** → FB en KOP (comparadores + MOVE), FUP o SCL (CASE) + diagrama Mermaid | ✅ | `crear_maquina_estados`; un salto por ciclo; prioridad = orden de las transiciones; set/reset como banderas |
 | Programación por **banderas** (S/R, retenciones) | ✅ | Con `crear_kop` (set/reset/contactos) |
 | **Importar SCL** (FB, FC, OB, DB, varios bloques a la vez) | ✅ | Con verificación previa que dice la línea de cada fallo: bloque, sección `VAR` / `STRUCT` o estructura de control sin cerrar o mal anidada, `END_…` que sobra, paréntesis y corchetes sin pareja, comentario `(*` sin terminar, acentos en identificadores. No cuentan como código los textos, los comentarios, los nombres de variable ni el texto libre de `REGION`, `END_REGION` y `TITLE` |
@@ -112,8 +114,9 @@ está escrito y **pendiente de ejecutar** (ver la lista del final).
 
 **Verificación en TIA real.** `scripts/banco_instrucciones.py` genera un bloque por instrucción y por elemento, lo
 importa en una instancia propia de TIA Portal V17 (CPU 1214C, firmware 4.5), lo compila y guarda el resultado en
-`src/tia_mcp/simaticml/kop/verificacion_v17.json`. Estado actual: **70 de 71 cajas** y **28 de 28 casos de
-elementos** importan y compilan con 0 errores. La marca "verificado" de cada ficha sale de ese archivo, y una prueba
+`src/tia_mcp/simaticml/kop/verificacion_v17.json`. Estado actual: **99 de 100 cajas** (la que falta, PID_COMPACT,
+necesita su objeto tecnológico y no entra en el banco) y **32 de 32 casos de elementos** importan y compilan con 0
+errores. La marca "verificado" de cada ficha sale de ese archivo, y una prueba
 automática falla si se agrega una caja sin pasarla por el banco. Los formatos se descubrieron con las respuestas de TIA al
 importar (nombre de instrucción inexistente, pin que no existe, plantilla que falta), no por suposición.
 
@@ -324,9 +327,9 @@ establece ni corta la conexión: si el PLC no está en línea, lo dice y no hace
 | Función | Estado | Notas |
 |---|---|---|
 | TIA Portal abiertos (`instancias`): PID, proyecto, cuál es del usuario y cuál del servidor | ✅ | |
-| **Estado de conexión** de cada PLC del proyecto del usuario (`estado`): en línea, offline, no alcanzable, protegido, incompatible | ⏳ | La 1.ª vez TIA pide permiso para Openness en la ventana del usuario. Comprobado sin conexión (`Offline`); los demás estados, con el usuario en línea |
-| **Comparar el proyecto con el PLC** (`comparar`): qué bloques difieren o faltan | ⏳ | Solo con el PLC ya en línea. Responde a "¿está cargado lo último?" |
-| **Captura PNG** de la ventana de TIA del usuario (`captura`) | ✅ | Para leer lo que Openness V17 no da: valores de una tabla de observación, una red con Observar, el búfer de diagnóstico. Solo esa ventana, nunca el resto de la pantalla. Comprobada con una ventana de TIA; con una tabla en línea y sus valores, con el usuario |
+| **Estado de conexión** de cada PLC del proyecto del usuario (`estado`): en línea, offline, no alcanzable, protegido, incompatible | ✅ | La 1.ª vez TIA pide permiso para Openness en la ventana del usuario. Comprobado con un S7-1211C real: `en línea` con el usuario conectado y `sin conexión` al desconectarse. Sin ver todavía: no alcanzable, protegido e incompatible |
+| **Comparar el proyecto con el PLC** (`comparar`): qué bloques difieren o faltan | 🧪 | Solo con el PLC ya en línea. Responde a "¿está cargado lo último?". Comprobado con el CPU real recién cargado (respuesta: el programa del proyecto y el del PLC son iguales). Falta verlo con un cambio sin cargar |
+| **Captura PNG** de la ventana de TIA del usuario (`captura`) | ✅ | Para leer lo que Openness V17 no da: valores de una tabla de observación, una red con Observar, el búfer de diagnóstico. Solo esa ventana, nunca el resto de la pantalla. Con la pantalla de Windows escalada (125 %, 150 %) sale completa y sin margen negro (v15). Comprobada con la ventana de TIA del usuario; con una tabla en línea y sus valores, falta |
 | Leer valores del CPU real por su servidor web | 🗺️ | **Requiere tu decisión**: hay que activar el servidor web del CPU, crear un usuario de solo lectura y cargarlo una vez. No se implementa hasta que lo autorices. PLCSIM V17 no tiene servidor web |
 | Poner en línea, cargar, forzar, modificar valores, RUN/STOP | ❌ | No existen y no se agregarán |
 
@@ -378,6 +381,7 @@ HMI
   comprobar el panel y el grupo PLC + panel llevados a un proyecto nuevo, y un KTP400 con conexión.
 
 PLC y proyecto
+- Comprobar en TIA los saltos `saltar_lista` y `saltar_segun` en FUP.
 - Eje de posicionamiento: elegir el generador de pulsos por parámetros para que el eje compile sin pasos manuales.
 - Sesión: reconectar sola cuando TIA se cierra, y `cerrar` / `desconectar` que no fallen si TIA ya no está.
 - Constantes de usuario: crearlas y editarlas.
@@ -402,6 +406,7 @@ PLC y proyecto
 | v12_Robustez | Respaldo automático del proyecto antes del primer cambio, bitácora de cambios por proyecto (`tia_proyecto bitacora`), protección de bloques y UDT que ya estaban (leer antes de escribir encima o borrar; aviso si cambiaron en TIA), y no perder cambios sin guardar al cerrar o desconectar |
 | v13_HmiCompleto | HMI de inicio a fin (sección 8.1): generador por prototipos, todas las funciones de sistema, lector a JSON, revisión de diseño, mapa, estilo, bloques de equipo y juego base, variables desde un DB, plantillas, y la herramienta nueva `tia_hmi_proyecto` (librería base, idiomas, textos, imágenes, avisos por Excel, captura del simulador). Dependencia nueva: `openpyxl`. Publicada sin pruebas propias ni prueba en TIA |
 | v14_VerificadoEnTia | Todo lo de v8 a v13 ejecutado contra TIA Portal V17 con bancos por herramientas (`scripts/tanda.py` los encadena; nuevo `scripts/banco_hmi.py`) y corregido lo que falló. Tablas de observación con el formato que acepta TIA, y sin recorrer las inconsistentes (cerraba TIA). HMI: funciones de sistema marcadas como comprobadas, inexistentes en un panel Basic o no válidas en un botón; el botón que abre su propia pantalla ya no sale como error en la revisión; campo de E/S sin eventos; una variable de cada tipo (los reales con su codificación; Time, Char y String como los guarda el panel); importar imagen; panel entero desde una copia maestra y `conectar_plc` a la subred que ya tiene el PLC. Errores de TIA con su causa completa. Al desconectar un TIA con ventana se avisa de que sigue abierto. Pruebas automáticas propias del HMI (`tests/test_hmi_completo.py`). `tia_dcp`: acción nueva `asignar_ip` (IP, máscara y router a un equipo real que no sea un CPU, como un panel nuevo; simulación por defecto y las mismas protecciones que el nombre); buscar, dar el nombre y dar la IP probados con un S7-1211C y un KTP400 Basic reales |
+| v15_PaletaKopYOnline | KOP: 29 cajas nuevas (comparación de tipos y de punteros, Variant, serializar, GATHER / SCATTER, límites de arreglo, FieldRead / FieldWrite, control del programa y tiempo de ejecución) y los saltos múltiples `JMP_LIST` y `SWITCH`. Con ellas se generan las 128 instrucciones básicas de S7-1200 que existen en KOP, todas importadas y compiladas en TIA V17 (99 cajas y 32 casos de elementos). El lector KOP entiende los saltos nuevos. `tia_online` probado con un S7-1211C real y el usuario en línea: estado en línea y sin conexión, comparación sin diferencias y captura de su ventana, que ya sale completa con la pantalla de Windows escalada |
 
 ## Pendiente de prueba en TIA real
 
@@ -414,8 +419,9 @@ Lo que sigue marcado con ⏳ está implementado y pasa las pruebas automáticas,
 
 | Versión | Qué falta probar | Cómo |
 |---|---|---|
-| v9 | `tia_online` con el PLC en línea: los estados que no son `Offline`, comparar (antes y después de cargar un cambio) y la captura de una tabla de observación con valores | El usuario abre su TIA, pone en línea (PLCSIM o CPU) y pide el diagnóstico |
+| v9 | `tia_online`: los estados no alcanzable, protegido e incompatible; comparar con un cambio sin cargar; y la captura de una tabla de observación con valores (el 2026-12-30 se comprobaron en línea, sin conexión y la comparación sin diferencias con un S7-1211C real) | El usuario abre su TIA, pone en línea (PLCSIM o CPU) y pide el diagnóstico con la tabla a la vista |
 | v10 | `tia_trace` con una medición real exportada de TIA (ajustar el lector a su formato exacto) | El usuario registra un Trace, lo exporta a CSV y se analiza |
 | v10 | `tia_dcp` con equipos reales: comparar con el proyecto y parpadear (buscar, dar el nombre y dar la IP ya se probaron el 2026-12-30) | Con el usuario y un equipo PROFINET, máquina detenida |
 | v12 | No cambiar ni cerrar un proyecto abierto en el TIA del usuario que tenga cambios suyos sin guardar | Con el TIA del usuario abierto en una copia modificada |
+| v15 | `saltar_lista` (JMP_LIST) y `saltar_segun` (SWITCH) en FUP | Un caso en `scripts\banco_fup.py` |
 | v13 | Excel de avisos en el editor de TIA; captura del simulador del panel; librería base global llevada a un proyecto nuevo (panel y grupo PLC + panel); un tipo de objeto nuevo con `aprender_objetos` | Con el usuario: exporta una vez el Excel de avisos, arranca el simulador y prepara la librería base y el muestrario |

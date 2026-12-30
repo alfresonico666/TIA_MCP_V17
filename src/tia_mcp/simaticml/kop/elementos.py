@@ -8,7 +8,8 @@
     )
 
 Una bobina no cierra el escalón: pueden seguirle más bobinas en serie. Para varias salidas con
-condiciones distintas se usa Derivacion(rama1, rama2). Salto y Retorno sí cierran el escalón.
+condiciones distintas se usa Derivacion(rama1, rama2). Los saltos (Salto, SaltoLista, SaltoSegun) y Retorno sí
+cierran el escalón.
 """
 from __future__ import annotations
 
@@ -20,6 +21,8 @@ from ...errores import EntradaInvalida
 TIPOS_BOBINA = ("Coil", "SCoil", "RCoil", "PCoil", "NCoil", "ResetIECTimerCoil")
 TIPOS_BOBINA_TEMPORIZADOR = ("TP", "TON", "TOF", "TONR", "PT")
 _ETIQUETA = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_MINIMO_DE_SALIDAS = 2     # JMP_LIST y SWITCH nacen en TIA con dos salidas
+OPERACIONES_SALTO = {"==": "EQ", "=": "EQ", "<>": "NE", "!=": "NE", ">": "GT", ">=": "GE", "<": "LT", "<=": "LE"}
 
 
 @dataclass(frozen=True)
@@ -79,6 +82,47 @@ class Salto:
 
     def __post_init__(self) -> None:
         _exigir_etiqueta(self.etiqueta)
+
+
+@dataclass(frozen=True)
+class SaltoLista:
+    """JMP_LIST: salta a la etiqueta que ocupa el lugar `indice` (0, 1, 2...) en `destinos`; fuera de ella, sigue."""
+    indice: str
+    destinos: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if len(self.destinos) < _MINIMO_DE_SALIDAS:
+            raise EntradaInvalida("saltar_lista necesita al menos 2 etiquetas en `destinos` (para una sola, `saltar`).")
+        for etiqueta in self.destinos:
+            _exigir_etiqueta(etiqueta)
+
+
+@dataclass(frozen=True)
+class CasoSalto:
+    operador: str            # ==, <>, >, >=, <, <=
+    valor: str
+    etiqueta: str
+
+    def __post_init__(self) -> None:
+        if self.operador not in OPERACIONES_SALTO:
+            raise EntradaInvalida(f"Comparador no válido '{self.operador}'. Usa: {', '.join(OPERACIONES_SALTO)}.")
+        _exigir_etiqueta(self.etiqueta)
+
+
+@dataclass(frozen=True)
+class SaltoSegun:
+    """SWITCH: compara `valor` con cada caso, en orden, y salta a la etiqueta del primero que se cumple; si no se
+    cumple ninguno, a `si_no` (TIA exige esa salida conectada)."""
+    valor: str
+    casos: tuple[CasoSalto, ...]
+    si_no: str
+    tipo: str = "Int"
+
+    def __post_init__(self) -> None:
+        if len(self.casos) < _MINIMO_DE_SALIDAS:     # TIA: "At least two non-Boolean inputs are necessary"
+            raise EntradaInvalida("saltar_segun necesita al menos 2 casos [comparador, valor, etiqueta]; para uno "
+                                  "solo usa `comparar` y `saltar`.")
+        _exigir_etiqueta(self.si_no)
 
 
 @dataclass(frozen=True)
@@ -179,11 +223,16 @@ def _exigir_etiqueta(nombre: str) -> None:
         raise EntradaInvalida(f"Etiqueta de salto no válida: {nombre!r} (letras, números y _; sin espacios).")
 
 
-def saltos_de(logica) -> list[Salto]:
+def etiquetas_de_salto(logica) -> list[str]:
+    """Etiquetas a las que salta la lógica (JMP, JMPN, JMP_LIST y SWITCH)."""
     if isinstance(logica, Salto):
-        return [logica]
+        return [logica.etiqueta]
+    if isinstance(logica, SaltoLista):
+        return list(logica.destinos)
+    if isinstance(logica, SaltoSegun):
+        return [*(c.etiqueta for c in logica.casos), logica.si_no]
     hijos = getattr(logica, "elementos", None) or getattr(logica, "ramas", None) or []
-    return [s for hijo in hijos for s in saltos_de(hijo)]
+    return [e for hijo in hijos for e in etiquetas_de_salto(hijo)]
 
 
 @dataclass(frozen=True)
@@ -226,7 +275,7 @@ class DefinicionBloque:
         repetidas = sorted({e for e in etiquetas if etiquetas.count(e) > 1})
         if repetidas:
             raise EntradaInvalida(f"Etiquetas de salto repetidas: {', '.join(repetidas)}.")
-        sin_destino = sorted({s.etiqueta for r in self.redes for s in saltos_de(r.logica)} - set(etiquetas))
+        sin_destino = sorted({e for r in self.redes for e in etiquetas_de_salto(r.logica)} - set(etiquetas))
         if sin_destino:
             raise EntradaInvalida(f"Hay saltos a etiquetas que ninguna red declara: {', '.join(sin_destino)}. "
                                   'Marca la red destino con "etiqueta": "NOMBRE".')

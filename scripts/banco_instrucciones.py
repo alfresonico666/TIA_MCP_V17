@@ -42,6 +42,17 @@ ESTATICAS = [{"nombre": f"{p}{n}", "tipo": t} for t, p in PREFIJOS.items() for n
     {"nombre": "aInt", "tipo": "Array[0..9] of Int"}, {"nombre": "aInt2", "tipo": "Array[0..9] of Int"},
     {"nombre": "aBool", "tipo": "Array[0..15] of Bool"}]
 CONSTANTES = [{"nombre": "K_LIMITE", "tipo": "Int", "valor_inicial": "100"}]
+# Para las instrucciones de Variant, arreglos y errores: parámetros Variant y Array[*], y estáticas de otros tipos.
+PARAMETROS_VARIANT = {"Input": [{"nombre": "vIn", "tipo": "Variant"}],
+                      "InOut": [{"nombre": "vIO", "tipo": "Variant"}, {"nombre": "arrX", "tipo": "Array[*] of Int"}]}
+ESTATICAS_EXTRA = [{"nombre": "err", "tipo": "ErrorStruct"}, {"nombre": "dbAny", "tipo": "DB_ANY"},
+                   {"nombre": "bits8", "tipo": "Array[0..7] of Bool"},
+                   {"nombre": "aBool32", "tipo": "Array[0..31] of Bool"},
+                   {"nombre": "aWord", "tipo": "Array[0..3] of Word"},
+                   {"nombre": "aByte", "tipo": "Array[0..99] of Byte"}]
+_VARIANT, _VARIANT_INT = {"operand": "#vIn"}, {"in1": "#vIn", "in2": "#i1"}
+_TIPO_DB = {"in1": "#dbAny", "in2": "IEC_TIMER"}
+_LIMITE = {"entradas": {"arr": "#arrX", "dim": "1"}, "salidas": {"out": "#di4"}}
 
 # Operandos que no salen de la regla general (constantes obligatorias, arreglos...).
 ESPECIALES = {
@@ -52,7 +63,37 @@ ESPECIALES = {
     "FILL_BLK": {"entradas": {"in": "#i1", "count": "5"}, "salidas": {"out": "#aInt[0]"}},
     "UFILL_BLK": {"entradas": {"in": "#i1", "count": "5"}, "salidas": {"out": "#aInt[0]"}},
     "CALCULATE": {"ecuacion": "(IN1 + IN2) * IN1"},
+    "IS_NULL": {"entradas": _VARIANT}, "NOT_NULL": {"entradas": _VARIANT}, "IS_ARRAY": {"entradas": _VARIANT},
+    "EQ_TYPE": {"entradas": _VARIANT_INT}, "NE_TYPE": {"entradas": _VARIANT_INT},
+    "EQ_ELEMTYPE": {"entradas": _VARIANT_INT}, "NE_ELEMTYPE": {"entradas": _VARIANT_INT},
+    "EQ_TYPEOFDB": {"entradas": _TIPO_DB}, "NE_TYPEOFDB": {"entradas": _TIPO_DB},
+    "GET_ERROR": {"salidas": {"error": "#err"}},
+    "GET_ERR_ID": {"salidas": {"id": "#w4"}},
+    "RUNTIME": {"entradas": {"mem": "#lr1"}, "salidas": {"ret_val": "#lr4"}},
+    "ENDIS_PW": {"entradas": {"REQ": "#x2", "F_PWD": "#x3", "FULL_PWD": "#x3", "R_PWD": "#x3", "HMI_PWD": "#x3"},
+                 "salidas": {"F_PWD_ON": "#x4", "FULL_PWD_ON": "#x4", "R_PWD_ON": "#x5", "HMI_PWD_ON": "#x5",
+                             "Ret_Val": "#w4"}},
+    "GATHER": {"entradas": {"IN": "#bits8"}, "salidas": {"OUT": "#b4"}},
+    "SCATTER": {"entradas": {"IN": "#b1"}, "salidas": {"OUT": "#bits8"}},
+    "GATHER_BLK": {"entradas": {"IN": "#aBool32[0]", "COUNT_OUT": "2"}, "salidas": {"OUT": "#aWord[0]"}},
+    "SCATTER_BLK": {"entradas": {"IN": "#aWord[0]", "COUNT_IN": "2"}, "salidas": {"OUT": "#aBool32[0]"}},
+    "VARIANT_GET": {"entradas": {"src": "#vIn"}, "salidas": {"dst": "#i4"}},
+    "VARIANT_PUT": {"entradas": {"src": "#i1", "dst": "#vIO"}},
+    "COUNT_OF_ELEMENTS": {"entradas": {"in": "#vIn"}, "salidas": {"ret_val": "#udi4"}},
+    "LOWER_BOUND": _LIMITE, "UPPER_BOUND": _LIMITE,
+    "FIELDREAD": {"entradas": {"index": "#di1", "member": "#aInt[0]"}, "salidas": {"value": "#i4"}},
+    "FIELDWRITE": {"entradas": {"index": "#di1", "value": "#i1"}, "salidas": {"member": "#aInt[0]"}},
+    "SERIALIZE": {"entradas": {"SRC_VARIABLE": "#i1", "POS": "#di1"},
+                  "salidas": {"DEST_ARRAY": "#aByte", "Ret_Val": "#i4"}},
+    "DESERIALIZE": {"entradas": {"SRC_ARRAY": "#aByte", "POS": "#di1"},
+                    "salidas": {"DEST_VARIABLE": "#i2", "Ret_Val": "#i4"}},
+    "MOVE_BLK_VARIANT": {"entradas": {"SRC": "#aInt", "COUNT": "5", "SRC_INDEX": "0", "DEST_INDEX": "0"},
+                         "salidas": {"DEST": "#aInt2", "Ret_Val": "#i4"}},
 }
+CON_VARIANT = frozenset({"IS_NULL", "NOT_NULL", "IS_ARRAY", "EQ_TYPE", "NE_TYPE", "EQ_ELEMTYPE", "NE_ELEMTYPE",
+                         "EQ_TYPEOFDB", "NE_TYPEOFDB", "GET_ERROR", "GATHER", "SCATTER", "GATHER_BLK", "SCATTER_BLK",
+                         "VARIANT_GET", "VARIANT_PUT", "COUNT_OF_ELEMENTS", "LOWER_BOUND", "UPPER_BOUND",
+                         "SERIALIZE", "DESERIALIZE"})
 
 
 def _operando(tipo: str | None, indice: int) -> str:
@@ -77,11 +118,15 @@ def caso_de_catalogo(clave: str, completo: bool = True) -> dict:
     if "ecuacion" in especial:
         caja["ecuacion"] = especial["ecuacion"]
     logica = [{"contacto": "#x1"}, caja] + ([{"bobina": "#x6"}] if d.flujo_salida else [])
+    if clave in CON_VARIANT:
+        return _bloque(f"B_{clave}", logica, [*estaticas, *ESTATICAS_EXTRA], parametros=PARAMETROS_VARIANT)
     return _bloque(f"B_{clave}{'' if completo else '_min'}", logica, estaticas)
 
 
-def _bloque(nombre: str, logica, estaticas=None, tipo: str = "FB", constantes: bool = False) -> dict:
+def _bloque(nombre: str, logica, estaticas=None, tipo: str = "FB", constantes: bool = False,
+            parametros: dict | None = None) -> dict:
     interfaz = {"Static": estaticas or ESTATICAS} if tipo == "FB" else {"Temp": estaticas or ESTATICAS}
+    interfaz = {**(parametros or {}), **interfaz}
     if constantes:
         interfaz["Constant"] = CONSTANTES
     return {"tipo": tipo, "nombre": nombre, "titulo": nombre, "interfaz": interfaz,
@@ -156,12 +201,29 @@ def casos_de_elementos() -> dict[str, dict]:
             [{"bobina_temporizador": "PT", "instancia": "#tmr", "tiempo": "T#8s"}, {"bobina": "#x6"}]]}],
             [*ESTATICAS, *({"nombre": n, "tipo": "IEC_TIMER"} for n in ("tmr", "tmr2", "tmr3", "tmr4"))]),
         "saltos_y_etiqueta": [{"contacto": "#x1"}, {"saltar": "FIN"}],
+        "salto_por_lista": [{"contacto": "#x1"}, {"saltar_lista": "#ui1", "destinos": ["P0", "P1", "P0"]}],
+        "salto_por_comparacion": [{"contacto": "#x1"}, {"saltar_segun": "#i1", "tipo": "Int", "si_no": "P1", "casos": [
+            ["==", "5", "P0"], ["<>", "#i2", "P1"], [">", "10", "P0"], [">=", "20", "P1"], ["<", "-5", "P0"],
+            ["<=", "-20", "P1"]]}],
+        "salto_por_comparacion_real": [{"saltar_segun": "#r1", "tipo": "Real", "si_no": "P0",
+                                        "casos": [[">", "2.5", "P0"], ["<=", "#r2", "P1"]]}],
+        "caja_libre_con_eno": ([{"contacto": "#x1"},
+                                {"caja_libre": {"parte": "GATHER", "version": "1.2",
+                                                "plantillas": {"src_type": "Bool", "dest_type": "Byte"}},
+                                 "eno": True, "entradas": {"IN": "#bits8"}, "salidas": {"OUT": "#b4"}},
+                                {"bobina": "#x6"}], [*ESTATICAS, *ESTATICAS_EXTRA]),
         "retornos": [{"contacto": "#x1"}, {"retornar": True}],
     }
     resultado = {}
     for nombre, valor in casos.items():
-        logica, estaticas, constantes = (valor, None, False) if isinstance(valor, list) else (*valor, False)[:3]
-        resultado[nombre] = _bloque(f"E_{nombre}", logica, estaticas, constantes=bool(constantes))
+        logica, estaticas, constantes, parametros = (valor, None, False, None) if isinstance(valor, list) \
+            else (*valor, False, None)[:4]
+        resultado[nombre] = _bloque(f"E_{nombre}", logica, estaticas, constantes=bool(constantes),
+                                    parametros=parametros)
+    for nombre in ("salto_por_lista", "salto_por_comparacion", "salto_por_comparacion_real"):
+        resultado[nombre]["redes"] += [
+            {"titulo": "Destino 0", "etiqueta": "P0", "logica": [{"contacto": "#x2"}, {"bobina": "#x5"}]},
+            {"titulo": "Destino 1", "etiqueta": "P1", "logica": [{"contacto": "#x3"}, {"bobina": "#x6"}]}]
     saltos = resultado["saltos_y_etiqueta"]["redes"]
     saltos.append({"titulo": "Salto si no", "logica": [{"contacto": "#x2"}, {"saltar_si_no": "FIN"}]})
     saltos.append({"titulo": "Se salta", "logica": [{"contacto": "#x3"}, {"bobina": "#x5"}]})
@@ -408,7 +470,7 @@ def main() -> int:  # noqa: PLR0915 - guion de banco: un modo tras otro
         for clave in claves:
             banco.kop(clave, caso_de_catalogo(clave))
             d = cat.CATALOGO[clave]
-            if d.es_libreria and d.salidas:
+            if d.es_libreria and d.salidas and d.requiere_instancia:   # una función sin su salida no compila
                 banco.kop(f"{clave}_min", caso_de_catalogo(clave, completo=False))
         _guardar_json(banco, claves, list(elementos))
         banco.cerrar(guardar=True)

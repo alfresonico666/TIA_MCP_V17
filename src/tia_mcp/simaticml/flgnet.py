@@ -24,6 +24,7 @@ RANGOS = {"InRange": "{min} <= {valor} <= {max}", "OutRange": "NOT ({min} <= {va
 VALIDEZ = {"OK": "OK({valor})", "NOK": "NOT_OK({valor})"}
 BOBINAS_TEMPORIZADOR = {"CoilTP": "TP", "CoilTON": "TON", "CoilTOF": "TOF", "CoilTONR": "TONR", "PtCoil": "PT"}
 SALTOS = {"Jump": "JMP", "JumpNot": "JMPN"}
+SALTOS_MULTIPLES = frozenset({"JmpList", "Switch"})          # JMP_LIST y SWITCH: sus salidas van a etiquetas
 RETORNOS = {"Return": "RET", "ReturnTrue": "RET TRUE", "ReturnFalse": "RET FALSE", "ReturnValue": "RET"}
 LOGICAS = {"A": "AND", "O": "OR", "X": "XOR"}                # cajas lógicas (en KOP solo aparece "O")
 _ELEMENTOS_DE_FLUJO = frozenset({"Contact", *LOGICAS, "Not", *CONTACTOS_FLANCO, *CAJAS_FLANCO, *COMPARADORES, *RANGOS,
@@ -42,6 +43,7 @@ class _Pieza:
     instancia: str | None = None
     bloque_llamado: str | None = None
     tipo_llamado: str | None = None
+    plantillas: dict[str, str] = field(default_factory=dict)   # TemplateValue Name -> valor
 
     @property
     def es_llamada(self) -> bool:
@@ -81,7 +83,8 @@ class RedFlgNet:
                 self._piezas[p.get("UId")] = _Pieza(
                     uid=p.get("UId"), nombre=p.get("Name"),
                     negados={n.get("Name") for n in hijos(p, "Negated")},
-                    instancia=_instancia(p))
+                    instancia=_instancia(p),
+                    plantillas={t.get("Name"): (t.text or "").strip() for t in hijos(p, "TemplateValue")})
             elif etiqueta == "Call":
                 self._agregar_llamada(p)
 
@@ -140,6 +143,8 @@ class RedFlgNet:
         for pieza in self._piezas.values():
             if pieza.nombre in SALTOS or pieza.nombre in RETORNOS:
                 resultado.append(self._sentencia_control(pieza))
+            elif pieza.nombre in SALTOS_MULTIPLES:
+                resultado.append(self._sentencia_salto_multiple(pieza))
             elif pieza.nombre in BOBINAS:
                 resultado.append(self._sentencia_bobina(pieza))
             elif self._es_caja(pieza):
@@ -172,6 +177,20 @@ class RedFlgNet:
             return f"{SALTOS[pieza.nombre]} {self._operando_en(pieza.uid, 'label')}  SI {condicion}"
         valor = f" {self._operando_en(pieza.uid, 'operand')}" if pieza.nombre == "ReturnValue" else ""
         return f"{RETORNOS[pieza.nombre]}{valor}  SI {condicion}"
+
+    def _sentencia_salto_multiple(self, pieza: _Pieza) -> str:
+        def etiqueta(pin: str) -> str:
+            destinos = self._destinos_de.get(("name", pieza.uid, pin), [])
+            return next((self._operandos.get(d[1], ("?",))[0] for d in destinos if d[0] == "ident"), "?")
+
+        condicion = _quitar_parentesis(self._entrada(pieza.uid, "en") or "1")
+        valor = self._operando_en(pieza.uid, "k")
+        cuantos = int(pieza.plantillas.get("Card") or 0)
+        if pieza.nombre == "JmpList":
+            return f"JMP_LIST {valor} -> {', '.join(etiqueta(f'dest{n}') for n in range(cuantos))}  SI {condicion}"
+        casos = [f"{COMPARADORES.get(pieza.plantillas.get(f'CASE{n}', '').capitalize(), '?')} "
+                 f"{self._operando_en(pieza.uid, f'case{n}')} -> {etiqueta(f'dest{n}')}" for n in range(cuantos)]
+        return f"SWITCH {valor}: {'; '.join([*casos, 'si no -> ' + etiqueta('else')])}  SI {condicion}"
 
     def _sentencia_caja(self, pieza: _Pieza) -> str:
         entradas, salidas = [], []
@@ -274,6 +293,8 @@ def texto_operando(acceso) -> tuple[str, bool]:
         return f'"{hijo(acceso, "Constant").get("Name")}"', True
     if alcance == "Label":
         return hijo(acceso, "Label").get("Name", "?"), True
+    if alcance == "SystemType":            # un tipo de datos como operando (EQ_TypeOfDB)
+        return texto(acceso, "DataType") or "?", True
     if alcance == "Address":
         return _direccion_absoluta(hijo(acceso, "Address")), False
     # <Access> usa <Symbol><Component/>; <Instance> pone los <Component/> directamente.

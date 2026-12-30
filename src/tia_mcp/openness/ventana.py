@@ -2,6 +2,10 @@
 
 Se le pide a la propia ventana que se dibuje (PrintWindow): sale solo esa ventana, aunque otra la tape, y nunca
 el resto de la pantalla. No usa Openness.
+
+Con la pantalla escalada (125 %, 150 %...) una aplicación que no se adapta, como TIA Portal, se dibuja a su tamaño
+sin escalar y Windows la estira. Por eso la ventana se mide con la misma escala que usa ella: si se midiera en
+píxeles reales, la imagen saldría con el dibujo en una esquina y el resto en negro.
 """
 from __future__ import annotations
 
@@ -45,6 +49,30 @@ def capturar(ventana: int, destino: Path) -> Path:
     usuario, graficos = _apis()
     if usuario.IsIconic(ventana):
         raise EntradaInvalida("La ventana está minimizada: el usuario debe restaurarla para poder verla.")
+    with _escala_de(usuario, ventana):
+        return _dibujar(usuario, graficos, ventana, destino)
+
+
+@contextlib.contextmanager
+def _escala_de(usuario, ventana: int):
+    """Durante el bloque, este hilo mide como la ventana (misma escala de pantalla). Windows 10 1607 o posterior."""
+    anterior = None
+    with contextlib.suppress(AttributeError, OSError):
+        usuario.GetWindowDpiAwarenessContext.argtypes = (wintypes.HWND,)
+        usuario.GetWindowDpiAwarenessContext.restype = ctypes.c_void_p
+        usuario.SetThreadDpiAwarenessContext.argtypes = (ctypes.c_void_p,)
+        usuario.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+        contexto = usuario.GetWindowDpiAwarenessContext(ventana)
+        if contexto:
+            anterior = usuario.SetThreadDpiAwarenessContext(contexto)
+    try:
+        yield
+    finally:
+        if anterior:
+            usuario.SetThreadDpiAwarenessContext(anterior)
+
+
+def _dibujar(usuario, graficos, ventana: int, destino: Path) -> Path:
     rect = wintypes.RECT()
     usuario.GetWindowRect(ventana, ctypes.byref(rect))
     ancho, alto = rect.right - rect.left, rect.bottom - rect.top

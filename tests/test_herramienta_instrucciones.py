@@ -30,7 +30,7 @@ def test_ficha_de_una_caja(preguntar):
 
 @pytest.mark.parametrize("nombre, esperado", [
     ("JMP", '{"saltar": "FIN"}'), ("RET", '{"retornar": true}'), ("RT", "reset_temporizador"),
-    ("contacto", '"negado": true'), ("JMP_LIST", "CASE en SCL"),
+    ("contacto", '"negado": true'), ("JMP_LIST", '"saltar_lista": "#Paso"'), ("SWITCH", '"saltar_segun"'),
 ])
 def test_ficha_de_elementos_basicos_y_no_soportados(preguntar, nombre, esperado):
     assert esperado in preguntar(action="ayuda", nombre=nombre)

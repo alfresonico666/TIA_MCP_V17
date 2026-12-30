@@ -13,6 +13,9 @@ NODO (una lista equivale a "serie"):
   {"bobina_flanco": "P", "operando": "#Pulso", "memoria": "#Pulso_Mem"}   {"reset_temporizador": "#T_Arranque"}
   {"bobina_temporizador": "TON", "instancia": "#T_Arranque", "tiempo": "T#5s"}      (TP, TON, TOF, TONR o PT)
   {"saltar": "FIN"}   {"saltar_si_no": "FIN"}        (JMP / JMPN a la red que lleva "etiqueta": "FIN")
+  {"saltar_lista": "#Paso", "destinos": ["P0", "P1", "P2"]}                 (JMP_LIST: #Paso = 0 salta a P0...)
+  {"saltar_segun": "#Nivel", "tipo": "Int", "casos": [["==", "0", "VACIO"], [">", "90", "LLENO"]],
+   "si_no": "NORMAL"}                               (SWITCH: el primer caso que se cumple; si ninguno, `si_no`)
   {"retornar": true}  {"retornar": "TRUE"}  {"retornar": "FALSE"}  {"retornar": "#Ok"}       (RET)
   {"comparar": ["#Nivel", ">", "50"], "tipo": "Int"}
   {"caja": "TON", "instancia": "#T_Arranque", "entradas": {"PT": "T#5s"}, "salidas": {"ET": "#Tiempo"}}
@@ -34,6 +37,7 @@ from .elementos import (
     Bobina,
     BobinaTemporizador,
     Caja,
+    CasoSalto,
     Comparacion,
     Contacto,
     ContactoFlanco,
@@ -46,6 +50,8 @@ from .elementos import (
     Red,
     Retorno,
     Salto,
+    SaltoLista,
+    SaltoSegun,
     Serie,
     Variable,
 )
@@ -113,6 +119,12 @@ def _nodo(datos, interfaz_de: InterfazDe | None):  # noqa: PLR0912
         return BobinaTemporizador(str(datos["bobina_temporizador"]).upper(), datos["instancia"], str(datos["tiempo"]))
     if "saltar" in datos or "saltar_si_no" in datos:
         return Salto(str(datos.get("saltar") or datos["saltar_si_no"]), si_no="saltar_si_no" in datos)
+    if "saltar_lista" in datos:
+        return SaltoLista(str(datos["saltar_lista"]), tuple(str(e) for e in datos["destinos"]))
+    if "saltar_segun" in datos:
+        casos = tuple(CasoSalto(str(operador), str(valor), str(etiqueta))
+                      for operador, valor, etiqueta in datos["casos"])
+        return SaltoSegun(str(datos["saltar_segun"]), casos, str(datos["si_no"]), str(datos.get("tipo", "Int")))
     if "retornar" in datos:
         valor = datos["retornar"]
         return Retorno(None if valor is True or valor in ("", None) else str(valor))

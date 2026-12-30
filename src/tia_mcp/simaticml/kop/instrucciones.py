@@ -16,6 +16,14 @@ Reglas de formato comprobadas en exportaciones reales de V17:
   SEL, MUX y DEMUX no admiten desactivar ENO. ROL y ROR se llaman `Rl` y `Rr`; NOT_OK se llama `NOK`.
   SET_BF/RESET_BF reciben el flujo por `en`. TIA rechaza los nombres o pines incorrectos al importar,
   con un mensaje exacto (así se confirmó cada formato: ver scripts/banco_instrucciones.py).
+- Consultas de tipo (IS_NULL, EQ_Type...): contactos con flujo `pre` -> `out` y plantillas `var_type` o
+  `in1_type` + `in2_type`, con valor `Variant` (el tipo real del operando no vale: "Data type Int is not permitted").
+- GATHER, SCATTER y sus _BLK: plantillas `src_type` + `dest_type` con el tipo del ELEMENTO (Bool y Byte/Word/DWord),
+  `count_type` en los _BLK, y `DisabledENO="false"` escrito (sin el atributo: "ENO cannot be deactivated").
+- Serialize y Deserialize V2.2: `src_type` + `dest_type` = Variant. VariantGet/VariantPut: `src_type` + `dst_type`.
+  En VariantPut, `dst` es un pin de entrada. GET_ERROR = `GetError`, GET_ERR_ID = `GetErrorID`, RUNTIME = `Runtime`.
+- JMP_LIST = `JmpList` y SWITCH = `Switch`: no son cajas de este catálogo sino saltos (nodos `saltar_lista` y
+  `saltar_segun`); sus salidas `destN` y `else` van cableadas a un `<Access Scope="Label">`.
 """
 from __future__ import annotations
 
@@ -49,6 +57,7 @@ class DefinicionCaja:
     tipos: dict[str, str] = field(default_factory=dict)        # pin -> tipo de dato ("Bool", "$SrcType"...)
     nota: str = ""
     eno_desactivado: bool = False      # operaciones básicas EN/ENO: TIA las inserta sin evaluar ENO
+    eno_explicito: bool = False        # GATHER y SCATTER: TIA exige DisabledENO="false" escrito
     ecuacion: bool = False             # CALCULATE lleva <Equation>
 
     @property
@@ -118,6 +127,17 @@ def _real(parte: str, descripcion: str) -> DefinicionCaja:
     return _basica(parte, ("in",), "matematicas", descripcion, plantillas={"SrcType": "Real"})
 
 
+def _consulta_variant(parte: str, descripcion: str) -> DefinicionCaja:
+    return DefinicionCaja(parte, "pre", "out", ("operand",), (), {"var_type": "Variant"}, familia="comparacion",
+                          descripcion=descripcion, tipos={"operand": "Variant"})
+
+
+def _compara_tipo(parte: str, descripcion: str, primero: str = "Variant", segundo: str = "Variant",
+                  nota: str = "") -> DefinicionCaja:
+    return DefinicionCaja(parte, "pre", "out", ("in1", "in2"), (), {"in1_type": primero, "in2_type": segundo},
+                          familia="comparacion", descripcion=descripcion, tipos={"in1": primero}, nota=nota)
+
+
 _PID_ENTRADAS = ("Setpoint", "Input", "Input_PER", "Disturbance", "ManualEnable", "ManualValue",
                  "ErrorAck", "Reset", "ModeActivate", "Mode")
 _PID_SALIDAS = ("ScaledInput", "Output", "Output_PER", "Output_PWM", "SetpointLimit_H", "SetpointLimit_L",
@@ -125,6 +145,9 @@ _PID_SALIDAS = ("ScaledInput", "Output", "Output_PER", "Output_PWM", "SetpointLi
 _VALOR_2 = {"in1": "$value_type", "in2": "$value_type", "out": "$value_type"}
 _BITS, _MATE, _MOVER, _CONV, _LOGICA, _DESPL = ("bits", "matematicas", "transferencia", "conversion",
                                                  "logica_palabras", "desplazamiento")
+_CONTROL = "control_programa"
+_NOTA_TIPO_DB = "`in2` es el nombre del tipo, escrito sin # ni comillas (IEC_TIMER, IEC_COUNTER...)."
+_NOTA_TIPO = "`in2` es una variable del tipo con el que se compara (un nombre de tipo como Int no vale en KOP)."
 
 CATALOGO: dict[str, DefinicionCaja] = {
     # ------------------------------------------------------------------ operaciones lógicas con bits
@@ -165,6 +188,22 @@ CATALOGO: dict[str, DefinicionCaja] = {
                          descripcion="Deja pasar el flujo si `operand` es un número real válido."),
     "NOT_OK": DefinicionCaja("NOK", "pre", "out", ("operand",), familia="comparacion", tipos={"operand": "Real"},
                              descripcion="Deja pasar el flujo si `operand` NO es un número real válido."),
+    # ------------------------------------------------------------------ comparación de tipos (Variant y DB_ANY)
+    "EQ_TYPE": _compara_tipo("EQ_Type", "Deja pasar el flujo si el dato al que apunta el Variant `in1` es del "
+                                        "mismo tipo que `in2`.", nota=_NOTA_TIPO),
+    "NE_TYPE": _compara_tipo("NE_Type", "Deja pasar el flujo si el dato al que apunta el Variant `in1` NO es del "
+                                        "tipo de `in2`.", nota=_NOTA_TIPO),
+    "EQ_ELEMTYPE": _compara_tipo("EQ_ElemType", "Deja pasar el flujo si los elementos del arreglo al que apunta "
+                                                "`in1` son del tipo de `in2`.", nota=_NOTA_TIPO),
+    "NE_ELEMTYPE": _compara_tipo("NE_ElemType", "Deja pasar el flujo si los elementos del arreglo al que apunta "
+                                                "`in1` NO son del tipo de `in2`.", nota=_NOTA_TIPO),
+    "EQ_TYPEOFDB": _compara_tipo("EQ_TypeOfDB", "Deja pasar el flujo si el DB al que apunta `in1` (DB_ANY) es del "
+                                                "tipo `in2`.", "DB_ANY", "Int", _NOTA_TIPO_DB),
+    "NE_TYPEOFDB": _compara_tipo("NE_TypeOfDB", "Deja pasar el flujo si el DB al que apunta `in1` (DB_ANY) NO es "
+                                                "del tipo `in2`.", "DB_ANY", "Int", _NOTA_TIPO_DB),
+    "IS_NULL": _consulta_variant("IS_NULL", "Deja pasar el flujo si el Variant `operand` no apunta a nada."),
+    "NOT_NULL": _consulta_variant("NOT_NULL", "Deja pasar el flujo si el Variant `operand` apunta a un dato."),
+    "IS_ARRAY": _consulta_variant("IS_ARRAY", "Deja pasar el flujo si el Variant `operand` apunta a un arreglo."),
     # ------------------------------------------------------------------ funciones matemáticas
     "CALCULATE": _basica("Calc", ("in1", "in2"), _MATE, "Calcula `ecuacion` (p. ej. '(IN1 + IN2) * IN1') en `out`.",
                          plantillas={"SrcType": "Int"}, cardinalidad=2, abanico="in", ecuacion=True),
@@ -218,6 +257,77 @@ CATALOGO: dict[str, DefinicionCaja] = {
     "UFILL_BLK": _basica("FillBlockU", ("in", "count"), _MOVER, "Como FILL_BLK pero sin interrupciones.",
                          tipos={"in": "Int", "count": "UInt", "out": "Elemento"}),
     "SWAP": _basica("Swap", ("in",), _MOVER, "Invierte el orden de los bytes de in.", plantillas={"SrcType": "Word"}),
+    "MOVE_BLK_VARIANT": DefinicionCaja(
+        "MOVE_BLK_VARIANT", "en", "eno", ("SRC", "COUNT", "SRC_INDEX", "DEST_INDEX"), ("DEST", "Ret_Val"),
+        version="1.2", familia=_MOVER,
+        descripcion="Copia COUNT elementos de un arreglo (SRC, desde SRC_INDEX) a otro (DEST, desde DEST_INDEX); "
+                    "SRC y DEST pueden ser Variant.",
+        tipos={"COUNT": "UDInt", "SRC_INDEX": "DInt", "DEST_INDEX": "DInt", "Ret_Val": "Int"}),
+    "SERIALIZE": DefinicionCaja(
+        "Serialize", "en", "eno", ("SRC_VARIABLE", "POS"), ("DEST_ARRAY", "Ret_Val"),
+        {"src_type": "Variant", "dest_type": "Variant"}, "2.2", familia=_MOVER,
+        descripcion="Pasa una variable o estructura (SRC_VARIABLE) a bytes dentro de DEST_ARRAY (Array of Byte), "
+                    "a partir de la posición POS.",
+        tipos={"POS": "DInt", "Ret_Val": "Int"}, nota="POS es de entrada/salida: queda en el siguiente byte libre."),
+    "DESERIALIZE": DefinicionCaja(
+        "Deserialize", "en", "eno", ("SRC_ARRAY", "POS"), ("DEST_VARIABLE", "Ret_Val"),
+        {"src_type": "Variant", "dest_type": "Variant"}, "2.2", familia=_MOVER,
+        descripcion="Reconstruye una variable o estructura (DEST_VARIABLE) con los bytes de SRC_ARRAY (Array of "
+                    "Byte), a partir de la posición POS.",
+        tipos={"POS": "DInt", "Ret_Val": "Int"}, nota="POS es de entrada/salida: queda en el siguiente byte."),
+    "GATHER": DefinicionCaja(
+        "GATHER", "en", "eno", ("IN",), ("OUT",), {"src_type": "Bool", "dest_type": "Byte"}, "1.2", familia=_MOVER,
+        eno_explicito=True, tipos={"OUT": "$dest_type"},
+        descripcion="Junta los bits de un Array of Bool (IN) en un Byte, Word o DWord (OUT).",
+        nota="IN es el arreglo entero y tiene tantos bits como OUT (8, 16 o 32); `dest_type` es el tipo de OUT."),
+    "SCATTER": DefinicionCaja(
+        "SCATTER", "en", "eno", ("IN",), ("OUT",), {"src_type": "Byte", "dest_type": "Bool"}, "1.2", familia=_MOVER,
+        eno_explicito=True, tipos={"IN": "$src_type"},
+        descripcion="Reparte los bits de un Byte, Word o DWord (IN) en un Array of Bool (OUT).",
+        nota="OUT es el arreglo entero y tiene tantos bits como IN (8, 16 o 32); `src_type` es el tipo de IN."),
+    "GATHER_BLK": DefinicionCaja(
+        "GATHER_BLK", "en", "eno", ("IN", "COUNT_OUT"), ("OUT",),
+        {"src_type": "Bool", "dest_type": "Word", "count_type": "UInt"}, "1.2", familia=_MOVER, eno_explicito=True,
+        tipos={"COUNT_OUT": "$count_type", "OUT": "$dest_type"},
+        descripcion="Junta bits de un Array of Bool (desde el elemento IN) en COUNT_OUT elementos de un arreglo de "
+                    "Byte, Word o DWord (desde el elemento OUT)."),
+    "SCATTER_BLK": DefinicionCaja(
+        "SCATTER_BLK", "en", "eno", ("IN", "COUNT_IN"), ("OUT",),
+        {"src_type": "Word", "dest_type": "Bool", "count_type": "UInt"}, "1.2", familia=_MOVER, eno_explicito=True,
+        tipos={"IN": "$src_type", "COUNT_IN": "$count_type"},
+        descripcion="Reparte los bits de COUNT_IN elementos de un arreglo de Byte, Word o DWord (desde el elemento "
+                    "IN) en un Array of Bool (desde el elemento OUT)."),
+    "VARIANT_GET": DefinicionCaja(
+        "VariantGet", "en", "eno", ("src",), ("dst",), {"src_type": "Variant", "dst_type": "Variant"},
+        familia=_MOVER, tipos={"src": "Variant"},
+        descripcion="Copia a `dst` el valor al que apunta el Variant `src` (los dos del mismo tipo)."),
+    "VARIANT_PUT": DefinicionCaja(
+        "VariantPut", "en", "eno", ("src", "dst"), (), {"src_type": "Variant", "dst_type": "Variant"},
+        familia=_MOVER, tipos={"dst": "Variant"},
+        descripcion="Copia el valor de `src` al dato al que apunta el Variant `dst` (los dos del mismo tipo).",
+        nota="`dst` va entre las entradas: es un parámetro de entrada/salida."),
+    "COUNT_OF_ELEMENTS": DefinicionCaja(
+        "CountOfElements", "en", "eno", ("in",), ("ret_val",), {"var_type": "Variant"}, familia=_MOVER,
+        tipos={"in": "Variant", "ret_val": "UDInt"},
+        descripcion="Número de elementos del arreglo al que apunta el Variant `in` (0 si no es un arreglo)."),
+    "LOWER_BOUND": DefinicionCaja(
+        "Lower_Bound", "en", "eno", ("arr", "dim"), ("out",), {"src_type": "Variant"}, familia=_MOVER,
+        tipos={"dim": "UDInt", "out": "DInt"},
+        descripcion="Límite inferior de la dimensión `dim` de un arreglo recibido como Array[*]."),
+    "UPPER_BOUND": DefinicionCaja(
+        "Upper_Bound", "en", "eno", ("arr", "dim"), ("out",), {"src_type": "Variant"}, familia=_MOVER,
+        tipos={"dim": "UDInt", "out": "DInt"},
+        descripcion="Límite superior de la dimensión `dim` de un arreglo recibido como Array[*]."),
+    "FIELDREAD": DefinicionCaja(
+        "FieldRead", "en", "eno", ("index", "member"), ("value",), {"SrcType": "Int"}, familia=_MOVER,
+        tipos={"index": "DInt", "member": "$SrcType", "value": "$SrcType"},
+        descripcion="Lee en `value` el elemento número `index` de un arreglo; `member` es su primer elemento.",
+        nota="Instrucción heredada: es más claro indexar el arreglo (#Lista[#i])."),
+    "FIELDWRITE": DefinicionCaja(
+        "FieldWrite", "en", "eno", ("index", "value"), ("member",), {"SrcType": "Int"}, familia=_MOVER,
+        tipos={"index": "DInt", "value": "$SrcType", "member": "$SrcType"},
+        descripcion="Escribe `value` en el elemento número `index` de un arreglo; `member` es su primer elemento.",
+        nota="Instrucción heredada: es más claro indexar el arreglo (#Lista[#i])."),
     # ------------------------------------------------------------------ conversión
     "CONVERT": _basica("Convert", ("in",), _CONV, "Convierte `in` de SrcType a DestType.",
                        plantillas={"SrcType": "Int", "DestType": "Real"}),
@@ -267,6 +377,35 @@ CATALOGO: dict[str, DefinicionCaja] = {
                    tipos={"n": "UInt"}),
     "ROL": _basica("Rl", ("in", "n"), _DESPL, "Rota `in` n bits a la izquierda.", plantillas={"SrcType": "Word"},
                    tipos={"n": "UInt"}),
+    # ------------------------------------------------------------------ control del programa (tiempo de ejecución)
+    "GET_ERROR": DefinicionCaja(
+        "GetError", "en", "eno", (), ("error",), familia=_CONTROL, tipos={"error": "ErrorStruct"},
+        descripcion="Lee en `error` (ErrorStruct) el primer error de programación o de acceso ocurrido en el bloque.",
+        nota="Al usarla, el bloque trata sus errores él mismo: el sistema ya no reacciona por su cuenta."),
+    "GET_ERR_ID": DefinicionCaja(
+        "GetErrorID", "en", "eno", (), ("id",), familia=_CONTROL, tipos={"id": "Word"},
+        descripcion="Lee en `id` el código del primer error ocurrido en el bloque (0 si no hubo).",
+        nota="Al usarla, el bloque trata sus errores él mismo: el sistema ya no reacciona por su cuenta."),
+    "RUNTIME": DefinicionCaja(
+        "Runtime", "en", "eno", ("mem",), ("ret_val",), familia=_CONTROL, tipos={"mem": "LReal", "ret_val": "LReal"},
+        descripcion="Mide tiempo de ejecución: la primera llamada guarda el instante en `mem`; la siguiente da en "
+                    "`ret_val` los segundos transcurridos.",
+        nota="`mem` es de entrada/salida: una variable LReal propia de cada medición."),
+    "RE_TRIGR": DefinicionCaja(
+        "RE_TRIGR", "en", "eno", version="1.0", familia=_CONTROL,
+        descripcion="Reinicia la vigilancia del tiempo de ciclo.",
+        nota="Solo para un ciclo largo justificado; no arregla un programa lento."),
+    "STP": DefinicionCaja(
+        "STP", "en", "eno", version="1.0", familia=_CONTROL, descripcion="Pone el CPU en STOP.",
+        nota="Detiene todo el programa: solo donde el usuario lo pida expresamente."),
+    "ENDIS_PW": DefinicionCaja(
+        "ENDIS_PW", "en", "eno", ("REQ", "F_PWD", "FULL_PWD", "R_PWD", "HMI_PWD"),
+        ("F_PWD_ON", "FULL_PWD_ON", "R_PWD_ON", "HMI_PWD_ON", "Ret_Val"), version="1.1", familia=_CONTROL,
+        tipos={**dict.fromkeys(("REQ", "F_PWD", "FULL_PWD", "R_PWD", "HMI_PWD", "F_PWD_ON", "FULL_PWD_ON",
+                                "R_PWD_ON", "HMI_PWD_ON"), "Bool"), "Ret_Val": "Word"},
+        descripcion="Permite o bloquea el uso de las contraseñas de acceso ya configuradas en el CPU (REQ = 1 "
+                    "aplica las entradas; con REQ = 0 solo se lee el estado en las salidas).",
+        nota="No recibe ni guarda contraseñas. Bloquearlas puede dejar el CPU sin acceso: solo si el usuario lo pide."),
     # ------------------------------------------------------------------ regulación
     # La instancia es el objeto tecnológico (DB global): créalo antes con tia_tecnologia.
     "PID_COMPACT": DefinicionCaja("PID_Compact", "en", "eno", _PID_ENTRADAS, _PID_SALIDAS, requiere_instancia=True,
@@ -307,6 +446,15 @@ ELEMENTOS_BASICOS = {
                               "Úsalos poco: una secuencia se lee mejor como máquina de estados.",
                               '{"saltar": "FIN"}  y en la red destino: {"etiqueta": "FIN", "logica": [...]}',
                               ("JMP", "JMPN", "LABEL")),
+    "saltar_lista": ("JMP_LIST: salta a la etiqueta que ocupa el lugar del índice (0, 1, 2...) en `destinos` (2 o "
+                     "más); con un índice fuera de la lista sigue en la red siguiente. Cierra el escalón. En SCL "
+                     "se lee mejor como CASE.",
+                     '{"saltar_lista": "#Paso", "destinos": ["P0", "P1", "P2"]}', ("JMP_LIST",)),
+    "saltar_segun": ("SWITCH: compara el valor con cada caso (2 o más), en orden (==, <>, >, >=, <, <=), y salta a "
+                     "la etiqueta del primero que se cumple; si ninguno, a `si_no` (obligatoria). `tipo` Int por "
+                     "defecto. Cierra el escalón. En SCL se lee mejor como CASE o IF/ELSIF.",
+                     '{"saltar_segun": "#Nivel", "tipo": "Int", "casos": [["==", "0", "VACIO"], '
+                     '[">", "90", "LLENO"]], "si_no": "NORMAL"}', ("SWITCH",)),
     "retornar": ("RET: termina el bloque si hay flujo; puede fijar el valor que devuelve en ENO.",
                  '{"retornar": true}  {"retornar": "TRUE"}  {"retornar": "FALSE"}  {"retornar": "#Ok"}', ("RET",)),
 }
@@ -322,13 +470,7 @@ def elemento_basico(nombre: str) -> str | None:
 
 
 # Instrucciones básicas de S7-1200 que se dejan a SCL (allí son más claras y seguras).
-MEJOR_EN_SCL = {
-    "JMP_LIST": "usar CASE en SCL", "SWITCH": "usar CASE o IF/ELSIF en SCL",
-    "SERIALIZE": "usar SCL", "DESERIALIZE": "usar SCL", "MOVE_BLK_VARIANT": "usar SCL",
-    "VARIANT_GET": "usar SCL", "VARIANT_PUT": "usar SCL", "COUNT_OF_ELEMENTS": "usar SCL",
-    "FIELDREAD": "obsoleta: indexar el arreglo directamente", "FIELDWRITE": "obsoleta: indexar el arreglo",
-    "LOWER_BOUND": "usar SCL", "UPPER_BOUND": "usar SCL",
-}
+MEJOR_EN_SCL: dict[str, str] = {}
 
 
 def clave_canonica(nombre: str) -> str:
@@ -339,6 +481,9 @@ def clave_canonica(nombre: str) -> str:
 def definicion(nombre: str) -> DefinicionCaja:
     clave = clave_canonica(nombre)
     if clave not in CATALOGO:
+        basico = elemento_basico(clave)
+        if basico:
+            raise EntradaInvalida(f"'{nombre}' no es una caja: se escribe con su propio nodo. {basico}")
         pista = f" Para {clave}: {MEJOR_EN_SCL[clave]}." if clave in MEJOR_EN_SCL else ""
         raise EntradaInvalida(f"Instrucción '{nombre}' no está en el catálogo KOP.{pista} Disponibles: "
                               f"{', '.join(sorted(CATALOGO))}. Para otra instrucción de librería usa `caja_libre` "
