@@ -1,0 +1,74 @@
+<Hmi.Screen.UserView ID="5" CompositionName="ScreenItems">
+  <AttributeList>
+    <Appearance>AppearanceFlat</Appearance>
+    <BackColor>236, 233, 216</BackColor>
+    <BorderBackColor>255, 255, 255</BorderBackColor>
+    <BorderColor>0, 0, 0</BorderColor>
+    <BorderWidth>0</BorderWidth>
+    <Columns>﻿&lt;Item&gt;0&lt;/Item&gt;&lt;Item&gt;49&lt;/Item&gt;&lt;Item&gt;1&lt;/Item&gt;&lt;Item&gt;91&lt;/Item&gt;&lt;Item&gt;2&lt;/Item&gt;&lt;Item&gt;68&lt;/Item&gt;&lt;Item&gt;3&lt;/Item&gt;&lt;Item&gt;82&lt;/Item&gt;</Columns>
+    <ColumnsMoveable>true</ColumnsMoveable>
+    <CornerRadius>0</CornerRadius>
+    <CountVisibleItems>8</CountVisibleItems>
+    <EdgeStyle>Solid</EdgeStyle>
+    <Enabled>true</Enabled>
+    <FitToSize>false</FitToSize>
+    <Flashing>None</Flashing>
+    <Height>120</Height>
+    <Left>0</Left>
+    <ObjectName>PROTOTIPO</ObjectName>
+    <SelectionBackColor>49, 106, 197</SelectionBackColor>
+    <SelectionForeColor>255, 255, 255</SelectionForeColor>
+    <ShowTableGridlines>true</ShowTableGridlines>
+    <TabIndex>1</TabIndex>
+    <TableBackColor>255, 255, 255</TableBackColor>
+    <TableEvenRowBackColor>230, 230, 232</TableEvenRowBackColor>
+    <TableForeColor>0, 0, 0</TableForeColor>
+    <TableGridlineColor>0, 0, 0</TableGridlineColor>
+    <TableHeaderBackColor>255, 255, 255</TableHeaderBackColor>
+    <TableHeaderBackFillStyle>Solid</TableHeaderBackFillStyle>
+    <TableHeaderBorderBackColor>105, 105, 105</TableHeaderBorderBackColor>
+    <TableHeaderBorderColor>227, 227, 227</TableHeaderBorderColor>
+    <TableHeaderBorderWidth>2</TableHeaderBorderWidth>
+    <TableHeaderCornerRadius>0</TableHeaderCornerRadius>
+    <TableHeaderEdgeStyle>Style3D</TableHeaderEdgeStyle>
+    <TableHeaderFirstGradientColor>211, 211, 211</TableHeaderFirstGradientColor>
+    <TableHeaderFirstGradientOffset>15</TableHeaderFirstGradientOffset>
+    <TableHeaderForeColor>0, 0, 0</TableHeaderForeColor>
+    <TableHeaderMiddleGradientColor>255, 255, 255</TableHeaderMiddleGradientColor>
+    <TableHeaderSecondGradientColor>169, 169, 169</TableHeaderSecondGradientColor>
+    <TableHeaderSecondGradientOffset>15</TableHeaderSecondGradientOffset>
+    <Top>0</Top>
+    <UseDesignColorSchema>false</UseDesignColorSchema>
+    <UseTableHeaderFirstGradient>true</UseTableHeaderFirstGradient>
+    <UseTableHeaderSecondGradient>true</UseTableHeaderSecondGradient>
+    <VerticalScrolling>false</VerticalScrolling>
+    <ViewType>ViewTypeComplex</ViewType>
+    <Width>200</Width>
+  </AttributeList>
+  <ObjectList>
+    <Hmi.Globalization.MultiLingualFont ID="6" CompositionName="TableFont">
+      <ObjectList>
+        <Hmi.Globalization.FontItem ID="7" CompositionName="Items">
+          <AttributeList>
+            <Culture>en-US</Culture>
+            <FontFamily>Tahoma</FontFamily>
+            <FontSize>16</FontSize>
+            <FontStyle>Regular</FontStyle>
+          </AttributeList>
+        </Hmi.Globalization.FontItem>
+      </ObjectList>
+    </Hmi.Globalization.MultiLingualFont>
+    <Hmi.Globalization.MultiLingualFont ID="9" CompositionName="TableHeaderFont">
+      <ObjectList>
+        <Hmi.Globalization.FontItem ID="A" CompositionName="Items">
+          <AttributeList>
+            <Culture>en-US</Culture>
+            <FontFamily>Tahoma</FontFamily>
+            <FontSize>16</FontSize>
+            <FontStyle>Regular</FontStyle>
+          </AttributeList>
+        </Hmi.Globalization.FontItem>
+      </ObjectList>
+    </Hmi.Globalization.MultiLingualFont>
+  </ObjectList>
+</Hmi.Screen.UserView>

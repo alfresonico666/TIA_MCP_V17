@@ -244,45 +244,52 @@ de V17 (prototipos neutros en `simaticml/hmi/prototipos`).
 | **Generar pantallas** desde JSON: rectángulo, texto, botón (Click/Press/Release: SetBit, ResetBit, InvertBit, ActivateScreen, SetTag), círculo, campo E/S, campo simbólico, fecha/hora, línea | ✅ | Importado y compilado en V17 |
 | Animaciones: color por valor (RangeAppearance) y visibilidad | ✅ | Un rango sin color de texto conserva el del objeto (antes tomaba el del fondo y el texto desaparecía) |
 | Evento `al_cambiar` en campos de entrada | ✅ | En campos simbólicos: importado y compilado. Un campo de E/S numérico **no admite eventos** al importarlo (TIA: «'Events' is a read-only attribute of type IOField»): se rechaza antes de importar, con el motivo |
-| **Leer una lista de textos** (`leer` con `tipo="lista_textos"`) | ✅ | Valor → texto, para reutilizarla en otro proyecto |
+| **Leer una lista de textos o de gráficos** (`leer` con `tipo="lista_textos"` o `"lista_graficos"`) | ✅ | Valor → texto o imagen, para reutilizarla en otro proyecto |
 | Tamaño de pantalla por panel (`ancho`/`alto`: KTP400 480x272, KTP700/900 800x480) y rectángulos con esquinas redondeadas (`radio_esquina`) | ✅ | |
 | Cambiar el modelo de panel (KTP400 → KTP700) | ❌ | Openness V17 no tiene API de "cambiar dispositivo": se hace en TIA (clic derecho → Cambiar dispositivo), conserva conexión y tags |
 | Tablas de **tags HMI** (externos simbólicos o internos) | ✅ | Externos: la conexión debe existir — si no, **TIA se cierra** al importarlos; por eso `crear_tags` exige `conexion_confirmada`. Nombres únicos en todas las tablas |
-| **Listas de textos** (para campos simbólicos) | ✅ | |
+| **Listas de textos** (para campos simbólicos) y **listas de gráficos** (`crear_lista_graficos`, para campos gráficos) | ✅ | Una imagen del proyecto por valor o por rango |
 | Textos en todos los idiomas activos del proyecto | ✅ | Evita textos vacíos si el runtime arranca en otro idioma |
 | Compilar el panel / exportar todo el panel a XML (también en `aprender`) | ✅ | |
 | **Vista previa PNG** de una pantalla (desde JSON o desde el panel) | ✅ | Para revisar diseño y documentar sin abrir TIA |
 | Comprobación previa del **número de pantalla** (único por panel) | ✅ | Un import rechazado invalida el proyecto en la sesión: se evita antes |
 | Mensajes de error de importación con la **causa real** de TIA | ✅ | |
-| Imágenes, barras, interruptores, teclas de función | 🧪 | Imágenes, barras y teclas de función: sección 8.1. Interruptor, campo gráfico, elipse, polígono: se aprenden una vez de una pantalla del usuario (`aprender_objetos`) |
-| Visor de alarmas, popups, alarmas HMI | ❌ | No soportados por Openness en paneles Basic |
+| Imágenes, barras, interruptores, campos gráficos, elipses, visor de usuarios, teclas de función | ✅ | Sección 8.1 |
+| Visor de avisos, de curvas, de recetas y de diagnóstico, navegador, ventana e indicador de avisos, popups | ❌ | Openness V17 no deja colocarlos por XML en un panel Basic (comprobado uno a uno, sección 8.1). Llegan en una pantalla o un panel copiados de la librería (`tia_hmi_proyecto desde_libreria`) |
 | WinCC Unified, RT Professional | ❌ | Otra API |
 
 ## 8.1 HMI completo (v13) — `tia_hmi`, `tia_hmi_proyecto`
 
 Comprobado contra TIA Portal V17 con `scripts/banco_hmi.py`, sobre la copia de un proyecto con un KTP700 Basic y
 su conexión HMI: lo marcado ✅ se importó por las herramientas y el panel compiló con **0 errores y 0
-advertencias**. Las pantallas leídas a JSON y vueltas a generar salen idénticas a las que exporta TIA (5 de 5
-en TIA; 34 de 34 exportaciones reales sin TIA). Tiene además sus pruebas automáticas (`tests/test_hmi_completo.py`).
+advertencias**. Las pantallas leídas a JSON y vueltas a generar salen idénticas a las que exporta TIA (7 de 7
+en TIA; 40 de 40 exportaciones reales sin TIA). Tiene además sus pruebas automáticas (`tests/test_hmi_completo.py`).
+Última ejecución del banco, con lo nuevo de v16: 111 de 111 pasos.
 
 | Función | Estado | Notas |
 |---|---|---|
 | Generador por prototipos: cualquier objeto con prototipo, `atributos`, `enlaces`, `propiedades`, `textos`, `capa` | ✅ | Prototipos neutros sacados de exportaciones reales; lo no visto en una exportación sale con aviso |
-| Objetos nuevos: barra, visor de gráficos, botón gráfico e invisible, teclas de función, eventos de pantalla | ✅ | Importados y compilados: barra, visor de gráficos, botón invisible, tecla de función y eventos al abrir y al cerrar la pantalla. El botón gráfico se genera, pero no entró en el banco |
+| Objetos nuevos: barra, visor de gráficos, botón gráfico e invisible, teclas de función, eventos de pantalla | ✅ | Importados y compilados: barra, visor de gráficos, botón con imagen, botón invisible, tecla de función (al pulsar y al soltar) y eventos al abrir y al cerrar la pantalla |
+| **Elipse**, **interruptor**, **campo gráfico** y **visor de usuarios** (v16) | ✅ | Prototipos neutros en el servidor: ya no hay que aprenderlos. Interruptor: deslizante, con texto que cambia con el estado o con dos imágenes; escribe la variable él solo y tiene eventos al cambiar, al encender y al apagar; sin textos sale con ON / OFF (sin ellos TIA advierte al compilar). Campo gráfico: una imagen por valor (lista de gráficos) o dos estados con dos imágenes. Una pantalla con todos compila con 0 errores y 0 advertencias y se regenera idéntica |
+| **Listas de gráficos** (`crear_lista_graficos`) y su lectura | ✅ | Valores sueltos y rangos; la revisión de diseño avisa si un campo gráfico usa una lista que no existe |
+| Objetos con más de una fuente (`fuentes`: título del interruptor, cabecera de una tabla) | ✅ | `fuente` es la del texto; las demás, por su nombre en TIA |
+| Polígono, polilínea, deslizador y librería de símbolos | ❌ | TIA los importa y el panel compila, pero no están en la paleta de un panel Basic: no se ofrecen. Falta ver qué hace el panel real con ellos |
+| Visores que Openness V17 no deja crear por XML en un panel Basic | ❌ | Lo que respondió TIA con cada uno: visor de avisos, de curvas, de recetas y de diagnóstico, casilla, grupo de opciones, lista desplegable, botón redondo, ventana de pantalla: clase no admitida; visor de curvas y de recetas de Basic y navegador: no dejan fijar posición ni tamaño y no salen en la exportación; ventana de avisos: tipo no válido en la pantalla; indicador de avisos: "object is not allowed in screen" y **cierra TIA**. Se traen con una pantalla o un panel de la librería |
 | Animaciones: apariencia por rangos, visibilidad, movimiento horizontal y vertical | ✅ | Con parpadeo; una pantalla con las cuatro compila |
 | Textos en varios idiomas y de varias líneas; plantillas (`crear_plantilla`) | ✅ | La pantalla queda enlazada a su plantilla (se lee de vuelta) |
-| Funciones de sistema de Basic (`funciones`), leídas de la ayuda de WinCC instalada | ✅ | `funciones` marca cada una. De las 98 de la ayuda, 49 se importan: 33 compilan juntas en botones, 5 piden algo más para compilar (una variable con archivo, una ruta válida, una ventana de avisos), 9 no valen en un botón y 2 no las tiene el KTP700 (el MCP avisa). Otras 5 no existen en un panel Basic y se rechazan antes de importar (invalidan el proyecto). Las 44 restantes (visores de curvas y de recetas, navegador y otras que piden un objeto de la pantalla) están sin comprobar: ver Planeado |
+| Funciones de sistema de Basic (`funciones`), leídas de la ayuda de WinCC instalada | ✅ | `funciones` marca cada una y dice dónde vale. De las 98, 56 se importan y compilan: 33 juntas en botones; 5 con un objeto de la misma pantalla o la conexión (cursor y página del visor de usuarios, `SetConnectionMode`); 9 solo en una tecla de función (`GoToHome`, `GoToEnd`, `PageUp`, `PageDown`, `IncreaseFocusedValue`, `DecreaseFocusedValue`, `SetBitWhileKeyPressed`, `PressButton`, `ReleaseButton`); `SimulateTag` solo al abrir la pantalla; 5 piden algo más para compilar (una variable con archivo, una ruta válida, una ventana de avisos); 2 no las tiene el KTP700; y `TraceUserChange` se importa pero no compila en ningún evento probado. Fuera de su sitio el MCP avisa antes de importar. Otras 5 no existen en un panel Basic y se rechazan antes de importar (invalidan el proyecto). Las 37 restantes están sin comprobar: 33 piden un visor de curvas, de recetas o un navegador que Openness no crea, y 4 una forma de argumento sin resolver (`Logon`, `ShowOperatorNotes`, `SimulateSystemKey`, `ScreenObjectCursorLeft`) |
+| Función que apunta a **un objeto de la misma pantalla**: `{"objeto": "Nombre"}` | ✅ | El generador lo cambia por la referencia interna del objeto y comprueba que exista; al leer la pantalla vuelve a salir por su nombre |
 | `especificacion`: pantalla o plantilla existente → JSON que la regenera igual | ✅ | Dice lo que no pudo convertir. Ida y vuelta idéntica en TIA |
-| `aprender_objetos`: prototipos de tipos nuevos desde una pantalla del usuario o un panel exportado | 🧪 | Se guardan en la carpeta de conocimiento, fuera del repo. Comprobado sobre un panel sin tipos nuevos; con un interruptor u otro tipo nuevo, con el muestrario del usuario |
-| Variables HMI: absolutas, modo de adquisición, escala lineal, valor inicial; `tags_de_db` desde un DB del PLC | ✅ | Una variable de cada tipo importada y compilada: Bool, Byte, Word, DWord, SInt, USInt, Int, UInt, DInt, UDInt, Real, LReal, Time, Char, String, WString y DTL. Un panel Basic no tiene Time, Char ni String: van como DInt (ms) y WString, igual que hace TIA. Los reales llevan su propia codificación. Los arreglos no se expanden; otros tipos (LInt, Date, Time_Of_Day) se rechazan antes de importar |
-| Listas de textos con rangos; lectura y exportación de listas de gráficos, ciclos, pantalla global y vista general | ✅ | |
+| `aprender_objetos`: prototipos de tipos nuevos desde una pantalla del usuario o un panel exportado | 🧪 | Se guardan en la carpeta de conocimiento, fuera del repo. Ya no hace falta para el interruptor, el campo gráfico, la elipse ni el visor de usuarios. Comprobado sobre un panel sin tipos nuevos; con un tipo que el servidor no traiga, con el muestrario del usuario |
+| Variables HMI: absolutas, modo de adquisición, escala lineal, valor inicial; `tags_de_db` desde un DB del PLC | ✅ | Una variable de cada tipo importada y compilada: Bool, Byte, Word, DWord, SInt, USInt, Int, UInt, DInt, UDInt, Real, LReal, Time, Char, WChar, String, WString, DTL, Date y Time_Of_Day. Un panel Basic no tiene Time, Char ni String: van como DInt (ms) y WString, igual que hace TIA; Date y Time_Of_Day, como fecha y hora del panel. Los reales llevan su propia codificación. **Elementos de un arreglo**: `"tag_plc": "DB.Lista[2]"`; `tags_de_db` no expande los arreglos y dice cómo pedir cada elemento. LInt se rechaza antes de importar |
+| Listas de textos y de gráficos con rangos; lectura y exportación de ciclos, pantalla global y vista general | ✅ | |
 | `revisar`, `mapa`, `estilo`: revisión de diseño, navegación y perfil de estilo (panel, JSON o carpeta exportada) | ✅ | Sobre el panel abierto, un JSON o una carpeta exportada (sin TIA) |
 | `vista_previa` con `estado`: colores y visibilidad como con las variables en 0 o 1 | ✅ | |
 | `juego_base` y `bloque_equipo` (motor, válvula, analógica, PID) | ✅ | Rejillas de 480×272 y 800×480. Las pantallas generadas se importan y compilan |
 | No pisar pantallas, plantillas, tablas ni listas que ya estaban sin leerlas (`sobrescribir`) | ✅ | |
 | `tia_hmi_proyecto desde_libreria`: panel, grupo PLC + panel, pantalla, plantilla o tabla desde una copia maestra | ✅ | Comprobado con la librería del proyecto: una pantalla, y el **panel entero**, que llega con sus pantallas, variables, conexión HMI y pantalla inicial; le falta solo la subred (`conectar_plc`) y compila con 0 errores. Falta con el usuario: la librería base global hacia un proyecto nuevo y el grupo PLC + panel |
 | Idiomas del proyecto, exportar e importar textos para traducir | ✅ | |
-| `importar_imagen` a los gráficos del proyecto | ✅ | Aprende el formato de una imagen ya exportada por TIA (hace falta una en el proyecto). La pantalla con la imagen compila |
+| `importar_imagen` a los gráficos del proyecto | ✅ | Con una plantilla neutra incluida en el servidor: ya no hace falta que el proyecto tenga antes una imagen. Las pantallas con las imágenes importadas compilan |
 | `avisos`: un bit por aviso, SCL del DB y la función, variables HMI y Excel para el editor de TIA | ⏳ | El plan, el SCL y las variables salen sin TIA. El Excel parte de uno exportado por el usuario y lo importa él: falta esa prueba |
 | `captura_simulador`: PNG del simulador del panel | ⏳ | Lo arranca el usuario. Sin simulador abierto lo dice; falta la captura con él abierto |
 | Avisos HMI, recetas y usuarios por API | ❌ | Openness V17 no los tiene. Recetas: estructura a mano en el editor; contraseñas, siempre el usuario |
@@ -367,14 +374,12 @@ IP". Se usa con el usuario presente.
 Hallazgos de la tanda de pruebas en TIA real y mejoras que faltan. **Nada de esto está implementado ni probado.**
 
 HMI
-- Funciones de sistema que piden un **objeto de la pantalla** (visores de curvas y de recetas, navegador,
-  `PressButton`, `ReleaseButton`...) y el enlace a un objeto de la misma pantalla; las que piden otra forma de
-  argumento (`Logon`, `ShowAlarmWindow`, `ShowOperatorNotes`, `SimulateSystemKey`); y las 9 que no valen en un
-  botón, en el evento donde sí valen.
-- Objetos que faltan: botón gráfico (comprobarlo), interruptor, campo gráfico, elipse, polígono (con el muestrario
-  del usuario y `aprender_objetos`); generar listas de gráficos y el CSV de recetas (falta una exportación real).
-- Más tipos de variable: Date, Time_Of_Day, WChar y elementos de un arreglo.
-- `importar_imagen` sin tener que aprender antes de una imagen exportada (plantilla neutra del gráfico).
+- Funciones de los visores de curvas y de recetas y del navegador (33): el visor solo llega con una pantalla
+  copiada de la librería; falta comprobarlas sobre una pantalla así. Las de forma de argumento sin resolver
+  (`Logon`, `ShowOperatorNotes`, `SimulateSystemKey`, `ScreenObjectCursorLeft`) y un evento donde compile
+  `TraceUserChange`.
+- Polígono, polilínea, deslizador y librería de símbolos: probarlos en un panel real antes de ofrecerlos.
+- CSV de recetas (falta una exportación real).
 - Guardar el proyecto solo antes de una importación HMI arriesgada: un rechazo puede cerrar TIA y se pierde lo que
   no estaba guardado.
 - Librería base del usuario (panel con conexión, pantalla inicial, clases de aviso, usuarios) y muestrario;
@@ -407,12 +412,15 @@ PLC y proyecto
 | v13_HmiCompleto | HMI de inicio a fin (sección 8.1): generador por prototipos, todas las funciones de sistema, lector a JSON, revisión de diseño, mapa, estilo, bloques de equipo y juego base, variables desde un DB, plantillas, y la herramienta nueva `tia_hmi_proyecto` (librería base, idiomas, textos, imágenes, avisos por Excel, captura del simulador). Dependencia nueva: `openpyxl`. Publicada sin pruebas propias ni prueba en TIA |
 | v14_VerificadoEnTia | Todo lo de v8 a v13 ejecutado contra TIA Portal V17 con bancos por herramientas (`scripts/tanda.py` los encadena; nuevo `scripts/banco_hmi.py`) y corregido lo que falló. Tablas de observación con el formato que acepta TIA, y sin recorrer las inconsistentes (cerraba TIA). HMI: funciones de sistema marcadas como comprobadas, inexistentes en un panel Basic o no válidas en un botón; el botón que abre su propia pantalla ya no sale como error en la revisión; campo de E/S sin eventos; una variable de cada tipo (los reales con su codificación; Time, Char y String como los guarda el panel); importar imagen; panel entero desde una copia maestra y `conectar_plc` a la subred que ya tiene el PLC. Errores de TIA con su causa completa. Al desconectar un TIA con ventana se avisa de que sigue abierto. Pruebas automáticas propias del HMI (`tests/test_hmi_completo.py`). `tia_dcp`: acción nueva `asignar_ip` (IP, máscara y router a un equipo real que no sea un CPU, como un panel nuevo; simulación por defecto y las mismas protecciones que el nombre); buscar, dar el nombre y dar la IP probados con un S7-1211C y un KTP400 Basic reales |
 | v15_PaletaKopYOnline | KOP: 29 cajas nuevas (comparación de tipos y de punteros, Variant, serializar, GATHER / SCATTER, límites de arreglo, FieldRead / FieldWrite, control del programa y tiempo de ejecución) y los saltos múltiples `JMP_LIST` y `SWITCH`. Con ellas se generan las 128 instrucciones básicas de S7-1200 que existen en KOP, todas importadas y compiladas en TIA V17 (99 cajas y 32 casos de elementos). El lector KOP entiende los saltos nuevos. `tia_online` probado con un S7-1211C real y el usuario en línea: estado en línea y sin conexión, comparación sin diferencias y captura de su ventana, que ya sale completa con la pantalla de Windows escalada |
+| v16_HmiObjetosYFunciones | HMI para paneles Basic: objetos nuevos (elipse, interruptor en sus tres modos, campo gráfico con lista o de dos estados, visor de usuarios), `crear_lista_graficos`, funciones de sistema que apuntan a un objeto de la misma pantalla (`{"objeto": "Nombre"}`), las funciones que solo valen en una tecla de función o al abrir la pantalla con su aviso de dónde van, variables Date, Time_Of_Day y WChar y elementos de arreglo, `importar_imagen` sin imagen previa en el proyecto, varias fuentes por objeto (`fuentes`), lectura de listas de gráficos y su comprobación en la revisión de diseño. Comprobado uno a uno qué visores no deja crear Openness V17 en un panel Basic. Banco HMI en TIA V17: 111 de 111 pasos, 0 errores y 0 advertencias |
 
 ## Pendiente de prueba en TIA real
 
 La tanda de pruebas de v8 a v13 contra TIA Portal V17 se ejecutó el 2026-12-29 con los bancos por herramientas
 (`scripts\tanda.py`; CPU 1214C con firmware 4.5 y KTP700 Basic): hardware 49 de 49 pasos, diagnóstico 18 de 18,
 tecnología y librerías 47 de 47, robustez 25 de 25 y HMI 91 de 91. Lo que salió mal se corrigió y se repitió.
+El 2026-12-30 se repitieron el banco de instrucciones KOP (99 cajas y 32 casos de elementos, v15) y el de HMI con
+lo nuevo de v16 (111 de 111 pasos).
 
 Lo que sigue marcado con ⏳ está implementado y pasa las pruebas automáticas, pero **necesita al usuario presente**
 (un PLC en línea, un equipo real o algo que solo se hace en la ventana de TIA):
@@ -424,4 +432,5 @@ Lo que sigue marcado con ⏳ está implementado y pasa las pruebas automáticas,
 | v10 | `tia_dcp` con equipos reales: comparar con el proyecto y parpadear (buscar, dar el nombre y dar la IP ya se probaron el 2026-12-30) | Con el usuario y un equipo PROFINET, máquina detenida |
 | v12 | No cambiar ni cerrar un proyecto abierto en el TIA del usuario que tenga cambios suyos sin guardar | Con el TIA del usuario abierto en una copia modificada |
 | v15 | `saltar_lista` (JMP_LIST) y `saltar_segun` (SWITCH) en FUP | Un caso en `scripts\banco_fup.py` |
+| v16 | Interruptor, campo gráfico, elipse, visor de usuarios y funciones de tecla **cargados en un panel real** (en TIA importan y compilan; falta verlos funcionar); polígono, polilínea, deslizador y librería de símbolos en un panel real | El usuario carga una pantalla de prueba en su KTP y dice lo que ve |
 | v13 | Excel de avisos en el editor de TIA; captura del simulador del panel; librería base global llevada a un proyecto nuevo (panel y grupo PLC + panel); un tipo de objeto nuevo con `aprender_objetos` | Con el usuario: exporta una vez el Excel de avisos, arranca el simulador y prepara la librería base y el muestrario |

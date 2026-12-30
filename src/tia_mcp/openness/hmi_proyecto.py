@@ -22,7 +22,6 @@ from .proyecto import detalle_error
 from .sesion import SesionTia
 
 SIMULADOR = "HmiRTm"             # proceso del simulador de paneles de WinCC (lo arranca el usuario desde TIA)
-PLANTILLA_GRAFICO = "_grafico.xml"
 _DE_PANEL = {"Screen": ("pantalla", "ScreenFolder", "Screens"),
              "ScreenTemplate": ("plantilla", "ScreenTemplateFolder", "ScreenTemplates"),
              "TagTable": ("tags", "TagFolder", "TagTables")}
@@ -157,18 +156,13 @@ def xml_de_imagen(sesion: SesionTia, nombre: str) -> str:
         shutil.rmtree(carpeta, ignore_errors=True)
 
 
-def importar_imagen(sesion: SesionTia, archivo: Path, nombre: str | None, conocimiento: Path) -> str:
-    """Añade el archivo de imagen `archivo` a los gráficos del proyecto con el nombre `nombre`.
-
-    El XML de importación se copia del que exporta TIA: la primera vez se aprende de una imagen cualquiera que ya
-    esté en el proyecto y se guarda en `conocimiento` (fuera del repositorio) para los proyectos siguientes.
-    """
+def importar_imagen(sesion: SesionTia, archivo: Path, nombre: str | None) -> str:
+    """Añade el archivo de imagen `archivo` a los gráficos del proyecto con el nombre `nombre`."""
     if not archivo.is_file():
         raise EntradaInvalida(f"No existe la imagen '{archivo}'.")
     nombre = nombre or archivo.stem
-    plantilla = _plantilla_grafico(sesion, conocimiento)
     try:
-        nuevo = graficos.generar(plantilla, nombre, archivo.suffix.lower())
+        nuevo = graficos.generar(nombre, archivo.suffix.lower())
     except graficos.FormatoDesconocido as e:
         raise EntradaInvalida(str(e)) from e
     carpeta = _carpeta_temporal("importar_grafico")
@@ -188,30 +182,6 @@ def importar_imagen(sesion: SesionTia, archivo: Path, nombre: str | None, conoci
                 f"en una pantalla con \"imagen\": \"{nombre}\".")
     finally:
         shutil.rmtree(carpeta, ignore_errors=True)
-
-
-def _plantilla_grafico(sesion: SesionTia, conocimiento: Path) -> str:
-    guardada = conocimiento / PLANTILLA_GRAFICO
-    if guardada.is_file():
-        return guardada.read_text(encoding="utf-8")
-    existentes = list(sesion.proyecto.Graphics)
-    if not existentes:
-        raise EntradaInvalida(
-            "Para importar una imagen hace falta ver primero cómo exporta TIA una: este proyecto todavía no tiene "
-            "ninguna. Pon una imagen cualquiera en una pantalla en TIA (o usa un proyecto que ya tenga una) y repite; "
-            "solo hace falta la primera vez.")
-    carpeta = _carpeta_temporal("aprender_grafico")
-    try:
-        muestra = existentes[0]
-        exportado = _exportar_grafico(sesion, muestra, carpeta).read_text(encoding="utf-8-sig")
-        plantilla = graficos.aprender(exportado, str(muestra.Name))
-    except graficos.FormatoDesconocido as e:
-        raise OperacionTiaFallida(str(e)) from e
-    finally:
-        shutil.rmtree(carpeta, ignore_errors=True)
-    guardada.parent.mkdir(parents=True, exist_ok=True)
-    guardada.write_text(plantilla, encoding="utf-8")
-    return plantilla
 
 
 def _grafico(sesion: SesionTia, nombre: str):

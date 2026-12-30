@@ -22,8 +22,9 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
   cambios sin guardar): `.venv\Scripts\python scripts\banco_robustez.py`
 - Banco de diagnóstico (errores conocidos, código limpio, tablas de observación, `tia_online` sin PLC):
   `.venv\Scripts\python scripts\banco_diagnostico.py [--interfaz]`
-- Banco de HMI (variables de cada tipo, listas, pantallas con cada objeto, animación y evento, plantilla, juego
-  base, textos e idiomas, imagen, funciones de sistema comprobadas, copias maestras, no pisar lo que ya estaba):
+- Banco de HMI (variables de cada tipo y elementos de arreglo, listas de textos y de gráficos, pantallas con cada
+  objeto, animación y evento, funciones de tecla y con un objeto de la pantalla, plantilla, juego base, textos e
+  idiomas, imágenes, funciones de sistema comprobadas, copias maestras, no pisar lo que ya estaba):
   `.venv\Scripts\python scripts\banco_hmi.py --base <carpeta de un proyecto con panel y conexión HMI>`. El
   proyecto base solo se lee (se copia a `.pruebas`). `--sondear-funciones` es lento y solo hace falta para
   descubrir qué funciones acepta TIA.
@@ -162,7 +163,8 @@ Tag git + GitHub Release `vN_DescripcionSinEspaciosNiAcentos` (ej. `v1_ServidorM
   elegir la pantalla inicial (1 vez a mano; usar proyecto/plantilla base). Tags externos exigen que la conexión
   exista. Nombres de tags HMI únicos en TODAS las tablas. Un import fallido puede invalidar el proyecto en la sesión.
   Sin pretty_print en XML HMI (TIA muestra los espacios dentro de <body><p>).
-- KTP400 Basic: `6AV2 123-2DB03-0AX0/17.0.0.0`. Basic no admite por Openness: visor de alarmas ni popups.
+- KTP400 Basic: `6AV2 123-2DB03-0AX0/17.0.0.0`. Basic no admite por Openness: visores (avisos, curvas, recetas,
+  diagnóstico), navegador ni popups; ver "HMI v16" más abajo.
 - Si el usuario tiene TIA abierto trabajando, conectar con `nueva_instancia=true` para no interferir.
 - Online: el estado está en el servicio `OnlineProvider` de un ítem del dispositivo (`Offline`, `Connecting`,
   `Online`, `Incompatible`, `NotReachable`, `Protected`, `Disconnecting`). Comprobados con un S7-1211C real y el
@@ -227,16 +229,52 @@ Tag git + GitHub Release `vN_DescripcionSinEspaciosNiAcentos` (ej. `v1_ServidorM
     objeto del mismo documento.
   - Un `IOField` no admite eventos al importarlo ("'Events' is a read-only attribute of type IOField").
   - Funciones de sistema (`simaticml/hmi/funciones.py`): 5 de la ayuda no existen en un panel Basic ("invalid name
-    for a system function", e invalidan el proyecto), 9 no valen en un botón ("not allowed at this usage
-    location", al compilar) y 2 no las tiene el KTP700 (advertencia "Invalid function"). `SetBit`, `ResetBit` e
-    `InvertBit` piden una variable Bool.
+    for a system function", e invalidan el proyecto), 11 no valen en un objeto de la pantalla ("not allowed at
+    this usage location", al compilar) y 2 no las tiene el KTP700 (advertencia "Invalid function"). `SetBit`,
+    `ResetBit` e `InvertBit` piden una variable Bool.
   - Variables: un panel Basic no tiene los tipos `Time`, `Char` ni `String` ("The HMI data type Time was not
     found"): TIA usa `DInt` y `WString`. Una interna con tipo de PLC (`Word`) tampoco existe. `Real` y `LReal`
     llevan `Coding` = `IEEE754Float` (lo que exporta TIA; con `Binary`: "Coding is not possible for used data
     type"). Cualquiera de estos rechazos **cierra TIA**.
-  - Imagen: el archivo va en `<nombre del xml> files\DefaultImageStream.<ext>`.
+  - Imagen: el archivo va en `<nombre del xml> files\DefaultImageStream.<ext>`. El XML mínimo
+    (`graficos.PLANTILLA`: `DefaultDithering`, `DefaultImageStream`, `DefaultSmoothness`, `Name`) se importa sin
+    haber exportado antes ninguna imagen.
   - Un panel creado desde una copia maestra trae pantallas, variables, conexión HMI y pantalla inicial, pero no la
     subred ("Local subnet is not connected"): con `conectar_plc` compila con 0 errores.
   - Al comparar una pantalla exportada con otra, quitar `<Created>` (cambia en cada exportación).
+- HMI v16 (sondas en un KTP700 Basic y `banco_hmi.py`), lo que respondió TIA:
+  - Un objeto importado solo con `ObjectName`, `Left`, `Top`, `Width` y `Height` se acepta y TIA pone el resto
+    por defecto: así se sacan prototipos neutros de tipos nuevos sin dibujar nada.
+  - Aceptados y compilados: `Ellipse` (`RadiusWidth` / `RadiusHeight` = mitad del tamaño), `Switch`,
+    `GraphicIOField`, `UserView`.
+  - `Switch`: `Mode` = `Switch` | `TextSwitchButton` | `GraphicSwitchButton`; textos `TextOn` / `TextOff` (sin
+    ellos, advertencia "has no 'On' text defined"); enlaces `PictureOn` / `PictureOff`; variable en la propiedad
+    `ProcessValue`; eventos `Change`, `SwitchOn`, `SwitchOff`; dos fuentes (`Font` y `CaptionFont`).
+  - `GraphicIOField`: `Mode` = `Output` | `Input` | `InOutput` | `TwoState`; el enlace a la lista de gráficos se
+    llama **`PictureList`** (con otro nombre: "The 'X' attribute ... is not supported", rechazo que no cierra TIA);
+    en `TwoState`, `PictureOn` / `PictureOff`.
+  - Lista de gráficos: `Hmi.TextGraphicList.GraphicList` (`ListRange` = Decimal, `Mode` = Simple, `Name`) con
+    entradas `GraphicListEntry` (`DefaultEntry`, `EntryType` SingleValue | Range, `From`, `To`) y el enlace
+    `Picture`. Se importa con `tipo="lista_graficos"`.
+  - **No se pueden crear por Openness en un panel Basic**: `TrendView`, `RecipeView`, `AlarmView`,
+    `SysDiagControl`, `FunctionTrendView` ("Class of the type ... is not supported"); `TrendViewBasic`,
+    `RecipeViewBasic`, `HTMLBrowser` ("'set_Left' is not supported by type ..."; solo con nombre se "importan",
+    pero quedan sin posición y fuera de la exportación: no sirven); `AlarmViewBasic`, `AlarmWindow` ("The type of
+    the argument 'ScreenItems' is invalid"); `AlarmIndicator` ("object is not allowed in screen", **cierra TIA**);
+    `CheckBox`, `OptionGroup`, `ComboBox`, `ListBox`, `RoundButton`, `StatusForce`, `ScreenWindow`, `Connector`,
+    los arcos y segmentos, `Group` ("'set_Height' is not supported"). `Gauge` y `Clock` no son de un Basic y
+    cerraron TIA.
+  - `Polygon`, `Polyline`, `SymbolLibrary` y `Slider` se importan y el panel compila, pero no están en la paleta
+    de un panel Basic: no se ofrecen como tipos.
+  - Parámetro que apunta a un objeto de la misma pantalla: `<Value TargetID="#<ID del objeto>"/>`.
+    `PressButton` / `ReleaseButton` no compilan en un botón y sí en una tecla de función (KeyDown / KeyUp), como
+    `GoToHome`, `GoToEnd`, `PageUp`, `PageDown`, `IncreaseFocusedValue`, `DecreaseFocusedValue` y
+    `SetBitWhileKeyPressed`. `SimulateTag(Tag, Cycle, Maximum value, Minimum value, Value)` solo compila al abrir
+    la pantalla y con máximo ≥ mínimo ("The value of this parameter is too low"). `TraceUserChange` no compiló
+    en ningún evento probado. `ScreenObjectCursorDown/Up` y `ScreenObjectPageDown/Up` valen con un `UserView`;
+    `ScreenObjectCursorLeft`, no ("This type of graphic object is not allowed for this parameter").
+    `IncreaseFocusedValue` importado con un entero se exporta como `System.Double`.
+  - Variables externas: `Date` y `Time_Of_Day` → tipo HMI `DateTime` (longitud 2 y 4); `WChar` → `WString`
+    (longitud 1). Un elemento de arreglo se enlaza tal cual: `DB.Lista[2]`.
 - `Hmi.Screen.Screen` no expone `Number` por GetAttribute: se lee del export. Números de pantalla únicos.
 - Valores válidos de `FlashingType` en rangos de apariencia: `No`, `Medium` (no `Yes`).

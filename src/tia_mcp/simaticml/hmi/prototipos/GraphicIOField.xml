@@ -1,0 +1,43 @@
+<Hmi.Screen.GraphicIOField ID="5" CompositionName="ScreenItems">
+  <AttributeList>
+    <AboveUpperLimitColor>255, 0, 0</AboveUpperLimitColor>
+    <AutoSizing>StretchPicture</AutoSizing>
+    <BackColor>128, 128, 128</BackColor>
+    <BackFillStyle>Solid</BackFillStyle>
+    <BelowLowerLimitColor>255, 255, 0</BelowLowerLimitColor>
+    <BitNumber>0</BitNumber>
+    <BorderColor>0, 0, 0</BorderColor>
+    <BorderWidth>1</BorderWidth>
+    <EdgeStyle>Solid</EdgeStyle>
+    <Enabled>true</Enabled>
+    <FitToLargest>false</FitToLargest>
+    <Flashing>None</Flashing>
+    <FlashingOnLimitViolation>false</FlashingOnLimitViolation>
+    <FocusColor>0, 0, 0</FocusColor>
+    <FocusWidth>1</FocusWidth>
+    <Height>120</Height>
+    <Left>0</Left>
+    <Mode>InOutput</Mode>
+    <ObjectName>PROTOTIPO</ObjectName>
+    <OnValue>1</OnValue>
+    <ScrollBarOrientation>Vertical</ScrollBarOrientation>
+    <ShowScrollBar>Permanent</ShowScrollBar>
+    <TabIndex>1</TabIndex>
+    <Top>0</Top>
+    <TransparentColor>255, 0, 255</TransparentColor>
+    <UseTransparentColor>false</UseTransparentColor>
+    <Width>200</Width>
+  </AttributeList>
+  <ObjectList>
+    <MultilingualText ID="6" CompositionName="HelpText">
+      <ObjectList>
+        <MultilingualTextItem ID="7" CompositionName="Items">
+          <AttributeList>
+            <Culture>en-US</Culture>
+            <Text/>
+          </AttributeList>
+        </MultilingualTextItem>
+      </ObjectList>
+    </MultilingualText>
+  </ObjectList>
+</Hmi.Screen.GraphicIOField>

@@ -31,14 +31,14 @@ VISTAS: dict[str, tuple[tuple[str, str], ...]] = {
     "ShowLogonDialog": (),
     "StopRuntime": (("Mode", ENTERO),),
 }
-_E, _N, _S = ENLACE, ENTERO, "System.String"
+_E, _N, _S, _D = ENLACE, ENTERO, "System.String", DECIMAL
 # Forma de cada parámetro, en el orden de la ayuda, con la que TIA V17 importó la función en un KTP700 Basic.
 COMPROBADAS: dict[str, tuple[str, ...]] = {
     "ActivateCleanScreen": (_N,), "ActivatePreviousScreen": (), "AdjustContrast": (_N,), "CalibrateTouchScreen": (),
-    "ClearDataRecord": (_N, _N, _N, _N, _E), "DecreaseFocusedValue": (_N,), "DecreaseTag": (_E, _N),
+    "ClearDataRecord": (_N, _N, _N, _N, _E), "DecreaseFocusedValue": (_D,), "DecreaseTag": (_E, _N),
     "ExportDataRecords": (_N, _N, _S, _N, _N, _E), "GetDataRecordFromPLC": (_N, _N, _N, _N, _E),
     "GetDataRecordTagsFromPLC": (_N, _E), "GetGroupNumber": (_E,), "GetUserName": (_E,), "GoToEnd": (),
-    "GoToHome": (), "ImportDataRecords": (_S, _N, _N, _N, _E), "IncreaseFocusedValue": (_N,),
+    "GoToHome": (), "ImportDataRecords": (_S, _N, _N, _N, _E), "IncreaseFocusedValue": (_D,),
     "IncreaseTag": (_E, _N), "InvertBitInTag": (_E, _N), "LinearScaling": (_E, _N, _E, _N),
     "LoadDataRecord": (_N, _N, _E), "LogTag": (_E,), "PageDown": (), "PageUp": (), "ResetBitInTag": (_E, _N),
     "SafelyRemoveHardware": (_S, _E), "SaveDataRecord": (_N, _N, _N, _N, _E), "SetBacklightColor": (_N,),
@@ -46,17 +46,28 @@ COMPROBADAS: dict[str, tuple[str, ...]] = {
     "SetDataRecordToPLC": (_N, _N, _N, _E), "SetDeviceMode": (_N,), "SetRecipeTags": (_N, _N, _N, _E),
     "ShiftAndMask": (_E, _E, _N, _N), "SimulateTag": (_E, _N, _N, _N, _N), "TraceUserChange": (),
     "UpdateTag": (_N,),
+    # Con un objeto de la misma pantalla ({"objeto": "Nombre"}) o el nombre de la conexión; compilan en un KTP700.
+    "PressButton": (_E,), "ReleaseButton": (_E,), "ScreenObjectCursorDown": (_E,), "ScreenObjectCursorUp": (_E,),
+    "ScreenObjectPageDown": (_E,), "ScreenObjectPageUp": (_E,), "SetConnectionMode": (_N, _E),
 }
 # TIA V17 responde "is an invalid name for a system function" en un panel Basic y el proyecto queda inservible
 # en la sesión: se rechazan antes de importar.
 NO_EN_BASIC = ("GetPLCMode", "InvertLinearScaling", "ReadPassword", "SetPLCDateTime", "SetPLCMode")
-# Se importan, pero en el evento Click de un botón no compilan ("not allowed at this usage location").
-NO_EN_BOTON = ("DecreaseFocusedValue", "GoToEnd", "GoToHome", "IncreaseFocusedValue", "PageDown", "PageUp",
-               "SetBitWhileKeyPressed", "SimulateTag", "TraceUserChange")
+# Se importan, pero en un botón no compilan ("not allowed at this usage location"). Dónde sí compilan (KTP700):
+SOLO_EN_TECLA = ("DecreaseFocusedValue", "GoToEnd", "GoToHome", "IncreaseFocusedValue", "PageDown", "PageUp",
+                 "PressButton", "ReleaseButton", "SetBitWhileKeyPressed")       # en una tecla de función
+SOLO_AL_ABRIR = ("SimulateTag",)                # en el evento `al_abrir` de la pantalla (no en `al_cerrar`)
+SIN_SITIO = ("TraceUserChange",)                # tampoco compila al abrir la pantalla
+NO_EN_BOTON = (*SOLO_EN_TECLA, *SOLO_AL_ABRIR, *SIN_SITIO)
+# Parámetros que piden un objeto de la misma pantalla: un nombre suelto se entiende como {"objeto": nombre}.
+_DE_OBJETO_PANTALLA = ("Screen object",)
 # Se importan, pero un KTP700 Basic no las tiene: el panel compila con la advertencia "Invalid ... function".
 NO_EN_KTP = ("AdjustContrast", "SetBacklightColor")
 _OPCIONALES = {"ActivateScreen": {"Object number": 0}}
 _ESTA_PANTALLA, _DE_PANTALLA = "#0", ("Screen name",)
+# Marca de un parámetro que apunta a un objeto de la misma pantalla: el generador la cambia por `#<ID>` del objeto
+# cuando el documento ya tiene sus identificadores (así lo exporta TIA).
+DE_OBJETO = "#objeto:"
 _TIPOS_DE_VALOR = (ENTERO, DECIMAL, "System.String", "System.Boolean")
 
 
@@ -64,12 +75,22 @@ class FuncionInvalida(ValueError):
     """La llamada a una función de sistema no se puede escribir (mensaje en español)."""
 
 
+def donde_vale(nombre: str) -> str:
+    """Dónde compila una función que no vale en un botón (comprobado en un KTP700 Basic)."""
+    if nombre in SOLO_EN_TECLA:
+        return "va en una tecla de función (`teclas`, al_pulsar o al_soltar)"
+    if nombre in SOLO_AL_ABRIR:
+        return "va en el evento `al_abrir` de la pantalla"
+    return "no se ha encontrado un evento de pantalla donde compile"
+
+
 def entrada(accion, catalogo: Mapping[str, tuple[str, ...]] | None, avisos: list[str]) -> etree._Element:
     """`accion` = [función, argumento...] → su entrada en la lista de funciones de un evento.
 
     Cada argumento: un texto es el nombre de un objeto del panel (enlace); un entero o un decimal, un valor.
     Para forzar la forma: {"enlace": "Nombre"} o {"valor": 5, "tipo": "System.Double"}. `None` enlaza la propia
-    pantalla (`TargetID="#0"`): así exporta TIA un botón que abre la pantalla en la que está.
+    pantalla (`TargetID="#0"`): así exporta TIA un botón que abre la pantalla en la que está. {"objeto": "Nombre"}
+    apunta a un objeto de la misma pantalla (el botón de PressButton, el visor de ScreenObjectCursorDown).
     """
     if isinstance(accion, (str, bytes)) or not accion:
         raise FuncionInvalida(f"Acción no válida: {accion!r}. Usa [\"SetBit\", \"Tag\"].")
@@ -165,6 +186,11 @@ def _parametro(funcion: str, nombre: str, vista: str | None, valor, avisos: list
                                   f"el proyecto inservible en la sesión.")
         etree.SubElement(etree.SubElement(nodo, "LinkList"), "Value", TargetID=_ESTA_PANTALLA)
         return nodo
+    if nombre in _DE_OBJETO_PANTALLA and isinstance(valor, str) and valor:
+        valor = {"objeto": valor}
+    if isinstance(valor, dict) and valor.get("objeto"):
+        etree.SubElement(etree.SubElement(nodo, "LinkList"), "Value", TargetID=f"{DE_OBJETO}{valor['objeto']}")
+        return nodo
     forma, texto = _forma(funcion, nombre, vista, valor)
     if forma == ENLACE:
         enlace = etree.SubElement(etree.SubElement(nodo, "LinkList"), "Value", TargetID="@OpenLink")
@@ -179,10 +205,6 @@ def _parametro(funcion: str, nombre: str, vista: str | None, valor, avisos: list
 
 def _forma(funcion: str, nombre: str, vista: str | None, valor) -> tuple[str, str]:
     if isinstance(valor, dict):
-        if "objeto" in valor:
-            raise FuncionInvalida(f"{funcion}, parámetro '{nombre}': apunta al objeto '{valor['objeto']}' de la misma "
-                                  f"pantalla, y ese enlace todavía no se sabe generar. Deja ese evento como está en "
-                                  f"TIA o configúralo a mano.")
         if "enlace" in valor:
             return ENLACE, str(valor["enlace"])
         tipo = valor.get("tipo", DECIMAL)

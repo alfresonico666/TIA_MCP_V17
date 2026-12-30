@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 from lxml import etree
 from openpyxl import Workbook, load_workbook
+from PIL import Image
 
 from tia_mcp.openness.proyecto import detalle_error
 from tia_mcp.simaticml.hmi import (
@@ -17,7 +18,8 @@ from tia_mcp.simaticml.hmi import (
     graficos,
     revision,
 )
-from tia_mcp.simaticml.hmi.lector import leer_pantalla
+from tia_mcp.simaticml.hmi.lector import leer_lista_graficos, leer_pantalla
+from tia_mcp.simaticml.hmi.vista_previa import png_de_xml
 from tia_mcp.simaticml.modelo import Miembro
 
 CATALOGO = {"IncreaseTag": ("Tag", "Value"), "FuncionNueva": ("Tag",), "SetPLCMode": ("Connection", "Mode"),
@@ -81,6 +83,115 @@ def test_la_especificacion_leida_usa_los_nombres_en_espanol():
     assert por_nombre["Carro"]["mover_x"]["destino"] == 300
 
 
+NUEVOS = {
+    "nombre": "Nuevos", "numero": 8, "fondo": "224, 224, 224", "ancho": 800, "alto": 480,
+    "objetos": [
+        {"tipo": "elipse", "nombre": "El", "x": 300, "y": 40, "ancho": 160, "alto": 80, "fondo": "0, 112, 192"},
+        {"tipo": "interruptor", "nombre": "Sw", "x": 20, "y": 40, "ancho": 160, "alto": 60, "tag": "Auto"},
+        {"tipo": "interruptor", "nombre": "SwT", "x": 20, "y": 110, "ancho": 160, "alto": 60, "tag": "Auto",
+         "texto_on": "AUTO", "texto_off": "MANUAL", "al_cambiar": [["SetBit", "Cambio"]],
+         "al_encender": [["SetBit", "Cmd"]], "al_apagar": [["ResetBit", "Cmd"]]},
+        {"tipo": "interruptor", "nombre": "SwG", "x": 20, "y": 180, "ancho": 80, "alto": 80, "tag": "Auto",
+         "imagen_on": "Abierto", "imagen_off": "Cerrado"},
+        {"tipo": "campo_grafico", "nombre": "Cg", "x": 200, "y": 180, "ancho": 80, "alto": 80, "tag": "Estado",
+         "lista": "Iconos"},
+        {"tipo": "campo_grafico", "nombre": "Cg2", "x": 300, "y": 180, "ancho": 80, "alto": 80, "tag": "Falla",
+         "modo": "dos_estados", "imagen_on": "Alerta", "imagen_off": "Ok"},
+        {"tipo": "visor_usuarios", "nombre": "Us", "x": 400, "y": 180, "ancho": 380, "alto": 200},
+    ]}
+
+
+def test_objetos_nuevos_con_el_formato_que_acepto_tia():
+    """Importados y compilados en TIA V17 (KTP700 Basic): elipse, interruptor, campo gráfico y visor de usuarios."""
+    generada = generador.generar_pantalla(NUEVOS)
+    assert generada.avisos == ()
+    objetos = {o.findtext("AttributeList/ObjectName"): o for o in etree.fromstring(generada.xml.encode()).iter()
+               if o.get("CompositionName") == "ScreenItems"}
+    atributo = lambda nombre, cual: objetos[nombre].findtext(f"AttributeList/{cual}")      # noqa: E731
+    enlaces = lambda nombre: {e.tag: e.findtext("Name") for e in objetos[nombre].find("LinkList")}   # noqa: E731
+    textos = lambda nombre: {mt.get("CompositionName"): "".join(mt.find(".//Text").itertext())     # noqa: E731
+                             for mt in objetos[nombre].find("ObjectList").findall("MultilingualText")}
+    assert (atributo("El", "RadiusWidth"), atributo("El", "RadiusHeight")) == ("80", "40")
+    assert [atributo(n, "Mode") for n in ("Sw", "SwT", "SwG")] == ["Switch", "TextSwitchButton",
+                                                                 "GraphicSwitchButton"]
+    assert (textos("Sw")["TextOn"], textos("Sw")["TextOff"]) == ("ON", "OFF")      # sin textos TIA avisa al compilar
+    assert (textos("SwT")["TextOn"], textos("SwT")["TextOff"]) == ("AUTO", "MANUAL")
+    assert enlaces("SwG") == {"PictureOff": "Cerrado", "PictureOn": "Abierto"}
+    assert [e.findtext("AttributeList/Name") for e in objetos["SwT"].iter("Hmi.Event.Event")] == [
+        "Change", "SwitchOff", "SwitchOn"]
+    assert (atributo("Cg", "Mode"), enlaces("Cg")) == ("Output", {"PictureList": "Iconos"})
+    assert (atributo("Cg2", "Mode"), enlaces("Cg2")) == ("TwoState", {"PictureOff": "Ok", "PictureOn": "Alerta"})
+    assert objetos["Sw"].findtext(".//Hmi.Screen.Property/AttributeList/Name") == "ProcessValue"
+    leida = especificacion.de_xml(generada.xml)
+    assert leida.sin_convertir == []
+    assert generador.generar_pantalla(leida.especificacion, leida.culturas).xml == generada.xml
+    por_nombre = {o["nombre"]: o for o in leida.especificacion["objetos"]}
+    assert por_nombre["Cg"]["lista"] == "Iconos" and por_nombre["SwT"]["al_encender"] == [["SetBit", "Cmd"]]
+
+
+def test_la_vista_previa_dibuja_los_objetos_nuevos(tmp_path):
+    destino = png_de_xml(generador.generar_pantalla(NUEVOS).xml, tmp_path / "nuevos.png")
+    imagen = Image.open(destino).convert("RGB")
+    assert imagen.size[0] >= 800
+    escala = imagen.size[0] / 800
+    assert imagen.getpixel((int(380 * escala), int(80 * escala))) == (0, 112, 192)       # centro de la elipse
+
+
+def test_la_revision_ve_el_campo_grafico_sin_lista_y_la_lista_que_no_existe():
+    pantalla = leer_pantalla(generador.generar_pantalla(NUEVOS).xml.encode())
+    limpio = revision.revisar([pantalla], revision.Panel(listas_graficos=("Iconos",)))
+    assert not [h for h in limpio if "gráfico" in h.texto]
+    falta = revision.revisar([pantalla], revision.Panel(listas_graficos=("Otra",)))
+    assert any(h.objeto == "Cg" and "lista de gráficos 'Iconos', que no existe" in h.texto for h in falta)
+
+
+def test_otras_fuentes_del_objeto():
+    """Un interruptor tiene la fuente del texto y la del título: `fuentes` cambia la segunda."""
+    spec = {"nombre": "P", "numero": 3, "ancho": 480, "alto": 272, "objetos": [
+        {"tipo": "interruptor", "nombre": "Sw", "x": 0, "y": 0, "ancho": 160, "alto": 60, "tag": "A",
+         "fuente": {"tamano": 18, "estilo": "Bold"}, "fuentes": {"CaptionFont": {"tamano": 12}}}]}
+    generada = generador.generar_pantalla(spec)
+    fuentes = {f.get("CompositionName"): f.findtext(".//FontSize")
+               for f in etree.fromstring(generada.xml.encode()).iter("Hmi.Globalization.MultiLingualFont")}
+    assert fuentes == {"CaptionFont": "12", "Font": "18"}
+    leida = especificacion.de_xml(generada.xml).especificacion["objetos"][0]
+    assert leida["fuente"]["tamano"] == 18 and leida["fuentes"] == {"CaptionFont": {
+        "familia": generador.FUENTE_POR_DEFECTO, "tamano": 12, "estilo": "Regular"}}
+    spec["objetos"][0]["fuentes"] = {"NoEsta": {"tamano": 9}}
+    with pytest.raises(generador.EspecificacionHmiInvalida, match="no tiene la fuente NoEsta"):
+        generador.generar_pantalla(spec)
+
+
+@pytest.mark.parametrize(("objeto", "mensaje"), [
+    ({"tipo": "interruptor", "x": 0, "y": 0, "ancho": 80, "alto": 40}, "tag"),
+    ({"tipo": "campo_grafico", "tag": "E", "x": 0, "y": 0, "ancho": 80, "alto": 40}, "necesita `lista`"),
+    ({"tipo": "campo_grafico", "tag": "E", "modo": "dos_estados", "imagen_on": "A", "x": 0, "y": 0, "ancho": 80,
+      "alto": 40}, "lleva `imagen_on` e `imagen_off`"),
+    ({"tipo": "visor_curvas", "x": 0, "y": 0, "ancho": 80, "alto": 40}, "no entran por XML"),
+])
+def test_objetos_nuevos_mal_pedidos(objeto, mensaje):
+    with pytest.raises(generador.EspecificacionHmiInvalida, match=mensaje):
+        generador.generar_pantalla({"nombre": "P", "numero": 3, "ancho": 480, "alto": 272, "objetos": [objeto]})
+
+
+def test_lista_de_graficos():
+    """Formato importado en TIA V17 y leído de vuelta: una imagen del proyecto por valor o por rango."""
+    lista = etree.fromstring(generador.generar_lista_graficos(
+        "Iconos", [[0, "Cerrada"], [1, "Abierta"], [2, 9, "Falla"]], por_defecto=0).xml.encode())
+    entradas = [({a.tag: a.text for a in e.find("AttributeList")}, e.findtext("LinkList/Picture/Name"))
+                for e in lista.iter("Hmi.TextGraphicList.GraphicListEntry")]
+    assert lista.findtext("Hmi.TextGraphicList.GraphicList/AttributeList/Name") == "Iconos"
+    assert [(a["EntryType"], a["From"], a["To"], a["DefaultEntry"], imagen) for a, imagen in entradas] == [
+        ("SingleValue", "0", "0", "true", "Cerrada"), ("SingleValue", "1", "1", "false", "Abierta"),
+        ("Range", "2", "9", "false", "Falla")]
+    xml = generador.generar_lista_graficos("Iconos", [[0, "Cerrada"], [2, 9, "Falla"]]).xml
+    assert leer_lista_graficos(xml) == ("Iconos", [("0", "0", "Cerrada"), ("2", "9", "Falla")])
+    with pytest.raises(generador.EspecificacionHmiInvalida, match="al menos una entrada"):
+        generador.generar_lista_graficos("Iconos", [])
+    with pytest.raises(generador.EspecificacionHmiInvalida, match="falta el nombre de la imagen"):
+        generador.generar_lista_graficos("Iconos", [[0, ""]])
+
+
 def test_cada_objeto_generado_sirve_de_prototipo():
     hallados = extraccion.de_pantalla(generador.generar_pantalla(COMPLETA).xml)
     assert {"Rectangle", "TextField", "Button", "Circle", "IOField", "Bar", "Line"} <= set(hallados)
@@ -106,7 +217,7 @@ def test_funcion_del_catalogo_avisa_si_falta_comprobarla_en_tia():
 
 def test_las_formas_comprobadas_son_validas_y_no_pisan_a_las_vistas():
     formas = {forma for lista in funciones.COMPROBADAS.values() for forma in lista}
-    assert formas <= {funciones.ENLACE, funciones.ENTERO, "System.String"}
+    assert formas <= {funciones.ENLACE, funciones.ENTERO, funciones.DECIMAL, "System.String"}
     assert not set(funciones.COMPROBADAS) & (set(funciones.VISTAS) | set(funciones.NO_EN_BASIC))
     assert {*funciones.NO_EN_BOTON, *funciones.NO_EN_KTP} <= set(funciones.COMPROBADAS)
 
@@ -137,8 +248,31 @@ def test_enlace_a_un_objeto_de_la_misma_pantalla_se_lee_y_no_se_regenera_mal():
     parametro.find("LinkList/Value").set("TargetID", "#" + visor.get("ID"))
     accion = funciones.leer(pantalla.find(".//Hmi.Event.FunctionListEntry"))
     assert accion == ["ActivateScreen", {"objeto": "Visor"}, 0]
-    with pytest.raises(funciones.FuncionInvalida, match="todavía no se sabe generar"):
-        funciones.entrada(accion, None, [])
+
+
+def test_funcion_que_apunta_a_un_objeto_de_la_pantalla():
+    """Comprobado en TIA V17: el parámetro lleva `#<ID del objeto>` del mismo documento."""
+    catalogo = {"ScreenObjectCursorDown": ("Screen object",), "PressButton": ("Screen object",)}
+    spec = {"nombre": "P", "numero": 3, "ancho": 800, "alto": 480,
+            "teclas": [{"tecla": "F1", "al_pulsar": [["PressButton", "B"]]}],
+            "objetos": [
+                {"tipo": "visor_usuarios", "nombre": "Usuarios", "x": 0, "y": 60, "ancho": 400, "alto": 200},
+                {"tipo": "boton", "nombre": "B", "x": 0, "y": 0, "ancho": 80, "alto": 40, "texto": "v",
+                 "al_click": [["ScreenObjectCursorDown", {"objeto": "Usuarios"}]]}]}
+    generada = generador.generar_pantalla(spec, generador.CULTURAS_POR_DEFECTO, catalogo)
+    pantalla = etree.fromstring(generada.xml.encode())
+    ids = {n.findtext("AttributeList/ObjectName"): n.get("ID") for n in pantalla.iter()
+           if n.get("CompositionName") == "ScreenItems"}
+    destinos = {p.getparent().getparent().findtext("AttributeList/Name"): p.find("LinkList/Value").get("TargetID")
+                for p in pantalla.iter("Hmi.Event.FunctionListEntryParameter")}
+    assert destinos == {"ScreenObjectCursorDown": f"#{ids['Usuarios']}", "PressButton": f"#{ids['B']}"}
+    assert generada.avisos == ()                                    # las dos están comprobadas en TIA
+    leida = especificacion.de_xml(generada.xml)
+    assert leida.sin_convertir == []
+    assert generador.generar_pantalla(leida.especificacion, leida.culturas, catalogo).xml == generada.xml
+    spec["objetos"][1]["al_click"] = [["ScreenObjectCursorDown", {"objeto": "NoEsta"}]]
+    with pytest.raises(generador.EspecificacionHmiInvalida, match="'NoEsta', que no está en esta pantalla"):
+        generador.generar_pantalla(spec, generador.CULTURAS_POR_DEFECTO, catalogo)
 
 
 def test_un_boton_que_abre_su_propia_pantalla_no_es_un_enlace_roto():
@@ -162,16 +296,32 @@ def test_funcion_que_tia_no_compila_en_un_boton_se_avisa():
              "al_click": [["PageUp"]]}
     generada = generador.generar_pantalla({"nombre": "P", "numero": 3, "ancho": 480, "alto": 272, "objetos": [boton]},
                                           generador.CULTURAS_POR_DEFECTO, CATALOGO)
-    assert any("no compila PageUp en un botón" in aviso for aviso in generada.avisos)
+    assert any("no compila PageUp en un objeto de la pantalla" in aviso and "tecla de función" in aviso
+               for aviso in generada.avisos)
+    en_tecla = generador.generar_pantalla({"nombre": "P", "numero": 3, "ancho": 480, "alto": 272, "objetos": [],
+                                           "teclas": [{"tecla": "F1", "al_pulsar": [["PageUp"]]}]},
+                                          generador.CULTURAS_POR_DEFECTO, CATALOGO)
+    assert en_tecla.avisos == ()
+    assert "al_abrir" in funciones.donde_vale("SimulateTag")
 
 
-def test_la_imagen_se_importa_aunque_su_ruta_no_lleve_el_nombre_del_grafico():
-    exportado = ('<Document><Hmi.Globalization.MultiLingualGraphic ID="0"><AttributeList>'
-                 '<DefaultImageStream external="path">grafico files\\DefaultImageStream.png</DefaultImageStream>'
-                 '<Name>Flecha</Name></AttributeList></Hmi.Globalization.MultiLingualGraphic></Document>')
-    nuevo = graficos.generar(graficos.aprender(exportado, "Flecha"), "Logo", ".jpg")
+def test_el_paso_de_una_tecla_va_como_decimal_igual_que_lo_exporta_tia():
+    """Comprobado en TIA V17: IncreaseFocusedValue importado con un entero se exporta como System.Double."""
+    catalogo = {"IncreaseFocusedValue": ("Value",)}
+    spec = {"nombre": "P", "numero": 3, "ancho": 480, "alto": 272, "objetos": [],
+            "teclas": [{"tecla": "F1", "al_pulsar": [["IncreaseFocusedValue", 1]]}]}
+    generada = generador.generar_pantalla(spec, generador.CULTURAS_POR_DEFECTO, catalogo)
+    assert generada.avisos == () and '<Value Type="System.Double">1</Value>' in generada.xml
+    assert especificacion.de_xml(generada.xml).especificacion["teclas"][0]["al_pulsar"] == [
+        ["IncreaseFocusedValue", 1]]
+
+
+def test_la_imagen_se_importa_sin_tener_otra_en_el_proyecto():
+    nuevo = graficos.generar("Logo", ".jpg")
     assert nuevo.archivos == ("grafico files\\DefaultImageStream.jpg",)
     assert "<Name>Logo</Name>" in nuevo.xml and "DefaultImageStream.jpg<" in nuevo.xml and "{" not in nuevo.xml
+    with pytest.raises(graficos.FormatoDesconocido, match="no es un formato de imagen"):
+        graficos.generar("Logo", ".docx")
 
 
 def test_funcion_desconocida_o_mal_llamada():
@@ -296,6 +446,12 @@ def test_tipos_que_el_panel_no_tiene_y_codificacion_de_los_reales():
     assert (tiempo["DataType"], tiempo["HmiDataType"], tiempo["Length"]) == ("Time", "DInt", "4")
     assert (texto["DataType"], texto["HmiDataType"], texto["Length"]) == ("String", "WString", "20")
     assert (letra["DataType"], letra["HmiDataType"], letra["Length"]) == ("Char", "WString", "1")
+    fecha, hora, ancha = tag("Date", **externa), tag("Time_Of_Day", **externa), tag("WChar", **externa)
+    assert (fecha["DataType"], fecha["HmiDataType"], fecha["Length"]) == ("Date", "DateTime", "2")
+    assert (hora["DataType"], hora["HmiDataType"], hora["Length"]) == ("Time_Of_Day", "DateTime", "4")
+    assert (ancha["DataType"], ancha["HmiDataType"], ancha["Length"]) == ("WChar", "WString", "1")
+    elemento = tag("Int", conexion="C", tag_plc="DB.Lista[2]")
+    assert (elemento["ControllerTag"], elemento["HmiDataType"]) == ("DB.Lista[2]", "Int")
     interno = tag("Time")
     assert (interno["DataType"], interno["HmiDataType"], interno["Coding"]) == ("DInt", "DInt", "Binary")
     assert [tag(tipo)["Coding"] for tipo in ("Real", "LReal", "Int")] == ["IEEE754Float", "IEEE754Float", "Binary"]

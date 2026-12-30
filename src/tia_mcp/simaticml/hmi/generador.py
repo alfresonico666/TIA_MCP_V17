@@ -18,6 +18,14 @@ reales de V17 (`extraccion.py`): ningún formato se inventa. Ejemplo:
        {"tipo": "campo_es", "tag": "Estado", "x": 300, "y": 150, "ancho": 60, "alto": 30, "formato": "999"},
        {"tipo": "barra", "tag": "Nivel", "minimo": 0, "maximo": 100, "x": 20, "y": 60, "ancho": 60, "alto": 200},
        {"tipo": "visor_grafico", "imagen": "Logo", "x": 0, "y": 0, "ancho": 120, "alto": 48},
+       {"tipo": "elipse", "x": 200, "y": 60, "ancho": 80, "alto": 40, "fondo": "0, 112, 192"},
+       {"tipo": "interruptor", "tag": "Modo_Auto", "x": 20, "y": 200, "ancho": 120, "alto": 44,
+        "modo": "texto", "texto_on": "AUTO", "texto_off": "MANUAL"},
+       {"tipo": "campo_grafico", "tag": "Estado", "lista": "Iconos_Estado", "x": 300, "y": 200, "ancho": 48,
+        "alto": 48},
+       {"tipo": "campo_grafico", "tag": "Falla", "modo": "dos_estados", "imagen_on": "Alerta", "imagen_off": "Ok",
+        "x": 360, "y": 200, "ancho": 48, "alto": 48},
+       {"tipo": "visor_usuarios", "x": 20, "y": 60, "ancho": 400, "alto": 180},
        {"tipo": "linea", "x1": 147, "y1": 44, "x2": 434, "y2": 44, "color": "255, 203, 0", "grosor": 3}]}
 
 Lo que vale para cualquier objeto:
@@ -28,6 +36,7 @@ Lo que vale para cualquier objeto:
     de [función de sistema, argumentos...] (`funciones.py`).
   - animaciones `apariencia`, `visible_si`, `mover_x`, `mover_y`.
   - `capa` (0 a 31) y `textos`: {"HelpText": "..."}; un texto puede ser {"es-MX": "...", "en-US": "..."}.
+  - `fuente`: {"familia", "tamano", "estilo"} del texto; `fuentes`: {"CaptionFont": {...}} para las demás.
 
 Lo que no se haya visto todavía en una exportación real se genera igual, con la misma regla, y queda anotado en
 los avisos del resultado (`Generado.avisos`) para que se compruebe en TIA.
@@ -49,7 +58,8 @@ FUENTE_POR_DEFECTO = "Tahoma"
 TIPOS = {  # tipo en la especificación -> nombre del objeto en TIA (y de su prototipo)
     "rectangulo": "Rectangle", "texto": "TextField", "boton": "Button", "circulo": "Circle",
     "campo_es": "IOField", "campo_simbolico": "SymbolicIOField", "fecha_hora": "DateTimeField", "linea": "Line",
-    "barra": "Bar", "visor_grafico": "GraphicView",
+    "barra": "Bar", "visor_grafico": "GraphicView", "elipse": "Ellipse", "interruptor": "Switch",
+    "campo_grafico": "GraphicIOField", "visor_usuarios": "UserView",
 }
 _NO_SON_OBJETOS = (*extraccion.RAICES, "SoftKey")
 EVENTOS = {"al_click": "Click", "al_pulsar": "Press", "al_soltar": "Release", "al_cambiar": "Change"}
@@ -57,11 +67,15 @@ EVENTOS_PROPIOS = {"SoftKey": {"al_pulsar": "KeyDown", "al_soltar": "KeyUp"},
                     "Screen": {"al_abrir": "GenerateScreen", "al_cerrar": "ClearScreen"}, "ScreenTemplate": {}}
 # Lo visto en exportaciones reales de TIA V17, por clase de objeto. Lo demás se genera con aviso.
 EVENTOS_VISTOS = {"Button": ("Click", "Press", "Release"), "SymbolicIOField": ("Change",),
-                  "Screen": ("GenerateScreen", "ClearScreen"), "SoftKey": ("KeyDown",)}
+                  "Screen": ("GenerateScreen", "ClearScreen"), "SoftKey": ("KeyDown", "KeyUp"),
+                  "Switch": ("Change", "SwitchOn", "SwitchOff")}
+EVENTOS_DE_CLASE = {"Switch": {"al_encender": "SwitchOn", "al_apagar": "SwitchOff"}}      # además de EVENTOS
 SIN_EVENTOS = ("IOField",)      # TIA V17 rechaza la importación: su composición de eventos es de solo lectura
 ENLACES_VISTOS = {"Button": ("Authorization", "PictureOff", "PictureOn"), "GraphicView": ("Picture",),
-                  "SymbolicIOField": ("TextList",)}
-PROPIEDADES_VISTAS = {clase: ("ProcessValue",) for clase in ("Bar", "IOField", "SymbolicIOField", "DateTimeField")}
+                  "SymbolicIOField": ("TextList",), "Switch": ("PictureOff", "PictureOn"),
+                  "GraphicIOField": ("PictureList", "PictureOff", "PictureOn")}
+PROPIEDADES_VISTAS = {clase: ("ProcessValue",) for clase in ("Bar", "IOField", "SymbolicIOField", "DateTimeField",
+                                                             "Switch", "GraphicIOField")}
 TECLAS_VISTAS = (1, 2, 3, 4)
 _CODIGO_F1 = 220
 _CAPAS = range(32)
@@ -74,6 +88,7 @@ _POR_DEFECTO = {
     "DateTimeField": {"BackColor": "255, 255, 255", "ForeColor": "0, 0, 0", "BorderWidth": "0", "Mode": "Output",
                       "BackFillStyle": "Transparent", "DisplaySystemTime": "true"},
     "Circle": {"BackColor": "128, 128, 128"},
+    "Ellipse": {"BackColor": "128, 128, 128", "UseDesignColorSchema": "false"},
     "TextField": {"BackFillStyle": "Transparent", "ForeColor": "0, 0, 0"},
     "Bar": {"BackColor": "255, 255, 255", "BarBackColor": "224, 224, 224", "ForeColor": "0, 112, 192",
             "BorderBackColor": "255, 255, 255", "BorderColor": "128, 128, 128", "BorderWidth": "1",
@@ -81,11 +96,14 @@ _POR_DEFECTO = {
             "SegmentColoring": "Entire"},
 }
 _CON_TEXTO = ("Button", "TextField", "IOField", "SymbolicIOField", "DateTimeField")
-_CON_VALOR = ("IOField", "SymbolicIOField", "Bar")      # no sirven sin una variable de proceso
-_MODOS = {"salida": "Output", "entrada": "Input", "entrada_salida": "InOutput"}
+_CON_VALOR = ("IOField", "SymbolicIOField", "Bar", "Switch", "GraphicIOField")      # no sirven sin variable
+MODOS = {"salida": "Output", "entrada": "Input", "entrada_salida": "InOutput", "dos_estados": "TwoState"}
+_MODOS_INTERRUPTOR = {"interruptor": "Switch", "texto": "TextSwitchButton", "grafico": "GraphicSwitchButton"}
 _MOVIMIENTOS = {"mover_x": ("HorizontalMovementAnimation", "X", "Left"),
                 "mover_y": ("VerticalMovementAnimation", "Y", "Top")}
 _TEXTOS_CON_FORMATO = ("Text", "TextOff", "TextOn")      # llevan <body><p>, también vacíos; los demás, texto llano
+# Un interruptor sin textos compila con la advertencia "has no 'On' text defined": lleva estos si no se dan otros.
+TEXTOS_INTERRUPTOR = {"texto_on": ("TextOn", "ON"), "texto_off": ("TextOff", "OFF")}
 _ALINEACIONES = {"izquierda": "Left", "centro": "Center", "derecha": "Right"}
 _IDENTIFICADOR = re.compile(r"^[A-Za-z][A-Za-z0-9_.]*$")
 _NO_LIBRES = ("ObjectName", "Name")
@@ -97,6 +115,7 @@ _TIPOS_TAG = {
     "DInt": ("DInt", 4), "DTL": ("DateTime", 12), "DateTime": ("DateTime", 8), "WString": ("WString", 254),
     "SInt": ("SInt", 1), "USInt": ("USInt", 1), "Char": ("WString", 1), "UDInt": ("UDInt", 4), "DWord": ("UDInt", 4),
     "Real": ("Real", 4), "LReal": ("LReal", 8), "Time": ("DInt", 4), "String": ("WString", 254),
+    "Date": ("DateTime", 2), "Time_Of_Day": ("DateTime", 4), "WChar": ("WString", 1),
 }
 # Los números reales llevan su propia codificación: con "Binary" TIA rechaza la variable ("Coding is not possible
 # for used data type") y se cierra. "IEEE754Float" es lo que exporta TIA.
@@ -242,11 +261,13 @@ def _objeto(spec: dict, indice: int, usados: set[str], ctx: _Contexto) -> etree.
     if lista is None:
         lista = etree.SubElement(obj, "ObjectList")
     _ajustar_textos_culturas(obj, ctx.culturas)
-    _ajustar_fuente(lista, spec.get("fuente"), ctx.culturas)
+    _ajustar_fuentes(lista, spec, ctx.culturas)
     _textos(lista, spec, clase, que, ctx)
     _propios(attrs, spec, clase)
     _atributos_libres(attrs, spec.get("atributos"), f"{que} ({clase})")
     _enlaces(obj, _enlaces_de(spec, clase, que), clase, que, ctx)
+    if clase == "GraphicIOField":
+        _exigir_imagenes(obj, attrs.findtext("Mode"), que)
     lista.extend(_animaciones(spec, clase, attrs))
     lista.extend(_eventos(spec, clase, que, ctx))
     for propiedad, tag in _propiedades_de(spec, clase, que).items():
@@ -259,21 +280,41 @@ def _objeto(spec: dict, indice: int, usados: set[str], ctx: _Contexto) -> etree.
     return obj
 
 
+def _exigir_imagenes(objeto, modo: str | None, que: str) -> None:
+    """Un campo gráfico muestra las imágenes de una lista de gráficos o, con dos estados, dos imágenes."""
+    enlaces = {e.tag for e in objeto.find("LinkList")} if objeto.find("LinkList") is not None else set()
+    if modo == "TwoState":
+        if not {"PictureOn", "PictureOff"} <= enlaces:
+            raise EspecificacionHmiInvalida(f"{que}: con \"modo\": \"dos_estados\" lleva `imagen_on` e `imagen_off` "
+                                            f"(nombres de gráficos del proyecto).")
+    elif "PictureList" not in enlaces:
+        raise EspecificacionHmiInvalida(
+            f"{que}: un campo gráfico necesita `lista` (una lista de gráficos: tia_hmi action='crear_lista_graficos') "
+            f"o \"modo\": \"dos_estados\" con `imagen_on` e `imagen_off`.")
+
+
+def eventos_de(clase: str) -> dict[str, str]:
+    """Clave en español -> nombre del evento en TIA, para esa clase de objeto."""
+    return {**EVENTOS_PROPIOS.get(clase, EVENTOS), **EVENTOS_DE_CLASE.get(clase, {})}
+
+
 def _clase(spec: dict, indice: int) -> str:
     tipo = spec.get("tipo")
     clase = TIPOS.get(tipo, tipo) if isinstance(tipo, str) else None
     if clase is None or clase in _NO_SON_OBJETOS or not extraccion.existe(clase):
         raise EspecificacionHmiInvalida(
-            f"Objeto {indice}: tipo '{tipo}' no soportado. Tipos: {', '.join(tipos_disponibles())}. Para otro "
-            f"objeto de TIA (interruptor, elipse, polilínea, campo E/S gráfico...), dibújalo una vez en una "
-            f"pantalla y apréndelo con tia_hmi action='aprender_objetos'; después se pide con su nombre de TIA.")
+            f"Objeto {indice}: tipo '{tipo}' no soportado. Tipos: {', '.join(tipos_disponibles())}. Los visores "
+            f"de avisos, de curvas y de recetas no entran por XML en un panel Basic: llegan en una pantalla copiada "
+            f"de la librería (tia_hmi_proyecto action='desde_libreria').")
     return clase
 
 
 def _propios(attrs, spec: dict, clase: str) -> None:
     """Claves en español propias de cada clase de objeto."""
-    if clase in ("IOField", "SymbolicIOField"):
-        _poner(attrs, "Mode", _MODOS.get(spec.get("modo", "salida"), spec.get("modo", "Output")))
+    if clase in ("IOField", "SymbolicIOField", "GraphicIOField"):
+        _poner(attrs, "Mode", MODOS.get(spec.get("modo", "salida"), spec.get("modo", "Output")))
+    if clase == "Switch":
+        _propios_interruptor(attrs, spec)
     if clase == "IOField" and "formato" in spec:
         _poner(attrs, "FormatPattern", str(spec["formato"]))
         _poner(attrs, "FieldLength", str(len(str(spec["formato"]))))
@@ -295,10 +336,23 @@ def _propios(attrs, spec: dict, clase: str) -> None:
                 _poner(attrs, atributo, _numero(spec[clave]))
 
 
+def _propios_interruptor(attrs, spec: dict) -> None:
+    """Interruptor deslizante, con texto (el que cambia con el estado) o con dos imágenes."""
+    modo = spec.get("modo") or ("texto" if "texto_on" in spec or "texto_off" in spec else
+                                "grafico" if spec.get("imagen_on") or spec.get("imagen_off") else "interruptor")
+    _poner(attrs, "Mode", _MODOS_INTERRUPTOR.get(modo, modo))
+    if "valor_on" in spec:
+        _poner(attrs, "OnValue", str(int(spec["valor_on"])))
+
+
 def _enlaces_de(spec: dict, clase: str, que: str) -> dict:
     enlaces = {}
     if clase == "SymbolicIOField":
         enlaces["TextList"] = _requerido(spec, "lista", que)
+    if clase == "GraphicIOField" and spec.get("lista"):
+        enlaces["PictureList"] = spec["lista"]
+    if spec.get("imagen_off"):
+        enlaces["PictureOff"] = spec["imagen_off"]
     if spec.get("imagen"):
         enlaces["PictureOff" if clase == "Button" else "Picture"] = spec["imagen"]
     if spec.get("imagen_on"):
@@ -326,6 +380,9 @@ def _geometria(attrs, spec: dict, clase: str) -> None:
     for clave, atributo in (("x", "Left"), ("y", "Top"), ("ancho", "Width"), ("alto", "Height")):
         if clave in spec:
             _poner(attrs, atributo, str(int(spec[clave])))
+    if clase == "Ellipse":      # TIA exporta los radios como la mitad del tamaño
+        _poner(attrs, "RadiusWidth", str(int(attrs.findtext("Width")) // 2))
+        _poner(attrs, "RadiusHeight", str(int(attrs.findtext("Height")) // 2))
     if clase == "Circle":
         _poner(attrs, "Radius", str(int(spec.get("radio", min(spec.get("ancho", 33), spec.get("alto", 33)) // 2))))
 
@@ -415,34 +472,44 @@ def _ordenar(lista) -> None:
 
 
 # --------------------------------------------------------------------------- textos y fuentes
-def _ajustar_fuente(lista, fuente: dict | None, culturas) -> None:
-    contenedor = next((h for h in lista if h.tag == "Hmi.Globalization.MultiLingualFont"), None)
-    if contenedor is None:
-        return
-    items = contenedor.find("ObjectList")
-    base = items[0]
-    for h in list(items):
-        items.remove(h)
-    for cultura in culturas:
-        item = copy.deepcopy(base)
-        a = item.find("AttributeList")
-        _poner(a, "Culture", cultura)
-        _poner(a, "FontFamily", (fuente or {}).get("familia", FUENTE_POR_DEFECTO))
-        if fuente and "tamano" in fuente:
-            _poner(a, "FontSize", str(int(fuente["tamano"])))
-        if fuente and "estilo" in fuente:
-            _poner(a, "FontStyle", fuente["estilo"])
-        items.append(item)
+def fuente_principal(contenedores: list):
+    """De las fuentes de un objeto, la del texto (`Font`); si no hay ninguna con ese nombre, la primera."""
+    return next((c for c in contenedores if c.get("CompositionName") == "Font"),
+                contenedores[0] if contenedores else None)
+
+
+def _ajustar_fuentes(lista, spec: dict, culturas) -> None:
+    """Cada fuente del objeto, una vez por idioma. `fuente` es la del texto; las demás (título de un interruptor,
+    cabecera de una tabla) se cambian con `fuentes`: {"CaptionFont": {"tamano": 12}}."""
+    contenedores = [h for h in lista if h.tag == "Hmi.Globalization.MultiLingualFont"]
+    principal = fuente_principal(contenedores)
+    otras = dict(spec.get("fuentes") or {})
+    for contenedor in contenedores:
+        nombre = contenedor.get("CompositionName")
+        fuente = spec.get("fuente") if contenedor is principal else otras.pop(nombre, None)
+        items = contenedor.find("ObjectList")
+        base = items[0]
+        for h in list(items):
+            items.remove(h)
+        for cultura in culturas:
+            item = copy.deepcopy(base)
+            a = item.find("AttributeList")
+            _poner(a, "Culture", cultura)
+            _poner(a, "FontFamily", (fuente or {}).get("familia", FUENTE_POR_DEFECTO))
+            if fuente and "tamano" in fuente:
+                _poner(a, "FontSize", str(int(fuente["tamano"])))
+            if fuente and "estilo" in fuente:
+                _poner(a, "FontStyle", fuente["estilo"])
+            items.append(item)
+    if otras:
+        presentes = ", ".join(c.get("CompositionName") for c in contenedores if c is not principal) or "ninguna"
+        raise EspecificacionHmiInvalida(f"`fuentes`: el objeto no tiene la fuente {', '.join(otras)}. Además de la "
+                                        f"del texto (`fuente`) tiene: {presentes}.")
 
 
 def _textos(lista, spec: dict, clase: str, que: str, ctx: _Contexto) -> None:
     exigidos = dict(spec.get("textos") or {})
-    pedidos = dict(exigidos)
-    if "texto" in spec:
-        for composicion in (("TextOff", "TextOn") if clase == "Button" else ("Text",)):
-            pedidos.setdefault(composicion, spec["texto"])
-    if "texto_on" in spec:
-        pedidos["TextOn"] = spec["texto_on"]
+    pedidos = _textos_pedidos(spec, clase, exigidos)
     presentes = {mt.get("CompositionName"): mt for mt in lista.findall("MultilingualText")}
     for composicion in exigidos:
         if composicion not in presentes:
@@ -463,6 +530,20 @@ def _textos(lista, spec: dict, clase: str, que: str, ctx: _Contexto) -> None:
                     nodo.text = texto or None
             elif con_formato and len(nodo) == 0:
                 _texto_formateado(nodo, "")
+
+
+def _textos_pedidos(spec: dict, clase: str, exigidos: dict) -> dict:
+    """Composición de TIA -> texto, de las claves `texto`, `texto_on`, `texto_off` y `textos`."""
+    pedidos = dict(exigidos)
+    if "texto" in spec:
+        for composicion in (("TextOff", "TextOn") if clase == "Button" else ("Text",)):
+            pedidos.setdefault(composicion, spec["texto"])
+    for clave, (composicion, por_defecto) in TEXTOS_INTERRUPTOR.items():
+        if clave in spec:
+            pedidos[composicion] = spec[clave]
+        elif clase == "Switch":
+            pedidos.setdefault(composicion, por_defecto)
+    return pedidos
 
 
 def _en_cultura(texto, cultura: str | None) -> str:
@@ -504,7 +585,7 @@ def _ajustar_textos_culturas(elemento, culturas) -> None:
 # --------------------------------------------------------------------------- eventos, teclas y animaciones
 def _eventos(spec: dict, clase: str, que: str, ctx: _Contexto) -> list:
     pedidos: dict[str, list] = {}
-    for clave, evento in EVENTOS_PROPIOS.get(clase, EVENTOS).items():
+    for clave, evento in eventos_de(clase).items():
         if spec.get(clave):
             pedidos[evento] = spec[clave]
     for evento, acciones in (spec.get("eventos") or {}).items():
@@ -531,8 +612,9 @@ def _eventos(spec: dict, clase: str, que: str, ctx: _Contexto) -> list:
                 entradas.append(funciones.entrada(accion, ctx.catalogo, ctx.avisos))
             except funciones.FuncionInvalida as e:
                 raise EspecificacionHmiInvalida(f"{que}, evento {evento}: {e}") from e
-            if clase == "Button" and accion[0] in funciones.NO_EN_BOTON:
-                ctx.avisar(f"{que}: TIA no compila {accion[0]} en un botón (\"not allowed at this usage location\")")
+            if clase not in ("SoftKey", *extraccion.RAICES) and accion[0] in funciones.NO_EN_BOTON:
+                ctx.avisar(f"{que}: TIA no compila {accion[0]} en un objeto de la pantalla (\"not allowed at this "
+                           f"usage location\"); {funciones.donde_vale(accion[0])}")
             if accion[0] in funciones.NO_EN_KTP:
                 ctx.avisar(f"{que}: un KTP700 Basic no tiene {accion[0]} (compila con la advertencia \"Invalid "
                            f"function\")")
@@ -765,6 +847,40 @@ def lista_textos_xml(nombre: str, entradas: dict | list, culturas: tuple[str, ..
     return generar_lista_textos(nombre, entradas, culturas, comentario).xml
 
 
+# --------------------------------------------------------------------------- listas de gráficos
+def generar_lista_graficos(nombre: str, entradas: dict | list, culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO,
+                           comentario: str = "", por_defecto=None) -> Generado:
+    """entradas: {valor: imagen} o lista de [valor, imagen] y de [desde, hasta, imagen]. Cada imagen es el nombre
+    de un gráfico del proyecto (los lista `tia_hmi_proyecto` con `action="imagenes"`). La usa un campo gráfico."""
+    ctx = _Contexto(tuple(culturas))
+    filas = list(entradas.items()) if isinstance(entradas, dict) else [tuple(e) for e in entradas]
+    if not filas:
+        raise EspecificacionHmiInvalida(f"La lista de gráficos '{nombre}' necesita al menos una entrada.")
+    lista = etree.Element("Hmi.TextGraphicList.GraphicList", ID="0")
+    _attrs(lista, ListRange="Decimal", Mode="Simple", Name=nombre)
+    objetos = etree.SubElement(lista, "ObjectList")
+    objetos.append(_multilingue("Comment", comentario, culturas, formateado=False))
+    hay_defecto = False
+    for fila in filas:
+        if len(fila) not in (2, 3):
+            raise EspecificacionHmiInvalida(f"Entrada no válida en la lista '{nombre}': {list(fila)!r}. Usa "
+                                            f"[valor, imagen] o [desde, hasta, imagen].")
+        desde, hasta, imagen = (fila[0], fila[0], fila[1]) if len(fila) == 2 else fila
+        desde, hasta = int(desde), int(hasta)
+        if not imagen or not isinstance(imagen, str):
+            raise EspecificacionHmiInvalida(f"Lista '{nombre}', valor {desde}: falta el nombre de la imagen.")
+        es_defecto = por_defecto is not None and desde <= int(por_defecto) <= hasta
+        hay_defecto = hay_defecto or es_defecto
+        entrada = etree.SubElement(objetos, "Hmi.TextGraphicList.GraphicListEntry", ID="0",
+                                   CompositionName="Entries")
+        _attrs(entrada, DefaultEntry=_bool(es_defecto), EntryType="SingleValue" if hasta == desde else "Range",
+               From=str(desde), To=str(hasta))
+        _enlace_simple(etree.SubElement(entrada, "LinkList"), "Picture", imagen)
+    if por_defecto is not None and not hay_defecto:
+        raise EspecificacionHmiInvalida(f"`por_defecto`={por_defecto} no es ninguna entrada de la lista '{nombre}'.")
+    return ctx.generado(lista)
+
+
 # --------------------------------------------------------------------------- utilidades
 def _prototipo(nombre: str) -> etree._Element:
     try:
@@ -796,8 +912,24 @@ def _documento(raiz: etree._Element) -> str:
     doc.append(raiz)
     for i, e in enumerate(e for e in doc.iter() if e.get("ID") is not None):
         e.set("ID", format(i, "X"))  # TIA usa IDs hexadecimales únicos por documento
+    _resolver_objetos(doc)
     # Sin pretty_print: indentaría el interior de <Text><body><p> y el panel mostraría saltos y espacios.
     return etree.tostring(doc, xml_declaration=True, encoding="utf-8").decode("utf-8")
+
+
+def _resolver_objetos(doc) -> None:
+    """Un parámetro que apunta a un objeto de la misma pantalla se escribe `#<ID del objeto>`."""
+    for enlace in doc.iter("Value"):
+        destino = enlace.get("TargetID") or ""
+        if not destino.startswith(funciones.DE_OBJETO):
+            continue
+        nombre = destino.removeprefix(funciones.DE_OBJETO)
+        objeto = next((e for e in doc.iter() if isinstance(e.tag, str) and e.get("CompositionName") == "ScreenItems"
+                       and e.findtext("AttributeList/ObjectName") == nombre), None)
+        if objeto is None:
+            raise EspecificacionHmiInvalida(f"Una función apunta al objeto '{nombre}', que no está en esta pantalla "
+                                            f"(se escribe el `nombre` de un objeto de `objetos`).")
+        enlace.set("TargetID", f"#{objeto.get('ID')}")
 
 
 def _attrs(elemento, **valores) -> etree._Element:

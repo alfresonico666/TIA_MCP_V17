@@ -50,9 +50,10 @@ DB_SCL = ('DATA_BLOCK "DB_Bk_HMI"\n' + _CABECERA_DB + '      Marcha : Bool;\n   
 # Los tipos por comprobar van al final del banco, de uno en uno, por si alguno tumba TIA.
 # Un dato de cada tipo que una variable HMI puede leer del PLC, y una variable interna de cada tipo del panel.
 TIPOS_PLC = ("Bool", "Byte", "Word", "DWord", "SInt", "USInt", "Int", "UInt", "DInt", "UDInt", "Real", "LReal",
-             "Time", "Char", "String", "String[20]", "WString", "DTL")
+             "Time", "Char", "String", "String[20]", "WString", "DTL", "Date", "Time_Of_Day", "WChar")
 DB_TIPOS_SCL = ('DATA_BLOCK "DB_Bk_Tipos"\n' + _CABECERA_DB
                 + "".join(f"      M{i}_{tipo.split('[')[0]} : {tipo};\n" for i, tipo in enumerate(TIPOS_PLC))
+                + "      Lista : Array[0..3] of Int;\n      Reales : Array[0..3] of Real;\n"
                 + "   END_STRUCT;\nBEGIN\nEND_DATA_BLOCK\n")
 TIPOS_INTERNOS = ("Bool", "SInt", "USInt", "Int", "UInt", "DInt", "UDInt", "Real", "LReal", "DateTime", "WString",
                   "Time")
@@ -122,6 +123,47 @@ CON_EVENTOS = {
         {"tipo": "boton", "nombre": "V_Estados", "x": 140, "y": 80, "ancho": 120, "alto": 44, "texto": "OFF",
          "texto_on": "ON", "al_click": [["InvertBit", "Bk_Marcha"]]},
     ]}
+
+
+# Objetos comprobados en la versión 16: elipse, interruptor (tres modos), campo gráfico (lista y dos estados) y
+# visor de usuarios, con las funciones que apuntan a un objeto de la misma pantalla.
+NUEVOS = [
+    {"tipo": "elipse", "nombre": "N_Elipse", "x": 344, "y": 4, "ancho": 120, "alto": 40, "fondo": "0, 112, 192"},
+    {"tipo": "interruptor", "nombre": "N_Sw", "x": 4, "y": 4, "ancho": 120, "alto": 40, "tag": "Bk_Marcha"},
+    {"tipo": "interruptor", "nombre": "N_SwTexto", "x": 4, "y": 48, "ancho": 120, "alto": 40, "tag": "Bk_Marcha",
+     "texto_on": "AUTO", "texto_off": "MANUAL", "fuente": {"tamano": 14, "estilo": "Bold"},
+     "al_cambiar": [["SetBit", "Bk_Cmd"]], "al_encender": [["SetBit", "Bk_Cmd2"]],
+     "al_apagar": [["ResetBit", "Bk_Cmd2"]]},
+    {"tipo": "interruptor", "nombre": "N_SwGrafico", "x": 130, "y": 4, "ancho": 64, "alto": 64, "tag": "Bk_Marcha",
+     "imagen_on": "Bk_On", "imagen_off": "Bk_Off"},
+    {"tipo": "campo_grafico", "nombre": "N_Lista", "x": 200, "y": 4, "ancho": 64, "alto": 64, "tag": "Bk_Modo",
+     "lista": "Bk_Iconos"},
+    {"tipo": "campo_grafico", "nombre": "N_DosEstados", "x": 270, "y": 4, "ancho": 64, "alto": 64,
+     "tag": "Bk_Marcha", "modo": "dos_estados", "imagen_on": "Bk_On", "imagen_off": "Bk_Off"},
+    {"tipo": "visor_usuarios", "nombre": "N_Usuarios", "x": 4, "y": 130, "ancho": 330, "alto": 136},
+    {"tipo": "boton", "nombre": "N_Abajo", "x": 344, "y": 130, "ancho": 60, "alto": 40, "texto": "v",
+     "al_click": [["ScreenObjectCursorDown", {"objeto": "N_Usuarios"}]]},
+    {"tipo": "boton", "nombre": "N_Arriba", "x": 408, "y": 130, "ancho": 60, "alto": 40, "texto": "^",
+     "al_click": [["ScreenObjectCursorUp", "N_Usuarios"]]},
+    {"tipo": "boton", "nombre": "N_Pagina", "x": 344, "y": 176, "ancho": 124, "alto": 40, "texto": "PAG",
+     "al_pulsar": [["ScreenObjectPageDown", {"objeto": "N_Usuarios"}]],
+     "al_soltar": [["ScreenObjectPageUp", {"objeto": "N_Usuarios"}]]},
+]
+# Funciones que solo compilan en una tecla de función o al abrir la pantalla (KTP700 y KTP400).
+DE_TECLA = {
+    "al_abrir": [["SimulateTag", "Bk_Pos", 1, 100, 0, 1]],
+    "teclas": [{"tecla": "F1", "al_pulsar": [["GoToHome"]]}, {"tecla": "F2", "al_pulsar": [["GoToEnd"]]},
+               {"tecla": "F3", "al_pulsar": [["PageUp"]], "al_soltar": [["PageDown"]]},
+               {"tecla": "F4", "al_pulsar": [["IncreaseFocusedValue", 1], ["DecreaseFocusedValue", 1],
+                                             ["SetBitWhileKeyPressed", "Bk_Pos", 0], ["PressButton", "T_Boton"]],
+                "al_soltar": [["ReleaseButton", {"objeto": "T_Boton"}]]}],
+    "objetos": [
+        {"tipo": "campo_es", "nombre": "T_Valor", "x": 4, "y": 4, "ancho": 100, "alto": 30, "tag": "Bk_Nivel",
+         "formato": "999", "modo": "entrada_salida"},
+        {"tipo": "boton", "nombre": "T_Boton", "x": 120, "y": 4, "ancho": 120, "alto": 44, "texto": "A",
+         "al_click": [["InvertBit", "Bk_Cmd"]]}]}
+EN_SU_PANTALLA = ("ScreenObjectCursorDown", "ScreenObjectCursorUp", "ScreenObjectPageDown", "ScreenObjectPageUp",
+                  "SetConnectionMode")       # piden un objeto de la pantalla o la conexión: van en `objetos_nuevos`
 
 
 # Para la pantalla de funciones comprobadas: argumentos que compilan y funciones que piden algo que el banco no monta.
@@ -376,11 +418,12 @@ class BancoHmi:
         p("imágenes del proyecto", "tia_hmi_proyecto", "Imágenes del proyecto", action="imagenes")
         logo = SALIDA / "Bk_Logo.png"
         Image.new("RGB", (120, 48), (0, 90, 160)).save(logo)
-        imagen = p("importar una imagen", "tia_hmi_proyecto", "Imagen importada|todavía no tiene ninguna",
-                   action="importar_imagen", archivo=str(logo), nombre="Bk_Logo")
-        if "Imagen importada" not in imagen:
-            self.banco.omitir("pantalla con imagen", "el proyecto no tiene ninguna imagen de la que aprender")
-            return
+        p("importar una imagen", "tia_hmi_proyecto", "Imagen importada", action="importar_imagen",
+          archivo=str(logo), nombre="Bk_Logo")
+        for nombre, color in (("Bk_On", (0, 130, 50)), ("Bk_Off", (150, 150, 150))):
+            Image.new("RGB", (64, 64), color).save(SALIDA / f"{nombre}.png")
+            p(f"importar la imagen {nombre}", "tia_hmi_proyecto", "Imagen importada", action="importar_imagen",
+              archivo=str(SALIDA / f"{nombre}.png"))
         p("pantalla con imagen", "tia_hmi", "Importado", action="crear_pantalla",
           especificacion=self.pantalla("Bk_Imagen", 904, objetos=[
               {"tipo": "visor_grafico", "nombre": "G_Logo", "x": 10, "y": 10, "ancho": 120, "alto": 48,
@@ -393,7 +436,7 @@ class BancoHmi:
         """Las funciones que el servidor da por comprobadas, juntas en una pantalla que tiene que compilar."""
         catalogo = funciones_hmi.firmas(self.ctx.config.dir_tia)
         nombres = sorted({*funciones.VISTAS, *funciones.COMPROBADAS} - set(funciones.NO_EN_BOTON)
-                         - set(funciones.NO_EN_KTP) - set(PIDEN_MAS))
+                         - set(funciones.NO_EN_KTP) - set(PIDEN_MAS) - set(EN_SU_PANTALLA))
         acciones = []
         for nombre in nombres:
             parametros = [p for p, _ in funciones.VISTAS[nombre]] if nombre in funciones.VISTAS else catalogo[nombre]
@@ -407,6 +450,42 @@ class BancoHmi:
         (SALIDA / "compilar_funciones.txt").write_text(compilado, encoding="utf-8")
         self.banco.omitir("funciones que piden algo más para compilar", "; ".join(
             f"{nombre}: {motivo}" for nombre, motivo in PIDEN_MAS.items()))
+
+    def objetos_nuevos(self) -> None:
+        """Lista de gráficos, interruptor, campo gráfico, elipse, visor de usuarios y funciones de tecla."""
+        p = self.p
+        p("lista de gráficos con un rango", "tia_hmi", "Importado", action="crear_lista_graficos",
+          nombre="Bk_Iconos", entradas=[[0, "Bk_Off"], [1, "Bk_On"], [2, 9, "Bk_Logo"]])
+        p("leer la lista de gráficos", "tia_hmi", r"2\.\.9 = Bk_Logo", action="leer", tipo="lista_graficos",
+          nombre="Bk_Iconos")
+        objetos = list(NUEVOS)
+        if self.conexion:
+            objetos.append({"tipo": "boton", "nombre": "N_Conexion", "x": 344, "y": 222, "ancho": 124, "alto": 40,
+                            "texto": "CON", "al_click": [["SetConnectionMode", 0, self.conexion]]})
+        p("pantalla con los objetos nuevos", "tia_hmi", "Importado", action="crear_pantalla",
+          especificacion=self.pantalla("Bk_Nuevos", 905, objetos=objetos))
+        p("pantalla con funciones de tecla y al abrir", "tia_hmi", "Importado", action="crear_pantalla",
+          especificacion=self.pantalla("Bk_Teclas", 906, **DE_TECLA))
+        p("campo gráfico sin lista", "tia_hmi", "necesita `lista`", falla=True, action="crear_pantalla",
+          especificacion=self.pantalla("Bk_Mal", 991, objetos=[
+              {"tipo": "campo_grafico", "nombre": "X", "x": 4, "y": 4, "ancho": 60, "alto": 60, "tag": "Bk_Modo"}]))
+        p("función que apunta a un objeto que no está", "tia_hmi", "que no está en esta pantalla", falla=True,
+          action="crear_pantalla", especificacion=self.pantalla("Bk_Mal", 991, objetos=[
+              {"tipo": "boton", "nombre": "X", "x": 4, "y": 4, "ancho": 60, "alto": 40, "texto": "X",
+               "al_click": [["ScreenObjectCursorDown", {"objeto": "No_Esta"}]]}]))
+        self.ida_y_vuelta("Bk_Nuevos")
+        self.ida_y_vuelta("Bk_Teclas")
+        p("vista previa de los objetos nuevos", "tia_hmi", "Vista previa", action="vista_previa", tipo="pantalla",
+          nombre="Bk_Nuevos", carpeta=str(SALIDA))
+        revisado = p("revisión con los objetos nuevos", "tia_hmi", r"(?i)pantalla", action="revisar")
+        self.banco.anotar("la revisión no da por rotos los objetos nuevos",
+                          not re.search(r"\[error\] Bk_(Nuevos|Teclas)", revisado), revisado[-900:])
+        compilado = p("los objetos nuevos compilan", "tia_hmi", "errores: 0" if self.conexion else "pantalla inicial",
+                      action="compilar")
+        (SALIDA / "compilar_nuevos.txt").write_text(compilado, encoding="utf-8")
+        avisos = [linea for linea in compilado.splitlines() if "Bk_Nuevos" in linea or "Bk_Teclas" in linea]
+        self.banco.anotar("TIA no avisa de nada en los objetos nuevos", not avisos,
+                          " | ".join(avisos)[:900] or "limpio")
 
     def sondear_funciones(self) -> None:
         """Una importación por función: TIA dice cuál acepta. Las aceptadas quedan juntas en una pantalla."""
@@ -446,6 +525,13 @@ class BancoHmi:
         aceptadas, respuesta = self.arriesgada("tia_hmi", action="crear_tags", nombre="Bk_Tipos_Internos",
                                                tags=internas)
         self.banco.anotar(f"una variable interna de cada tipo ({len(TIPOS_INTERNOS)})", aceptadas, respuesta)
+        elementos = [{"nombre": "Bk_El_Int", "tipo": "Int", "conexion": self.conexion,
+                      "tag_plc": "DB_Bk_Tipos.Lista[2]"},
+                     {"nombre": "Bk_El_Real", "tipo": "Real", "conexion": self.conexion,
+                      "tag_plc": "DB_Bk_Tipos.Reales[1]"}]
+        aceptadas, respuesta = self.arriesgada("tia_hmi", action="crear_tags", nombre="Bk_Elementos",
+                                               conexion_confirmada=True, tags=elementos)
+        self.banco.anotar("variables de un elemento de arreglo", aceptadas, respuesta)
         self.p("compilar con una variable de cada tipo", "tia_hmi", "errores: 0", action="compilar")
 
     def revisar_y_compilar(self, nombre: str) -> str:
@@ -523,6 +609,7 @@ class BancoHmi:
                 self.sondear_funciones()
                 self.p("compilar con todas las funciones", "tia_hmi", r"errores: \d+", action="compilar")
             self.funciones_comprobadas()
+            self.objetos_nuevos()
             self.p("guardar el muestrario", "tia_proyecto", "uardado", action="guardar")
             self.copias_maestras()
             self.p("bitácora", "tia_proyecto", "tia_hmi", action="bitacora")

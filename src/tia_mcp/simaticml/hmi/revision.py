@@ -15,7 +15,15 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from .lector import ObjetoHmi, PantallaHmi, TagHmi, leer_lista_textos, leer_pantalla, leer_tabla_tags
+from .lector import (
+    ObjetoHmi,
+    PantallaHmi,
+    TagHmi,
+    leer_lista_graficos,
+    leer_lista_textos,
+    leer_pantalla,
+    leer_tabla_tags,
+)
 from .vista_previa import medir_texto
 
 TACTIL_MINIMO = 40
@@ -23,7 +31,7 @@ CONTRASTE_MINIMO = 3.0
 _ORDEN = {"error": 0, "aviso": 1, "nota": 2}
 _OPERABLES = ("Button", "IOField", "SymbolicIOField", "Switch")
 _SOLO_SALIDA = "Output"
-_CON_FONDO = ("Rectangle", "Circle", "Button", "TextField", "IOField", "SymbolicIOField")
+_CON_FONDO = ("Rectangle", "Circle", "Ellipse", "Button", "TextField", "IOField", "SymbolicIOField")
 _TEXTOS_VISIBLES = ("Text", "TextOff", "TextOn")
 _PARAMETROS_DE_PANTALLA = ("Screen name",)
 _PARAMETROS_DE_VARIABLE = ("Tag",)
@@ -50,6 +58,7 @@ class Panel:
     imagenes: tuple[str, ...] | None = None
     inicial: str | None = None
     paleta: tuple[str, ...] | None = None
+    listas_graficos: tuple[str, ...] | None = None
 
 
 def revisar(pantallas: list[PantallaHmi], panel: Panel | None = None) -> list[Hallazgo]:
@@ -224,13 +233,24 @@ def _uso(o: ObjetoHmi, panel: Panel, anotar) -> None:
                    "ResetBit en 'al_soltar' (o que el PLC lo borre).")
     for evento in o.eventos:
         _destinos_sin_asignar(evento, o.nombre, anotar)
-    if o.tipo in ("IOField", "SymbolicIOField", "Bar") and not o.propiedades.get("ProcessValue"):
+    if (o.tipo in ("IOField", "SymbolicIOField", "Bar", "Switch", "GraphicIOField")
+            and not o.propiedades.get("ProcessValue")):
         anotar("error", o.nombre, "no tiene variable de proceso: no mostrará ningún valor.")
+    _enlaces_del_objeto(o, panel, anotar)
+
+
+def _enlaces_del_objeto(o: ObjetoHmi, panel: Panel, anotar) -> None:
+    """Listas de textos y de gráficos e imágenes que el objeto usa: que existan y que no falten."""
     lista = o.enlaces.get("TextList")
     if o.tipo == "SymbolicIOField" and not lista:
         anotar("error", o.nombre, "campo simbólico sin lista de textos.")
     elif lista and panel.listas_textos is not None and lista not in panel.listas_textos:
         anotar("error", o.nombre, f"usa la lista de textos '{lista}', que no existe en el panel.")
+    graficos = o.enlaces.get("PictureList")
+    if o.tipo == "GraphicIOField" and not graficos and o.crudos.get("Mode") != "TwoState":
+        anotar("error", o.nombre, "campo gráfico sin lista de gráficos.")
+    elif graficos and panel.listas_graficos is not None and graficos not in panel.listas_graficos:
+        anotar("error", o.nombre, f"usa la lista de gráficos '{graficos}', que no existe en el panel.")
     for enlace in ("Picture", "PictureOff", "PictureOn"):
         imagen = o.enlaces.get(enlace)
         if imagen and panel.imagenes is not None and imagen not in panel.imagenes:
@@ -386,7 +406,9 @@ def de_carpeta(carpeta: Path, inicial: str | None = None) -> tuple[list[Pantalla
     for archivo in sorted((carpeta / "tags").rglob("*.xml")):
         variables += leer_tabla_tags(archivo.read_bytes())[1]
     listas = tuple(leer_lista_textos(a.read_bytes())[0] for a in sorted((carpeta / "listas_texto").glob("*.xml")))
-    return pantallas, Panel(variables=variables, listas_textos=listas, inicial=inicial)
+    graficos = tuple(leer_lista_graficos(a.read_bytes())[0]
+                     for a in sorted((carpeta / "listas_graficos").glob("*.xml")))
+    return pantallas, Panel(variables=variables, listas_textos=listas, inicial=inicial, listas_graficos=graficos)
 
 
 # --------------------------------------------------------------------------- perfil de estilo

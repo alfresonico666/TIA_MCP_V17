@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 from .lector import ObjetoHmi, PantallaHmi, leer_pantalla
 
 _FUENTES = Path(r"C:\Windows\Fonts")
-_CAJAS = ("Rectangle", "Button", "IOField", "SymbolicIOField", "DateTimeField", "TextField")
+_CAJAS = ("Rectangle", "Button", "IOField", "SymbolicIOField", "DateTimeField", "TextField", "Switch")
 _GRIS = (150, 150, 150)
 
 
@@ -54,14 +54,15 @@ def _dibujar_objeto(d: ImageDraw.ImageDraw, o: ObjetoHmi, k: int, estado: int | 
         puntos = [int(c.get(n) or 0) * k for n in ("StartLeft", "StartTop", "EndLeft", "EndTop")]
         d.line(puntos, fill=_rgb(c.get("Color"), (255, 255, 255)), width=max(1, int(c.get("LineWidth") or 1) * k))
         return
-    if o.tipo == "Circle":
+    if o.tipo in ("Circle", "Ellipse"):
         d.ellipse(caja, fill=None if transparente else fondo, outline=borde, width=max(grosor, 1 if borde else 0))
         return
     if o.tipo == "Bar":
         _barra(d, o, caja, k, estado)
         return
-    if o.tipo == "GraphicView":
-        _marco(d, caja, k, o.enlaces.get("Picture", "imagen"), punteado=False)
+    if o.tipo in ("GraphicView", "GraphicIOField") or o.crudos.get("Mode") == "GraphicSwitchButton":
+        imagen = o.enlaces.get("Picture") or o.enlaces.get("PictureList") or o.enlaces.get("PictureOff") or "imagen"
+        _marco(d, caja, k, imagen, punteado=False)
         return
     if o.tipo not in _CAJAS:
         _marco(d, caja, k, o.tipo, punteado=True)
@@ -73,7 +74,7 @@ def _dibujar_objeto(d: ImageDraw.ImageDraw, o: ObjetoHmi, k: int, estado: int | 
     contenido = _texto_a_mostrar(o)
     if contenido:
         fuente = _fuente(o.fuente, k)
-        centrado = o.tipo == "Button" or c.get("HorizontalAlignment") == "Center"
+        centrado = o.tipo in ("Button", "Switch") or c.get("HorizontalAlignment") == "Center"
         _texto(d, caja, contenido, fuente, texto_color, centrado, derecha=c.get("HorizontalAlignment") == "Right")
 
 

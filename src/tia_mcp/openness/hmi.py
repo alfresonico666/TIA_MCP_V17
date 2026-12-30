@@ -20,6 +20,7 @@ from pathlib import Path
 from ..errores import EntradaInvalida, ErrorTia, NoEncontrado, OperacionTiaFallida
 from ..simaticml.hmi import desde_plc, especificacion, extraccion, revision
 from ..simaticml.hmi.lector import (
+    leer_lista_graficos,
     leer_lista_textos,
     leer_pantalla,
     leer_tabla_tags,
@@ -170,6 +171,8 @@ def leer(sesion: SesionTia, hmi, tipo: str, nombre: str) -> str:
         return tabla_tags_como_texto(*leer_tabla_tags(xml))
     if tipo == "lista_textos":
         return lista_textos_como_texto(*leer_lista_textos(xml))
+    if tipo == "lista_graficos":
+        return lista_textos_como_texto(*leer_lista_graficos(xml), de="gráficos")
     if tipo not in ("pantalla", "plantilla"):
         return xml.decode("utf-8")
     return pantalla_como_texto(leer_pantalla(xml))
@@ -215,7 +218,8 @@ def para_revisar(sesion: SesionTia, hmi, inicial: str | None = None) -> tuple[li
             variables += leer_tabla_tags(temporal.read_bytes())[1]
     return pantallas, revision.Panel(
         variables=variables, listas_textos=tuple(str(t.Name) for t in hmi.TextLists),
-        imagenes=tuple(str(g.Name) for g in sesion.proyecto.Graphics), inicial=inicial)
+        imagenes=tuple(str(g.Name) for g in sesion.proyecto.Graphics), inicial=inicial,
+        listas_graficos=tuple(str(g.Name) for g in hmi.GraphicLists))
 
 
 def tags_de_db(sesion: SesionTia, plc, nombre_db: str, conexion: str, filtro: list[str] | None = None,

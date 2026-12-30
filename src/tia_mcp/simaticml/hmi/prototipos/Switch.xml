@@ -1,0 +1,121 @@
+<Hmi.Screen.Switch ID="5" CompositionName="ScreenItems">
+  <AttributeList>
+    <AboveUpperLimitColor>255, 0, 0</AboveUpperLimitColor>
+    <BackColor>128, 128, 128</BackColor>
+    <BackFillStyle>Solid</BackFillStyle>
+    <BelowLowerLimitColor>255, 255, 0</BelowLowerLimitColor>
+    <BorderBackColor>255, 255, 255</BorderBackColor>
+    <BorderColor>0, 0, 0</BorderColor>
+    <BorderWidth>1</BorderWidth>
+    <CaptionColor>0, 0, 0</CaptionColor>
+    <CornerRadius>0</CornerRadius>
+    <EdgeStyle>Solid</EdgeStyle>
+    <Enabled>true</Enabled>
+    <FirstGradientColor>211, 211, 211</FirstGradientColor>
+    <FirstGradientOffset>14</FirstGradientOffset>
+    <FitToLargest>false</FitToLargest>
+    <Flashing>None</Flashing>
+    <FlashingOnLimitViolation>false</FlashingOnLimitViolation>
+    <FocusColor>0, 0, 0</FocusColor>
+    <FocusWidth>1</FocusWidth>
+    <ForeColor>0, 0, 0</ForeColor>
+    <Height>120</Height>
+    <HorizontalAlignment>Center</HorizontalAlignment>
+    <HorizontalPictureAlignment>Center</HorizontalPictureAlignment>
+    <InnerBackColorOff>255, 0, 0</InnerBackColorOff>
+    <InnerBackColorOn>255, 255, 255</InnerBackColorOn>
+    <Left>0</Left>
+    <MiddleGradientColor>128, 128, 128</MiddleGradientColor>
+    <Mode>Switch</Mode>
+    <ObjectName>PROTOTIPO</ObjectName>
+    <OnValue>1</OnValue>
+    <PictureAreaBottomMargin>0</PictureAreaBottomMargin>
+    <PictureAreaLeftMargin>0</PictureAreaLeftMargin>
+    <PictureAreaRightMargin>0</PictureAreaRightMargin>
+    <PictureAreaTopMargin>0</PictureAreaTopMargin>
+    <PictureAutoSizing>StretchPicture</PictureAutoSizing>
+    <SecondGradientColor>169, 169, 169</SecondGradientColor>
+    <SecondGradientOffset>14</SecondGradientOffset>
+    <ShowCaption>true</ShowCaption>
+    <SwitchOrientation>LeftToRight</SwitchOrientation>
+    <TabIndex>1</TabIndex>
+    <TextAreaBottomMargin>0</TextAreaBottomMargin>
+    <TextAreaLeftMargin>0</TextAreaLeftMargin>
+    <TextAreaRightMargin>0</TextAreaRightMargin>
+    <TextAreaTopMargin>0</TextAreaTopMargin>
+    <TextOrientation>Horizontal</TextOrientation>
+    <Top>0</Top>
+    <UseDesignColorSchema>false</UseDesignColorSchema>
+    <UseFirstGradient>false</UseFirstGradient>
+    <UseSecondGradient>false</UseSecondGradient>
+    <VerticalAlignment>Middle</VerticalAlignment>
+    <VerticalPictureAlignment>Middle</VerticalPictureAlignment>
+    <Width>200</Width>
+  </AttributeList>
+  <ObjectList>
+    <Hmi.Globalization.MultiLingualFont ID="6" CompositionName="CaptionFont">
+      <ObjectList>
+        <Hmi.Globalization.FontItem ID="7" CompositionName="Items">
+          <AttributeList>
+            <Culture>en-US</Culture>
+            <FontFamily>Tahoma</FontFamily>
+            <FontSize>16</FontSize>
+            <FontStyle>Regular</FontStyle>
+          </AttributeList>
+        </Hmi.Globalization.FontItem>
+      </ObjectList>
+    </Hmi.Globalization.MultiLingualFont>
+    <MultilingualText ID="9" CompositionName="CaptionText">
+      <ObjectList>
+        <MultilingualTextItem ID="A" CompositionName="Items">
+          <AttributeList>
+            <Culture>en-US</Culture>
+            <Text/>
+          </AttributeList>
+        </MultilingualTextItem>
+      </ObjectList>
+    </MultilingualText>
+    <Hmi.Globalization.MultiLingualFont ID="C" CompositionName="Font">
+      <ObjectList>
+        <Hmi.Globalization.FontItem ID="D" CompositionName="Items">
+          <AttributeList>
+            <Culture>en-US</Culture>
+            <FontFamily>Tahoma</FontFamily>
+            <FontSize>16</FontSize>
+            <FontStyle>Regular</FontStyle>
+          </AttributeList>
+        </Hmi.Globalization.FontItem>
+      </ObjectList>
+    </Hmi.Globalization.MultiLingualFont>
+    <MultilingualText ID="F" CompositionName="HelpText">
+      <ObjectList>
+        <MultilingualTextItem ID="10" CompositionName="Items">
+          <AttributeList>
+            <Culture>en-US</Culture>
+            <Text/>
+          </AttributeList>
+        </MultilingualTextItem>
+      </ObjectList>
+    </MultilingualText>
+    <MultilingualText ID="12" CompositionName="TextOff">
+      <ObjectList>
+        <MultilingualTextItem ID="13" CompositionName="Items">
+          <AttributeList>
+            <Culture>en-US</Culture>
+            <Text/>
+          </AttributeList>
+        </MultilingualTextItem>
+      </ObjectList>
+    </MultilingualText>
+    <MultilingualText ID="15" CompositionName="TextOn">
+      <ObjectList>
+        <MultilingualTextItem ID="16" CompositionName="Items">
+          <AttributeList>
+            <Culture>en-US</Culture>
+            <Text/>
+          </AttributeList>
+        </MultilingualTextItem>
+      </ObjectList>
+    </MultilingualText>
+  </ObjectList>
+</Hmi.Screen.Switch>

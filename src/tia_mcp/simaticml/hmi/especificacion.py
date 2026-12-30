@@ -20,6 +20,10 @@ _GEOMETRIA = (("x", "Left"), ("y", "Top"), ("ancho", "Width"), ("alto", "Height"
 _LINEA = (("x1", "StartLeft"), ("y1", "StartTop"), ("x2", "EndLeft"), ("y2", "EndTop"))
 _PROMOVIBLES = {"BackColor": "fondo", "ForeColor": "color", "BorderColor": "borde", "BorderWidth": "grosor_borde"}
 _PROMOVIBLES_LINEA = {"Color": "color", "LineWidth": "grosor"}
+_MODO_LEIDO = {modo: clave for clave, modo in generador.MODOS.items() if modo != "Output"}
+_CON_MODO = ("IOField", "SymbolicIOField", "GraphicIOField")
+_IMAGENES = {"PictureOn": "imagen_on", "PictureOff": "imagen_off"}      # del interruptor y del campo gráfico
+_LISTAS = {"SymbolicIOField": "TextList", "GraphicIOField": "PictureList"}
 _MOVIMIENTOS = {"Hmi.Dynamic.HorizontalMovementAnimation": ("mover_x", "XPosEnd"),
                 "Hmi.Dynamic.VerticalMovementAnimation": ("mover_y", "YPosEnd")}
 
@@ -109,8 +113,9 @@ def _objeto(nodo, sin: list[str]) -> dict:
     hijos = list(lista) if lista is not None else []
     _textos(spec, hijos, clase)
     enlaces = _enlaces(nodo)
-    if clase == "SymbolicIOField" and "TextList" in enlaces:
-        spec["lista"] = enlaces.pop("TextList")
+    _enlaces_con_clave(spec, clase, enlaces)
+    if clase in _CON_MODO and atributos.get("Mode") in _MODO_LEIDO:
+        spec["modo"] = _MODO_LEIDO[atributos["Mode"]]
     if enlaces:
         spec["enlaces"] = enlaces
     propiedades = _propiedades(hijos)
@@ -126,6 +131,17 @@ def _objeto(nodo, sin: list[str]) -> dict:
         spec.update(_eventos(lista, clase))
     _animaciones(spec, hijos, que, sin)
     return spec
+
+
+def _enlaces_con_clave(spec: dict, clase: str, enlaces: dict) -> None:
+    """Pasa a su clave en español los enlaces que la tienen (lista, imágenes) y los quita de `enlaces`."""
+    lista = _LISTAS.get(clase)
+    if lista in enlaces:
+        spec["lista"] = enlaces.pop(lista)
+    if clase in ("Switch", "GraphicIOField"):
+        for enlace, clave in _IMAGENES.items():
+            if enlace in enlaces:
+                spec[clave] = enlaces.pop(enlace)
 
 
 def _por_defecto(spec: dict, que: str, sin: list[str]):
@@ -164,21 +180,45 @@ def _textos(spec: dict, hijos: list, clase: str) -> None:
                            for item in nodo.iter("MultilingualTextItem")}
             valores = list(dict.fromkeys(por_cultura.values()))
             otros[nodo.get("CompositionName")] = valores[0] if len(valores) == 1 else por_cultura
-        elif nodo.tag == "Hmi.Globalization.MultiLingualFont":
-            fuente = _fuente(nodo)
-            if fuente:
-                spec["fuente"] = fuente
+    _fuentes(spec, hijos, clase)
     if clase == "Button":
         apagado, encendido = otros.pop("TextOff", ""), otros.pop("TextOn", "")
         if apagado:
             spec["texto"] = apagado
         if encendido != apagado:
             spec["texto_on"] = encendido
+    elif clase == "Switch":      # sin la clave, el generador pone ON y OFF: un texto vacío se escribe vacío
+        for clave, (composicion, por_defecto) in generador.TEXTOS_INTERRUPTOR.items():
+            texto = otros.pop(composicion, "")
+            if texto != por_defecto:
+                spec[clave] = texto
     elif otros.get("Text"):
         spec["texto"] = otros.pop("Text")
     otros = {composicion: texto for composicion, texto in otros.items() if texto and composicion != "Text"}
     if otros:
         spec["textos"] = otros
+
+
+def _fuentes(spec: dict, hijos: list, clase: str) -> None:
+    """`fuente` = la del texto; `fuentes` = las demás, solo si no son las que el generador pone por sí solo."""
+    fuentes = [nodo for nodo in hijos if nodo.tag == "Hmi.Globalization.MultiLingualFont"]
+    principal = generador.fuente_principal(fuentes)
+    for nodo in fuentes:
+        fuente = _fuente(nodo)
+        if nodo is principal and fuente:
+            spec["fuente"] = fuente
+        elif fuente and fuente != _fuente_por_defecto(clase, nodo.get("CompositionName")):
+            spec.setdefault("fuentes", {})[nodo.get("CompositionName")] = fuente
+
+
+def _fuente_por_defecto(clase: str, composicion: str) -> dict:
+    """La fuente `composicion` tal como la pone el generador si la especificación no dice nada."""
+    if not extraccion.existe(clase):
+        return {}
+    prototipo = extraccion.cargar(clase)
+    nodo = next((f for f in prototipo.iter("Hmi.Globalization.MultiLingualFont")
+                 if f.get("CompositionName") == composicion), None)
+    return {**_fuente(nodo), "familia": generador.FUENTE_POR_DEFECTO} if nodo is not None else {}
 
 
 def _fuente(nodo) -> dict:
@@ -200,8 +240,7 @@ def _propiedades(hijos: list) -> dict:
 
 
 def _eventos(lista, clase: str) -> dict:
-    amigables = {evento: clave for clave, evento in
-                 generador.EVENTOS_PROPIOS.get(clase, generador.EVENTOS).items()}
+    amigables = {evento: clave for clave, evento in generador.eventos_de(clase).items()}
     spec: dict = {}
     for nodo in lista.findall("Hmi.Event.Event"):
         nombre = nodo.findtext("AttributeList/Name") or ""

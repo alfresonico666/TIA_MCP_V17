@@ -40,6 +40,14 @@ OBJETO: "tipo" + "x", "y", "ancho", "alto" (+ "nombre"). Tipos con nombre en esp
  barra       {"tag": "Nivel", "minimo": 0, "maximo": 100}
  visor_grafico {"imagen": "Logo"}      (la imagen tiene que estar en los gráficos del proyecto)
  linea       {"x1", "y1", "x2", "y2", "color", "grosor"}
+ elipse      {"fondo", "borde", "grosor_borde"}
+ interruptor {"tag": "Modo_Auto", "texto_on": "AUTO", "texto_off": "MANUAL"}  (botón que cambia de texto), o sin
+              textos (deslizante ON/OFF), o {"imagen_on": "Abierto", "imagen_off": "Cerrado"}; "valor_on": 1,
+              "al_cambiar", "al_encender", "al_apagar": [...]. Escribe la variable él solo: no necesita funciones.
+ campo_grafico {"tag": "Estado", "lista": "Iconos"}  (una imagen por valor; la lista se crea con
+              crear_lista_graficos), o {"tag": "Falla", "modo": "dos_estados", "imagen_on": "Alerta",
+              "imagen_off": "Ok"}; "modo": "salida|entrada|entrada_salida|dos_estados"
+ visor_usuarios {}      (lista de usuarios para iniciar sesión y administrarlos en el panel)
 Otros tipos: action='objetos' lista los que hay; los aprendidos con aprender_objetos se piden por su nombre en TIA.
 Para cualquier objeto:
  "capa": 0..31    "atributos": {"NombreEnTIA": valor}    "enlaces": {"Picture": "Logo"}
@@ -50,26 +58,33 @@ Para cualquier objeto:
  "mover_x" | "mover_y": {"tag": "Pos", "desde": 0, "hasta": 100, "destino": 300}
 FUNCIONES en eventos: [["Funcion", argumento, ...]]. Texto = nombre de variable o pantalla; número = valor;
  null en el nombre de pantalla = esta misma pantalla (así lee TIA un botón que abre la pantalla en la que está).
+ {"objeto": "Nombre"} = un objeto de esta misma pantalla (["ScreenObjectCursorDown", {"objeto": "Usuarios"}]).
+ Algunas solo compilan en una tecla de función (PageUp, GoToHome, PressButton...) o al abrir la pantalla
+ (SimulateTag): la ficha de cada una lo dice.
  action='funciones' las lista y marca las comprobadas en TIA; con `nombre`, su ficha y parámetros. SetBit, ResetBit
  e InvertBit piden una variable Bool. Momentáneo: SetBit al pulsar + ResetBit al soltar.
 TAGS (crear_tags): `nombre` de la tabla + `tags`: [{"nombre": "Cmd_Marcha", "tipo": "Bool|Int|Real|Word|...",
  "conexion": "HMI_Connection_1", "tag_plc": "DB_HMI.Cmd_Marcha", "ciclo": "100 ms", "adquisicion": "visible|continua",
  "escala": {"plc": [0, 27648], "hmi": [0, 100]}, "valor_inicial": 0, "comentario": "..."}]
  Sin `conexion` = variable interna. En el panel un tiempo (Time) se guarda como DInt en milisegundos y un texto
- (String, Char) como WString; Byte, Word y DWord, como enteros sin signo.
+ (String, Char, WChar) como WString; Byte, Word y DWord, como enteros sin signo; Date y Time_Of_Day, como fecha y
+ hora. Un elemento de un arreglo: "tag_plc": "DB_HMI.Recetas[2]".
  Con "direccion": "%DB10.DBW4" en vez de `tag_plc` = acceso absoluto.
  tags_de_db arma esta lista desde un bloque de datos del PLC.
 LISTAS (crear_lista_textos): `nombre` + `entradas`: {"0": "Parado", "1": "En marcha"} o
  [[0, "Parado"], [1, 9, "En marcha"]] ([desde, hasta, texto] = rango).
+LISTAS DE GRÁFICOS (crear_lista_graficos): igual, con el nombre de una imagen del proyecto en lugar del texto:
+ [[0, "Valvula_Cerrada"], [1, "Valvula_Abierta"]]. Las imágenes: tia_hmi_proyecto(imagenes / importar_imagen).
 PLANTILLA (crear_plantilla): igual que una pantalla; una pantalla la usa con "plantilla": "Nombre".
-Lo que no entra por XML (visor de avisos, de curvas, de recetas, usuarios): se trae con una pantalla de la librería
-base, tia_hmi_proyecto(desde_libreria). Conexión HMI y pantalla inicial: vienen en el panel de la librería base."""
+Lo que no entra por XML (visor de avisos, de curvas, de recetas, de diagnóstico, navegador): se trae con una
+pantalla de la librería base, tia_hmi_proyecto(desde_libreria). Conexión HMI y pantalla inicial: vienen en el panel
+de la librería base."""
 
 _SIN_TIA = ("ayuda", "funciones", "objetos", "juego_base", "bloque_equipo")
 _ACCIONES = ["paneles", "agregar_panel", "conectar_plc", "leer", "xml", "especificacion", "crear_pantalla",
-             "crear_plantilla", "crear_tags", "tags_de_db", "crear_lista_textos", "importar_xml", "compilar",
-             "exportar", "vista_previa", "revisar", "mapa", "estilo", "funciones", "objetos", "aprender_objetos",
-             "juego_base", "bloque_equipo", "ayuda"]
+             "crear_plantilla", "crear_tags", "tags_de_db", "crear_lista_textos", "crear_lista_graficos",
+             "importar_xml", "compilar", "exportar", "vista_previa", "revisar", "mapa", "estilo", "funciones",
+             "objetos", "aprender_objetos", "juego_base", "bloque_equipo", "ayuda"]
 _ACCIONES_PROYECTO = ["desde_libreria", "idiomas", "activar_idioma", "exportar_textos", "importar_textos",
                       "imagenes", "importar_imagen", "avisos", "captura_simulador"]
 
@@ -86,9 +101,9 @@ def _registrar_panel(servidor: MCPServer, ctx: Contexto) -> None:
     @servidor.tool(annotations=ESCRITURA)
     async def tia_hmi(action: Literal["paneles", "agregar_panel", "conectar_plc", "leer", "xml", "especificacion",
                                       "crear_pantalla", "crear_plantilla", "crear_tags", "tags_de_db",
-                                      "crear_lista_textos", "importar_xml", "compilar", "exportar", "vista_previa",
-                                      "revisar", "mapa", "estilo", "funciones", "objetos", "aprender_objetos",
-                                      "juego_base", "bloque_equipo", "ayuda"],
+                                      "crear_lista_textos", "crear_lista_graficos", "importar_xml", "compilar",
+                                      "exportar", "vista_previa", "revisar", "mapa", "estilo", "funciones",
+                                      "objetos", "aprender_objetos", "juego_base", "bloque_equipo", "ayuda"],
                       panel: str | None = None, plc: str | None = None, nombre: str | None = None,
                       referencia: str | None = None,
                       tipo: Literal["pantalla", "plantilla", "tags", "lista_textos", "lista_graficos", "conexion",
@@ -117,7 +132,7 @@ def _registrar_panel(servidor: MCPServer, ctx: Contexto) -> None:
           formato de los tipos de objeto que aún no se conocen, para poder generarlos después.
         Generar (ver action='ayuda'; todo reemplaza si ya existe)
         - crear_pantalla | crear_plantilla: `especificacion`.
-        - crear_tags: `nombre` (tabla) + `tags`. crear_lista_textos: `nombre` + `entradas`.
+        - crear_tags: `nombre` (tabla) + `tags`. crear_lista_textos | crear_lista_graficos: `nombre` + `entradas`.
         - tags_de_db: variables HMI de los datos del bloque de datos `db` del PLC (`plc`) por la `conexion`;
           `rutas` = solo esas partes del DB (["Motor1", "Ajustes.Tiempo"]), `prefijo` de los nombres. Devuelve la
           lista para revisarla; con `nombre` crea además la tabla de variables.
@@ -276,7 +291,7 @@ def _registrar_proyecto(servidor: MCPServer, ctx: Contexto) -> None:
                                                     actualizar_origen)
             if action == "importar_imagen":
                 return hmi_proyecto.importar_imagen(s, Path(requerido(archivo, "archivo", action)).expanduser(),
-                                                    nombre, ctx.config.dir_conocimiento / CARPETA_PROTOTIPOS)
+                                                    nombre)
             raise accion_desconocida(action, _ACCIONES_PROYECTO)
         return await ctx.ejecutar(ejecutar, "tia_hmi_proyecto", action)
 
@@ -332,7 +347,8 @@ def _funciones(ctx: Contexto, nombre: str | None, filtro: str | None) -> str:
         lineas = [f"{ficha.firma()}  [{_estado_funcion(nombre)}]", ficha.descripcion]
         lineas += [f"  {parametro}: {explicacion}" for parametro, explicacion in ficha.parametros]
         lineas.append("En un evento: [\"" + ficha.nombre + "\"" + "".join(f", <{p}>" for p in ficha.nombres) + "]. "
-                      "Un texto es el nombre de una variable o pantalla; un número, un valor.")
+                      "Un texto es el nombre de una variable o pantalla; un número, un valor; en 'Screen object', "
+                      "el nombre de un objeto de la misma pantalla.")
         return "\n".join(lineas)
     nombres = funciones.conocidas(_catalogo(ctx))
     if filtro:
@@ -357,7 +373,7 @@ def _estado_funcion(nombre: str) -> str:
     if nombre in funciones.NO_EN_BASIC:
         return "NO existe en un panel Basic: TIA V17 rechaza la pantalla que la usa"
     if nombre in funciones.NO_EN_BOTON:
-        return "se importa, pero TIA V17 no la compila en el evento Click de un botón"
+        return f"se importa, pero TIA V17 no la compila en un botón: {funciones.donde_vale(nombre)}"
     if nombre in funciones.NO_EN_KTP:
         return "se importa, pero un KTP700 Basic no la tiene: compila con la advertencia \"Invalid function\""
     if nombre in funciones.VISTAS:
@@ -369,8 +385,9 @@ def _objetos(nombre: str | None) -> str:
     disponibles = generador.tipos_disponibles()
     if not nombre:
         return ("Tipos de objeto que se pueden generar: " + ", ".join(disponibles) + ".\nCon `nombre`, los "
-                "atributos de ese tipo. Los que faltan (interruptor, campo gráfico, elipse, polígono...) se aprenden "
-                "una vez: dibuja uno en una pantalla de TIA y usa action='aprender_objetos'.")
+                "atributos de ese tipo. Los visores de avisos, de curvas, de recetas y de diagnóstico y el "
+                "navegador no entran por XML en un panel Basic (Openness V17 no deja colocarlos): llegan en una "
+                "pantalla copiada de la librería, tia_hmi_proyecto(desde_libreria).")
     clase = generador.TIPOS.get(nombre, nombre)
     try:
         prototipo = extraccion.cargar(clase)
@@ -406,7 +423,8 @@ def _informe(action: str, pantallas: list, panel: revision.Panel, inicial: str |
         return revision.mapa_como_texto(pantallas, inicial)
     if action == "estilo":
         return revision.estilo_como_texto(pantallas)
-    datos = revision.Panel(panel.variables, panel.listas_textos, panel.imagenes, inicial, panel.paleta)
+    datos = revision.Panel(panel.variables, panel.listas_textos, panel.imagenes, inicial, panel.paleta,
+                           panel.listas_graficos)
     return revision.como_texto(revision.revisar(pantallas, datos))
 
 
@@ -476,10 +494,12 @@ def _xml_a_importar(ctx: Contexto, action: str, p: dict, culturas: tuple[str, ..
         generado = _generar(ctx, generador.generar_tags, requerido(p["nombre"], "nombre", action),
                             requerido(p["tags"], "tags", action), culturas=culturas)
         return "tags", generado.xml, generado.nota()
-    if action == "crear_lista_textos":
-        generado = _generar(ctx, generador.generar_lista_textos, requerido(p["nombre"], "nombre", action),
+    if action in ("crear_lista_textos", "crear_lista_graficos"):
+        de_textos = action == "crear_lista_textos"
+        funcion = generador.generar_lista_textos if de_textos else generador.generar_lista_graficos
+        generado = _generar(ctx, funcion, requerido(p["nombre"], "nombre", action),
                             requerido(p["entradas"], "entradas", action), culturas=culturas)
-        return "lista_textos", generado.xml, generado.nota()
+        return ("lista_textos" if de_textos else "lista_graficos"), generado.xml, generado.nota()
     if action == "importar_xml":
         return requerido(p["tipo"], "tipo", action), requerido(p["xml"], "xml", action), ""
     raise accion_desconocida(action, _ACCIONES)

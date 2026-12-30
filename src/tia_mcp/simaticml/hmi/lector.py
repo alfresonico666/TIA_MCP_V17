@@ -236,8 +236,11 @@ def texto_de(nodo) -> str:
 
 
 def _fuente(objetos) -> str:
-    for item in (objetos.iter("{*}Hmi.Globalization.FontItem", "Hmi.Globalization.FontItem")
-                 if objetos is not None else []):
+    """La fuente del texto del objeto (`Font`); si no tiene una con ese nombre, la primera."""
+    fuentes = hijos(objetos, "Hmi.Globalization.MultiLingualFont") if objetos is not None else []
+    del_texto = [f for f in fuentes if f.get("CompositionName") == "Font"] or fuentes
+    for item in (del_texto[0].iter("{*}Hmi.Globalization.FontItem", "Hmi.Globalization.FontItem")
+                 if del_texto else []):
         a = hijo(item, "AttributeList")
         return f"{texto(a, 'FontFamily')} {texto(a, 'FontSize')} {texto(a, 'FontStyle')}".strip()
     return ""
@@ -317,8 +320,22 @@ def leer_lista_textos(xml: str | bytes) -> tuple[str, list[tuple[str, str, str]]
     return texto(hijo(lista, "AttributeList"), "Name"), entradas
 
 
-def lista_textos_como_texto(nombre: str, entradas: list[tuple[str, str, str]]) -> str:
-    lineas = [f"Lista de textos HMI '{nombre}' ({len(entradas)})"]
+def leer_lista_graficos(xml: str | bytes) -> tuple[str, list[tuple[str, str, str]]]:
+    """(nombre, [(desde, hasta, imagen)]) de una lista de gráficos HMI exportada."""
+    raiz = _parsear(xml)
+    lista = next((e for e in raiz.iter() if isinstance(e.tag, str)
+                  and local(e) == "Hmi.TextGraphicList.GraphicList"), None)
+    if lista is None:
+        raise ValueError("El XML no es una lista de gráficos HMI.")
+    entradas = []
+    for entrada in lista.iter("{*}Hmi.TextGraphicList.GraphicListEntry", "Hmi.TextGraphicList.GraphicListEntry"):
+        a = hijo(entrada, "AttributeList")
+        entradas.append((texto(a, "From"), texto(a, "To"), _enlace(entrada, "Picture")))
+    return texto(hijo(lista, "AttributeList"), "Name"), entradas
+
+
+def lista_textos_como_texto(nombre: str, entradas: list[tuple[str, str, str]], de: str = "textos") -> str:
+    lineas = [f"Lista de {de} HMI '{nombre}' ({len(entradas)})"]
     for desde, hasta, contenido in entradas:
         rango = desde if desde == hasta or not hasta else f"{desde}..{hasta}"
         lineas.append(f"  {rango:>8} = {contenido}")

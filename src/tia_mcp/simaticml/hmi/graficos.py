@@ -1,19 +1,23 @@
-"""Imágenes del proyecto (gráficos): importar una imagen nueva copiando el formato de una que TIA exportó.
+"""Imágenes del proyecto (gráficos): el XML con el que Openness importa una imagen nueva.
 
-Openness importa un gráfico con un XML que nombra el gráfico y apunta, por ruta relativa, a un archivo de imagen
-por idioma. La ayuda de Openness no da ese XML, así que no se inventa: se toma la exportación real de un gráfico
-cualquiera del proyecto (`aprender`), se sustituyen el nombre y las rutas, y con eso se describe la imagen nueva
-(`generar`). Mientras el proyecto no tenga ningún gráfico que exportar, no hay de dónde aprender.
+Openness importa un gráfico con un XML que nombra el gráfico y apunta, por ruta relativa, a un archivo de imagen.
+La ayuda de Openness no da ese XML: `PLANTILLA` es el que exporta TIA V17 para un gráfico cualquiera, con el
+nombre y la extensión del archivo como huecos. La imagen del usuario se copia junto al XML; nunca se modifica.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import PureWindowsPath
 
 from lxml import etree
 
 EXTENSIONES = (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".ico", ".svg", ".emf", ".wmf", ".tif", ".tiff")
 _NOMBRE, _EXTENSION = "{NOMBRE}", "{EXT}"
+PLANTILLA = ('<?xml version="1.0" encoding="utf-8"?><Document><Engineering version="V17"/>'
+             '<Hmi.Globalization.MultiLingualGraphic ID="0"><AttributeList>'
+             '<DefaultDithering>false</DefaultDithering>'
+             f'<DefaultImageStream external="path">grafico files\\DefaultImageStream{_EXTENSION}</DefaultImageStream>'
+             f'<DefaultSmoothness>false</DefaultSmoothness><Name>{_NOMBRE}</Name></AttributeList>'
+             '</Hmi.Globalization.MultiLingualGraphic></Document>')
 
 
 class FormatoDesconocido(ValueError):
@@ -26,30 +30,8 @@ class GraficoNuevo:
     archivos: tuple[str, ...]       # rutas relativas al XML donde debe quedar copiada la imagen
 
 
-def aprender(xml_exportado: str | bytes, nombre: str) -> str:
-    """De la exportación del gráfico `nombre`, la plantilla neutra: su nombre y sus imágenes pasan a ser huecos."""
-    documento = _parsear(xml_exportado)
-    nombres = rutas = 0
-    for nodo in documento.iter():
-        texto = (nodo.text or "").strip()
-        if not isinstance(nodo.tag, str) or len(nodo) or not texto:
-            continue
-        if texto == nombre:
-            nodo.text = _NOMBRE
-            nombres += 1
-        elif texto.lower().endswith(EXTENSIONES):
-            ruta = PureWindowsPath(texto)
-            nodo.text = str(ruta.with_suffix("")).replace(nombre, _NOMBRE) + _EXTENSION
-            rutas += 1
-    if not nombres or not rutas:
-        falta = "su nombre" if not nombres else "ningún archivo de imagen"
-        raise FormatoDesconocido(f"La exportación del gráfico '{nombre}' no trae {falta} donde se esperaba: revisa "
-                                 f"el XML con action='xml' y tipo='grafico'.")
-    return etree.tostring(documento, xml_declaration=True, encoding="utf-8").decode("utf-8")
-
-
-def generar(plantilla: str | bytes, nombre: str, extension: str) -> GraficoNuevo:
-    """El XML para importar la imagen `nombre` y dónde hay que copiar su archivo (una vez por idioma)."""
+def generar(nombre: str, extension: str, plantilla: str | bytes = PLANTILLA) -> GraficoNuevo:
+    """El XML para importar la imagen `nombre` y dónde hay que copiar su archivo."""
     if extension.lower() not in EXTENSIONES:
         raise FormatoDesconocido(f"'{extension}' no es un formato de imagen que TIA importe "
                                  f"({', '.join(EXTENSIONES)}).")
@@ -64,9 +46,7 @@ def generar(plantilla: str | bytes, nombre: str, extension: str) -> GraficoNuevo
         if texto.endswith(_EXTENSION):
             archivos.append(nodo.text)
     if not archivos:
-        raise FormatoDesconocido("La plantilla de gráfico aprendida no dice dónde va el archivo de la imagen: bórrala "
-                                 "del conocimiento (_prototipos_hmi) para que se aprenda otra vez de una imagen del "
-                                 "proyecto.")
+        raise FormatoDesconocido("La plantilla de gráfico no dice dónde va el archivo de la imagen.")
     for indice, nodo in enumerate(n for n in documento.iter() if n.get("ID") is not None):
         nodo.set("ID", format(indice, "X"))
     return GraficoNuevo(etree.tostring(documento, xml_declaration=True, encoding="utf-8").decode("utf-8"),

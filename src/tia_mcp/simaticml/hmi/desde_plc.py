@@ -14,7 +14,8 @@ from ..modelo import Miembro
 # tipo del PLC (en minúsculas) -> tipo que entiende el generador de variables HMI
 _TIPOS = {"bool": "Bool", "byte": "Byte", "word": "Word", "dword": "DWord", "sint": "SInt", "usint": "USInt",
           "int": "Int", "uint": "UInt", "dint": "DInt", "udint": "UDInt", "real": "Real", "lreal": "LReal",
-          "time": "Time", "char": "Char", "dtl": "DTL", "string": "String", "wstring": "WString"}
+          "time": "Time", "char": "Char", "dtl": "DTL", "string": "String", "wstring": "WString",
+          "date": "Date", "time_of_day": "Time_Of_Day", "tod": "Time_Of_Day", "wchar": "WChar"}
 _CADENA = re.compile(r"^(w?string)\s*\[\s*(\d+)\s*\]$", re.I)
 SECCIONES = ("Input", "Output", "InOut", "Static")      # las que un panel puede leer de un DB o de un DB de instancia
 
@@ -39,7 +40,8 @@ def tags_de_db(db: str, miembros: list[Miembro], conexion: str,
             tipo = miembro.tipo.strip()
             if tipo.lower().startswith("array"):
                 if _interesa(punteada, filtro):
-                    omitidos.append(f"{punteada}: arreglo ({tipo}); crea solo los elementos que el panel necesite")
+                    omitidos.append(f"{punteada}: arreglo ({tipo}); crea solo los elementos que el panel necesite "
+                                    f"(crear_tags con \"tag_plc\": \"{db}.{punteada}[n]\")")
                 continue
             hijos = list(miembro.hijos)
             udt = tipo.strip('"') if tipo.startswith('"') else None
