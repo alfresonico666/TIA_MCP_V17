@@ -21,6 +21,7 @@ from .lector import (
     ObjetoHmi,
     PantallaHmi,
     TagHmi,
+    aviso_sin_exportar,
     leer_lista_graficos,
     leer_lista_textos,
     leer_pantalla,
@@ -85,6 +86,8 @@ def revisar_pantalla(pantalla: PantallaHmi, panel: Panel | None = None) -> list[
     def anotar(gravedad: str, objeto: str, texto: str) -> None:
         hallazgos.append(Hallazgo(gravedad, pantalla.nombre, objeto, texto))
 
+    if pantalla.sin_exportar:
+        anotar("nota", "", aviso_sin_exportar(pantalla.sin_exportar) + " Esta revisión no los ve.")
     for indice, objeto in enumerate(pantalla.objetos):
         _posicion(pantalla, objeto, anotar)
         _uso(objeto, panel, anotar)

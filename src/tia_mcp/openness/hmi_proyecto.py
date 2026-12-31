@@ -49,7 +49,8 @@ def desde_libreria(sesion: SesionTia, nombre_libreria: str, nombre_elemento: str
             creado = proyecto.Devices.CreateFrom(elemento.objeto)
             return (f"Dispositivo '{creado.Name}' creado desde la copia maestra '{elemento.ruta}'. Si es un panel: "
                     f"trae sus pantallas, variables, conexión HMI y pantalla inicial, pero no la subred; únelo al "
-                    f"PLC con tia_hmi(conectar_plc) y compila con tia_hmi(compilar).")
+                    f"PLC con tia_hmi(conectar_plc) y compila con tia_hmi(compilar). Sus pantallas con visores "
+                    f"(avisos, curvas, recetas) se cambian en TIA: tia_hmi(revisar) dice cuáles son.")
         if clase == "DeviceUserGroup":
             if any(str(g.Name) == contenido for g in proyecto.DeviceGroups):
                 raise EntradaInvalida(f"El proyecto ya tiene un grupo de dispositivos '{contenido}'.")
@@ -65,8 +66,12 @@ def desde_libreria(sesion: SesionTia, nombre_libreria: str, nombre_elemento: str
                                       f"hace falta copiarlo; si es otra cosa, renómbralo antes en TIA.")
             creado = getattr(getattr(destino, carpeta), coleccion).CreateFrom(elemento.objeto)
             vigilar.visto_hmi(sesion, destino, tipo, creado)
+            ocultos = hmi.no_exportados(sesion, creado) if tipo in ("pantalla", "plantilla") else 0
+            visores = (f" Trae {ocultos} objeto(s) que Openness no exporta (visores): no la vuelvas a importar ni "
+                       f"a generar, porque se borran; se cambia en TIA." if ocultos else "")
             return (f"{tipo.capitalize()} '{creado.Name}' copiada de la librería al panel {destino.Name}. Sus "
-                    f"variables e imágenes llegan con ella si la librería las tenía. Compila con tia_hmi(compilar).")
+                    f"variables e imágenes llegan con ella si la librería las tenía.{visores} Compila con "
+                    f"tia_hmi(compilar).")
     except EntradaInvalida:
         raise
     except Exception as e:

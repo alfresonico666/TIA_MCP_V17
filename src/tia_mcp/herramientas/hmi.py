@@ -147,6 +147,7 @@ def _registrar_panel(servidor: MCPServer, ctx: Contexto) -> None:
         (tia_hmi paneles): importar variables con una conexión que no existe CIERRA TIA.
         Lo que ya estaba en el panel hay que leerlo antes de escribir encima (leer o especificacion);
         `sobrescribir`=true lo reemplaza sin leer, solo si el usuario lo pidió así.
+        Una pantalla con visores (leer lo avisa) no se importa encima: los borraría.
         Revisar y ver
         - vista_previa: PNG en `carpeta`, desde `especificacion` (sin TIA) o de la pantalla `nombre`. `estado`=0|1
           la dibuja como se vería con todas las variables en ese valor (colores y visibilidad).
@@ -358,13 +359,16 @@ def _funciones(ctx: Contexto, nombre: str | None, filtro: str | None) -> str:
     origen = "" if todas else (" (no se encontró la ayuda de WinCC en esta instalación: solo las vistas en "
                                "exportaciones reales)")
     return formato.lineas(f"Funciones de sistema de paneles Basic{origen}; * = comprobada en TIA V17, "
-                          f"- = no existe en un panel Basic, ! = no compila en un botón o el panel no la tiene",
+                          f"- = no existe en un panel Basic, ! = no compila en un botón o el panel no la tiene, "
+                          f"~ = solo se configura en TIA",
                           [f"{_marca_funcion(n)} {todas[n].firma() if n in todas else n}" for n in nombres])
 
 
 def _marca_funcion(nombre: str) -> str:
     if nombre in funciones.NO_EN_BASIC:
         return "-"
+    if funciones.solo_en_tia(nombre):
+        return "~"
     if nombre in funciones.NO_EN_BOTON or nombre in funciones.NO_EN_KTP:
         return "!"
     return "*" if nombre in funciones.VISTAS or nombre in funciones.COMPROBADAS else " "
@@ -373,6 +377,8 @@ def _marca_funcion(nombre: str) -> str:
 def _estado_funcion(nombre: str) -> str:
     if nombre in funciones.NO_EN_BASIC:
         return "NO existe en un panel Basic: TIA V17 rechaza la pantalla que la usa"
+    if motivo := funciones.solo_en_tia(nombre):
+        return f"solo se configura en TIA: {motivo}"
     if nombre in funciones.NO_EN_BOTON:
         return f"se importa, pero TIA V17 no la compila en un botón: {funciones.donde_vale(nombre)}"
     if nombre in funciones.NO_EN_KTP:

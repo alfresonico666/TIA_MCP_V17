@@ -27,10 +27,11 @@ from ..simaticml.hmi.lector import (
     lista_textos_como_texto,
     nombres_de_documento,
     pantalla_como_texto,
+    sin_exportar,
     tabla_tags_como_texto,
 )
 from ..simaticml.lector import leer_bloque
-from ..vigilancia import anotar
+from ..vigilancia import CambioAjeno, anotar
 from . import bloques, red, tipos, vigilar
 from .cargador import implementacion, tipo_hmi_target
 from .compilacion import MensajeCompilacion, ResultadoCompilacion, compilar
@@ -273,14 +274,19 @@ def importar(sesion: SesionTia, hmi, tipo: str, xml: str, sin_leer: bool = False
     """Importa (reemplazando si existe) una pantalla, plantilla, tabla de tags, lista, ciclo o conexión.
 
     Lo que ya estaba en el panel solo se reemplaza si se leyó antes en esta sesión, o con `sin_leer` (cuando el
-    usuario pidió reemplazarlo sin más)."""
+    usuario pidió reemplazarlo sin más). Una pantalla con objetos que Openness no exporta (un visor), solo con
+    `sin_leer`: la importación los borra."""
     if tipo not in TIPOS_IMPORTABLES:
         raise EntradaInvalida(f"tipo '{tipo}' no válido. Usa: {', '.join(TIPOS_IMPORTABLES)}.")
-    if tipo not in _SIN_NOMBRE and not sin_leer:
+    if tipo not in _SIN_NOMBRE:
         for nombre in nombres_de_documento(xml):
             anterior = existente(hmi, tipo, nombre)
-            if anterior is not None:
+            if anterior is None:
+                continue
+            if not sin_leer:
                 vigilar.exigir_hmi_leido(sesion, hmi, tipo, anterior)
+            if tipo in ("pantalla", "plantilla"):
+                _cuidar_lo_no_exportado(sesion, anterior, tipo, sin_leer)
     if tipo == "pantalla":
         _validar_numero_pantalla(sesion, hmi, xml)
     _guardar_antes(sesion)
@@ -304,6 +310,29 @@ def importar(sesion: SesionTia, hmi, tipo: str, xml: str, sin_leer: bool = False
     for objeto in importados:
         vigilar.visto_hmi(sesion, hmi, tipo, objeto)
     return [str(o.Name) for o in importados]
+
+
+def no_exportados(sesion: SesionTia, objeto) -> int:
+    """Cuántos objetos de la pantalla o plantilla no salen en su exportación (visores). No la da por leída."""
+    temporal = Path(tempfile.gettempdir()) / "tia_mcp" / f"hmi_previo_{_seguro(str(objeto.Name))}.xml"
+    errores: list[str] = []
+    if not _exportar_objeto(sesion, objeto, temporal, errores):
+        raise OperacionTiaFallida(f"No se pudo exportar '{objeto.Name}' para ver qué tiene: {errores[0]}")
+    return sin_exportar(temporal.read_bytes())
+
+
+def _cuidar_lo_no_exportado(sesion: SesionTia, anterior, tipo: str, aceptado: bool) -> None:
+    ocultos = no_exportados(sesion, anterior)
+    if not ocultos:
+        return
+    if not aceptado:
+        raise CambioAjeno(
+            f"La {tipo} '{anterior.Name}' tiene {ocultos} objeto(s) que Openness V17 no exporta ni puede volver a "
+            f"crear (visor de avisos, de curvas, de recetas o navegador): importar encima los borra. Cámbiala en "
+            f"TIA, o crea la pantalla nueva con otro nombre. Solo si el usuario acepta perderlos: "
+            f"sobrescribir=true.")
+    anotar(ruta_proyecto(sesion.proyecto), f"{tipo.capitalize()} '{anterior.Name}' reemplazada a petición del "
+           f"usuario: tenía {ocultos} objeto(s) que Openness no exporta (visores) y se perdieron")
 
 
 def _guardar_antes(sesion: SesionTia) -> None:

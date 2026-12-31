@@ -6,6 +6,7 @@ posición, tamaño, colores, fuente, textos, eventos (funciones de sistema) y ta
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
@@ -18,6 +19,7 @@ _PREFIJO_OBJETO = "Hmi.Screen."
 _RAICES_PANTALLA = ("Hmi.Screen.Screen", "Hmi.Screen.ScreenTemplate", "Hmi.Screen.ScreenPopup")
 _ATRIBUTOS_RESUMEN = ("BackColor", "ForeColor", "BorderColor", "BorderWidth", "CornerRadius", "BackFillStyle",
                       "Mode", "Format", "FormatPattern", "Radius", "Flashing")
+_ORDEN_DE_FOCO = re.compile(rb"<TabIndex>(\d+)</TabIndex>")
 
 
 @dataclass
@@ -72,6 +74,7 @@ class PantallaHmi:
     objetos: list[ObjetoHmi] = field(default_factory=list)
     eventos: list[Evento] = field(default_factory=list)
     teclas: list[TeclaHmi] = field(default_factory=list)
+    sin_exportar: int = 0             # objetos que tiene en TIA y Openness no exportó (visores)
 
 
 @dataclass
@@ -87,6 +90,25 @@ class TagHmi:
 
 
 # --------------------------------------------------------------------------- pantallas
+def sin_exportar(xml: str | bytes) -> int:
+    """Cuántos objetos de la pantalla no salieron en la exportación (visor de avisos, de curvas, de recetas...).
+
+    TIA numera de corrido, desde 1, los objetos que reciben el foco (`TabIndex`). Openness V17 se salta al exportar
+    los que no admite en un panel Basic y deja el hueco. El que quedó el último del orden no deja huella. Solo
+    cuenta en un XML exportado por TIA (`DocumentInfo`): el que genera el servidor aún no está numerado."""
+    datos = xml.encode("utf-8") if isinstance(xml, str) else xml
+    if b"<DocumentInfo>" not in datos:
+        return 0
+    indices = {int(n) for n in _ORDEN_DE_FOCO.findall(datos)} - {0}
+    return max(indices, default=0) - len(indices)
+
+
+def aviso_sin_exportar(cuantos: int) -> str:
+    return (f"tiene {cuantos} objeto(s) que Openness V17 no exporta (visor de avisos, de curvas, de recetas o "
+            f"navegador): no aparecen aquí ni en su XML, y cualquier importación encima de la pantalla los borra. "
+            f"Se cambian en TIA.")
+
+
 def leer_pantalla(xml: str | bytes) -> PantallaHmi:
     raiz = _parsear(xml)
     nodo = next((e for e in raiz.iter() if isinstance(e.tag, str) and local(e) in _RAICES_PANTALLA), None)
@@ -96,7 +118,7 @@ def leer_pantalla(xml: str | bytes) -> PantallaHmi:
     pantalla = PantallaHmi(
         tipo=local(nodo).removeprefix(_PREFIJO_OBJETO), nombre=texto(attrs, "Name"),
         numero=texto(attrs, "Number"), ancho=_entero(texto(attrs, "Width")), alto=_entero(texto(attrs, "Height")),
-        fondo=texto(attrs, "BackColor"), plantilla=_enlace(nodo, "Template"))
+        fondo=texto(attrs, "BackColor"), plantilla=_enlace(nodo, "Template"), sin_exportar=sin_exportar(xml))
     for obj, capa in _objetos_de(nodo):
         objeto = _leer_objeto(obj)
         objeto.capa = capa
@@ -258,6 +280,8 @@ def _enlace(nodo: Elemento, nombre_enlace: str) -> str:
 def pantalla_como_texto(p: PantallaHmi) -> str:
     lineas = [f"{p.tipo} '{p.nombre}' n.º {p.numero}  {p.ancho}x{p.alto}  fondo={p.fondo}"
               + (f"  plantilla={p.plantilla}" if p.plantilla else "")]
+    if p.sin_exportar:
+        lineas.append(f"  ATENCIÓN: {aviso_sin_exportar(p.sin_exportar)}")
     lineas += [f"  evento de pantalla {e.nombre}: {'; '.join(e.funciones)}" for e in p.eventos]
     for tecla in p.teclas:
         uso = "; ".join(f"{e.nombre}: {'; '.join(e.funciones)}" for e in tecla.eventos)

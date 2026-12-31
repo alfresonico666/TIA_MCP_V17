@@ -52,7 +52,8 @@ Flujo: tia_sesion(conectar) → tia_proyecto(abrir/crear, solo COPIAS) → leer/
   asignar_ip solo con la máquina detenida, el equipo confirmado y la autorización expresa del usuario; nunca en un CPU.
 - HMI: tia_hmi(ayuda) da el formato; para cambiar una pantalla que ya existe, léela con (especificacion). Antes de
   entregar: (revisar) y (compilar). Conexión HMI, pantalla inicial y visor de avisos llegan con el panel de la
-  librería base: tia_hmi_proyecto(desde_libreria). Las contraseñas del panel las pone el usuario.
+  librería base: tia_hmi_proyecto(desde_libreria). Una pantalla con visores no se vuelve a importar (los
+  borraría): se cambia en TIA. Las contraseñas del panel las pone el usuario.
 Responde al usuario en español."""
 
 

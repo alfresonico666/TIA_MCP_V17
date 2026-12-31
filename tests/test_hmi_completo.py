@@ -232,7 +232,7 @@ def test_null_enlaza_la_propia_pantalla_y_solo_vale_para_una_pantalla():
     assert entrada.find("ObjectList/*/LinkList/Value").get("TargetID") == "#0"
     assert funciones.leer(entrada) == ["ActivateScreen", None, 0]
     with pytest.raises(funciones.FuncionInvalida, match="solo vale en Screen name"):
-        funciones.entrada(["RecipeViewBack", None], CATALOGO, [])
+        funciones.entrada(["IncreaseTag", None, 1], CATALOGO, [])
 
 
 def test_enlace_a_un_objeto_de_la_misma_pantalla_se_lee_y_no_se_regenera_mal():

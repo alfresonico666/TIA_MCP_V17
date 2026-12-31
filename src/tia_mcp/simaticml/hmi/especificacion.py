@@ -13,7 +13,7 @@ from typing import Any
 from lxml import etree
 
 from . import extraccion, funciones, generador
-from .lector import texto_de
+from .lector import aviso_sin_exportar, sin_exportar, texto_de
 
 _PREFIJO = "Hmi.Screen."
 _AMIGABLE = {clase: tipo for tipo, clase in generador.TIPOS.items()}
@@ -48,6 +48,8 @@ def de_xml(xml: str | bytes) -> Leida:
     culturas = tuple(dict.fromkeys(c.text for c in raiz.iter("Culture") if c.text))
     leida = Leida({}, clase == "ScreenTemplate", culturas or generador.CULTURAS_POR_DEFECTO)
     leida.especificacion = _raiz(raiz, clase, leida.sin_convertir)
+    if ocultos := sin_exportar(datos):
+        leida.sin_convertir.append(f"{clase} '{leida.especificacion['nombre']}' {aviso_sin_exportar(ocultos)}")
     return leida
 
 

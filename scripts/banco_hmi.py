@@ -1,6 +1,7 @@
 """Banco de HMI: prueba contra TIA Portal V17 real lo que hacen `tia_hmi` y `tia_hmi_proyecto`.
 
     .venv\\Scripts\\python scripts\\banco_hmi.py [--base <carpeta de un proyecto con panel>] [--conexion nombre]
+                                               [--pantalla 480x272] [--funciones-pendientes]
                                                [--sondear-funciones] [--interfaz]
 
 Sin --base crea un proyecto con CPU + KTP400. Openness no crea la conexión HMI ni la pantalla inicial, así que ese
@@ -169,6 +170,8 @@ EN_SU_PANTALLA = ("ScreenObjectCursorDown", "ScreenObjectCursorUp", "ScreenObjec
 # Para la pantalla de funciones comprobadas: argumentos que compilan y funciones que piden algo que el banco no monta.
 ARGUMENTOS = {"SetBit": ["Bk_Cmd"], "ResetBit": ["Bk_Cmd"], "InvertBit": ["Bk_Cmd"], "GetUserName": ["Bk_Texto"],
               "ActivateCleanScreen": [30]}
+# La ayuda de WinCC dice cómo se escriben, pero TIA aún no las ha importado así: una a una, al final.
+POR_CONFIRMAR = {"Logon": ["Bk_Texto", "Bk_Texto"], "ShowOperatorNotes": [1]}
 PIDEN_MAS = {"LogTag": "una variable con archivo de datos", "ImportDataRecords": "una ruta válida en el panel",
              "ExportDataRecords": "una ruta válida en el panel",
              "SafelyRemoveHardware": "una variable de resultado del tipo que pide",
@@ -201,7 +204,9 @@ def _argumento(parametro: str):
         return None                                  # visores: no se generan por XML; queda sin asignar
     if nombre == "connection":
         return None
-    if nombre in ("file name", "path", "password", "user name"):
+    if nombre in ("password", "user name"):
+        return "Bk_Texto"                            # la ayuda: la variable de la que se lee
+    if nombre in ("file name", "path"):
         return {"valor": "banco", "tipo": "System.String"}
     return 1
 
@@ -214,7 +219,8 @@ class BancoHmi:
         self.banco = Banco(self.servidor)
         self.p = self.banco.paso
         self.conexion = args.conexion if args.base else None
-        self.ancho, self.alto = (800, 480) if args.base else (480, 272)
+        self.ancho, self.alto = (int(n) for n in (args.pantalla or ("800x480" if args.base else "480x272"))
+                                 .lower().split("x"))
         self.ap17 = PRUEBAS / PROYECTO / f"{PROYECTO}.ap17"
 
     # ------------------------------------------------------------------ utilidades
@@ -346,7 +352,10 @@ class BancoHmi:
                "al_click": [["SetPLCMode", "HMI_Connection_1", 1]]}]))
         for nombre in especificaciones:
             self.ida_y_vuelta(nombre)
-        p("leer una pantalla", "tia_hmi", "B_Momentaneo", action="leer", tipo="pantalla", nombre="Bk_Objetos")
+        leida = p("leer una pantalla", "tia_hmi", "B_Momentaneo", action="leer", tipo="pantalla",
+                  nombre="Bk_Objetos")
+        self.banco.anotar("una pantalla generada no da falsos objetos sin exportar", "no exporta" not in leida,
+                          leida[:300])
         vista = p("vista previa de una pantalla del panel", "tia_hmi", "Vista previa", action="vista_previa",
                   nombre="Bk_Objetos", carpeta=str(SALIDA))
         self.banco.anotar("la vista previa del panel existe", (SALIDA / "Bk_Objetos.png").is_file(), vista)
@@ -401,7 +410,18 @@ class BancoHmi:
         nombre, p = existentes[0], self.p
         p("no pisa una pantalla que ya estaba sin leerla", "tia_hmi", "no se ha leído", falla=True,
           action="crear_pantalla", especificacion=self.pantalla(nombre, 1, objetos=[]))
-        self.ida_y_vuelta(nombre)
+        con_visor = [n for n in existentes if "no exporta" in self.llamar("tia_hmi", action="leer",
+                                                                        tipo="pantalla", nombre=n)]
+        self.banco.anotar(f"pantallas del proyecto base con objetos que Openness no exporta: {len(con_visor)} "
+                          f"de {len(existentes)}", True, ", ".join(con_visor) or "ninguna")
+        if con_visor:                               # ya leída: aun así no se importa encima
+            p("no pisa una pantalla con visores aunque se haya leído", "tia_hmi", "importar encima los borra",
+              falla=True, action="crear_pantalla", especificacion=self.pantalla(con_visor[0], 1, objetos=[]))
+        sin_visor = next((n for n in existentes if n not in con_visor), None)
+        if sin_visor is None:
+            self.banco.omitir("ida y vuelta de una pantalla del proyecto base", "todas tienen visores")
+            return
+        self.ida_y_vuelta(sin_visor)
 
     def proyecto_hmi(self) -> None:
         p = self.p
@@ -515,6 +535,17 @@ class BancoHmi:
         self.p("todas las funciones aceptadas en una pantalla", "tia_hmi", "Importado", action="crear_pantalla",
                especificacion=self.pantalla("Bk_Fn", 950, objetos=botones))
 
+    def funciones_por_confirmar(self) -> None:
+        """Las funciones cuya forma sale de la ayuda y TIA aún no ha importado. Un rechazo cierra TIA: van solas y
+        al final. La que se importa y compila pasa a `funciones.COMPROBADAS`."""
+        for nombre, argumentos in POR_CONFIRMAR.items():
+            aceptada, respuesta = self.arriesgada("tia_hmi", action="crear_pantalla", especificacion=self.pantalla(
+                "Bk_Pendiente", 951, objetos=[{"tipo": "boton", "nombre": "B", "x": 10, "y": 10, "ancho": 120,
+                                               "alto": 40, "texto": "F", "al_click": [[nombre, *argumentos]]}]))
+            compilado = self.llamar("tia_hmi", action="compilar") if aceptada else ""
+            self.banco.anotar(f"función por confirmar: {nombre}", aceptada and "errores: 0" in compilado,
+                              (compilado or respuesta)[:700])
+
     def tipos_de_variable(self) -> None:
         """Una variable HMI de cada tipo, del PLC e interna. La forma que TIA no acepta lo cierra: por eso va al
         final, con el proyecto guardado, y el mensaje de TIA dice qué variable rechazó."""
@@ -620,6 +651,9 @@ class BancoHmi:
             self.p("guardar antes de los tipos de variable", "tia_proyecto", "uardado", action="guardar")
             if self.conexion:
                 self.tipos_de_variable()
+            if self.args.funciones_pendientes:
+                self.p("guardar antes de las funciones por confirmar", "tia_proyecto", "uardado", action="guardar")
+                self.funciones_por_confirmar()
             self.p("guardar al final", "tia_proyecto", "uardado", action="guardar")
         finally:
             try:
@@ -637,6 +671,9 @@ def main() -> int:
     parser.add_argument("--conexion", default="HMI_Connection_1", help="nombre de la conexión HMI del proyecto base")
     parser.add_argument("--sondear-funciones", action="store_true",
                         help="lento: importar una a una todas las funciones de sistema de la ayuda")
+    parser.add_argument("--pantalla", help="tamaño del panel del proyecto base, por ejemplo 480x272 (KTP400)")
+    parser.add_argument("--funciones-pendientes", action="store_true",
+                        help="probar las funciones de sistema cuya forma falta confirmar (un rechazo cierra TIA)")
     args = parser.parse_args()
     SALIDA.mkdir(parents=True, exist_ok=True)
     return BancoHmi(args).ejecutar()

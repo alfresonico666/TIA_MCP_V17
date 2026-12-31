@@ -58,12 +58,20 @@ NO_EN_BASIC = ("GetPLCMode", "InvertLinearScaling", "ReadPassword", "SetPLCDateT
 SOLO_EN_TECLA = ("DecreaseFocusedValue", "GoToEnd", "GoToHome", "IncreaseFocusedValue", "PageDown", "PageUp",
                  "PressButton", "ReleaseButton", "SetBitWhileKeyPressed")       # en una tecla de función
 SOLO_AL_ABRIR = ("SimulateTag",)                # en el evento `al_abrir` de la pantalla (no en `al_cerrar`)
-SIN_SITIO = ("TraceUserChange",)                # tampoco compila al abrir la pantalla
+SIN_SITIO = ("TraceUserChange",)                # la ayuda: solo vale en el planificador, que Openness no ofrece
 NO_EN_BOTON = (*SOLO_EN_TECLA, *SOLO_AL_ABRIR, *SIN_SITIO)
 # Parámetros que piden un objeto de la misma pantalla: un nombre suelto se entiende como {"objeto": nombre}.
 _DE_OBJETO_PANTALLA = ("Screen object",)
 # Se importan, pero un KTP700 Basic no las tiene: el panel compila con la advertencia "Invalid ... function".
 NO_EN_KTP = ("AdjustContrast", "SetBacklightColor")
+# Actúan sobre un visor de curvas, de recetas o un navegador. Openness V17 no exporta ni importa esos visores en un
+# panel Basic (ayuda de Openness, "Object list"): la pantalla importada no puede tener el objeto al que apuntan.
+_DE_VISOR = ("TrendView", "RecipeView", "HTMLBrowser")
+# TIA V17 rechazó su parámetro y la ayuda no documenta otra forma: un rechazo deja el proyecto inservible.
+_SIN_FORMA = {"ScreenObjectCursorLeft": "TIA no la admite con un visor de usuarios (\"This type of graphic object "
+                                        "is not allowed for this parameter\"): es de los visores con columnas",
+              "SimulateSystemKey": "TIA rechaza la tecla escrita como número (\"the type System.Int32 is not "
+                                   "supported for this parameter\") y la ayuda no dice cómo se escribe"}
 _OPCIONALES = {"ActivateScreen": {"Object number": 0}}
 _ESTA_PANTALLA, _DE_PANTALLA = "#0", ("Screen name",)
 # Marca de un parámetro que apunta a un objeto de la misma pantalla: el generador la cambia por `#<ID>` del objeto
@@ -82,7 +90,16 @@ def donde_vale(nombre: str) -> str:
         return "va en una tecla de función (`teclas`, al_pulsar o al_soltar)"
     if nombre in SOLO_AL_ABRIR:
         return "va en el evento `al_abrir` de la pantalla"
-    return "no se ha encontrado un evento de pantalla donde compile"
+    return ("según la ayuda de WinCC solo vale en el planificador de tareas del panel, que Openness V17 no ofrece: se "
+            "pone en TIA")
+
+
+def solo_en_tia(nombre: str) -> str:
+    """Por qué una función no se puede escribir desde aquí y hay que configurarla en TIA; vacío si se puede."""
+    if nombre.startswith(_DE_VISOR):
+        return ("actúa sobre un visor de curvas, de recetas o un navegador, y Openness V17 no exporta ni importa esos "
+                "visores en un panel Basic: la pantalla que se importa no puede tenerlo")
+    return _SIN_FORMA.get(nombre, "")
 
 
 def entrada(accion: Sequence[Any], catalogo: Mapping[str, tuple[str, ...]] | None,
@@ -165,6 +182,9 @@ def _parametros(nombre: str, catalogo: Mapping[str, tuple[str, ...]] | None) -> 
         raise FuncionInvalida(f"La función de sistema '{nombre}' no existe en un panel Basic: TIA V17 rechaza la "
                               f"pantalla (\"invalid name for a system function\") y deja el proyecto inservible en "
                               f"la sesión.")
+    if motivo := solo_en_tia(nombre):
+        raise FuncionInvalida(f"La función de sistema '{nombre}' no se puede escribir desde aquí: {motivo}. Se "
+                              f"configura en TIA, en la pantalla que la usa.")
     if catalogo and nombre in catalogo:
         formas: tuple[str | None, ...] = COMPROBADAS.get(nombre, ())
         if len(formas) != len(catalogo[nombre]):

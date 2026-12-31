@@ -248,3 +248,30 @@ real**: los pasos están en `banco_diagnostico.py`, `banco_tecnologia.py`, `banc
   instancia), `Access[@Scope="GlobalVariable"]/Symbol/Component` (el primero es el DB o la variable) y
   `Access[@Scope="GlobalConstant"]/Constant/@Name`.
 
+## HMI: lo que Openness admite en un panel Basic (v19)
+- La ayuda instalada de Openness (`TIAPortalOpennessenUS.zip`, páginas "Object list" y "Overview of exportable
+  screen objects") dice qué objetos maneja en cada familia. En **Basic Panels**: línea, elipse, círculo, rectángulo,
+  campo de texto, visor de gráficos, campo E/S, campo de fecha y hora, campo E/S gráfico, botón, interruptor, campo
+  E/S simbólico, barra, teclas de función y visor de usuarios (15; el servidor tiene prototipo de todos). **No**:
+  polilínea, polígono, deslizador, librería de símbolos, casilla, lista, botón redondo, reloj, indicador, ventana de
+  pantalla, visor de avisos, indicador y ventana de avisos, visor de recetas, visores de curvas f(t) y f(x),
+  navegador HTML, popups. Tampoco aparecen recetas, avisos, usuarios ni el planificador de tareas.
+- **Un objeto no admitido no sale en la exportación de su pantalla** (sin error). Importar encima de esa pantalla
+  la reemplaza entera: el visor se pierde. `Hmi.Screen.Screen` solo ofrece `Name`, `Export` y `Delete`: no hay forma
+  de listar sus objetos por la API.
+- Cómo se reconoce: TIA numera de corrido desde 1 los objetos que reciben el foco (`TabIndex`; los que no, llevan
+  -1) y renumera al importar (lo que genera el servidor con los valores de sus prototipos vuelve de TIA de corrido).
+  El objeto no exportado deja el hueco. Medido sin TIA en 42 pantallas exportadas: 41 de corrido y una pantalla de
+  avisos a la que le falta el 1. Un visor que quedó el último del orden no deja hueco: ese caso no se detecta.
+  Solo se cuenta en un XML con `<DocumentInfo>` (exportado por TIA).
+- Consecuencia para las funciones de sistema: las que actúan sobre un visor (`TrendView*`, `RecipeView*`,
+  `HTMLBrowser*`) apuntan a un objeto del mismo documento (`TargetID="#N"`), que nunca está: no se pueden importar.
+  Solo llegan ya configuradas en una pantalla copiada de la librería.
+- `TraceUserChange`: la ayuda de WinCC dice que solo se usa en el planificador de tareas. `ShowOperatorNotes`: la
+  ficha escribe `ShowOperatorNotes (Layout)` en el uso y `Display mode` en el apartado de parámetros; con `Layout`
+  TIA respondió "Invalid number of parameters". `Logon (Password, User name)`: los dos son variables (con textos
+  fijos TIA respondió "the type System.String is not supported"). `SimulateSystemKey`: con un entero, "the type
+  System.Int32 is not supported"; la ayuda no da la lista de teclas ni su tipo.
+- Recetas: el editor "Recetas" importa y exporta **registros** de una receta como CSV (menú contextual, con
+  separador de lista y decimal a elegir); la estructura del archivo no está descrita en la ayuda. En un Basic, en
+  runtime, `ExportDataRecords` / `ImportDataRecords` trabajan con un archivo de texto.

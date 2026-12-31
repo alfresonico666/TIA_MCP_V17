@@ -48,7 +48,8 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
   a `ctx.exigir_escritura()` (archiva antes del primer cambio y deja la llamada en la bitácora); las que escriben
   en otra parte, `exigir_escritura(cambia_proyecto=False)`. Todo lo que importa bloques pasa por
   `Programador._importar`, que no pisa lo que ya estaba sin haberse leído; borrar un bloque o un UDT pide lo
-  mismo (`vigilar.exigir_sobrescribibles`). El servidor solo borra archivos suyos (temporales y respaldos
+  mismo (`vigilar.exigir_sobrescribibles`). Una pantalla HMI con objetos que Openness no exporta (visores) no se
+  reemplaza sin `sobrescribir` (`hmi.importar`). El servidor solo borra archivos suyos (temporales y respaldos
   automáticos sobrantes); nunca uno del usuario.
 - El TIA del usuario: el servidor no lo cierra, no lo termina ni guarda en él por su cuenta. En el TIA que él
   mismo inició sí guarda antes de importar HMI y, si es **sin ventana** y dejó de responder, termina su proceso

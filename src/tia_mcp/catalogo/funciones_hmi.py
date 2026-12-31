@@ -82,22 +82,27 @@ def de_html(contenido: bytes | str, referencia: str = "") -> FuncionSistema | No
         return None
     nombres = [n.strip() for n in (uso.group(2) or "").split(",") if n.strip()]
     explicaciones = _explicaciones(apartados.get("parametros", []))
+    if len(nombres) == len(explicaciones) and any(n.lower() not in explicaciones for n in nombres):
+        # La ficha llama distinto al parámetro en el uso y en su apartado (ShowOperatorNotes: "Layout" y "Display
+        # mode"): vale el del apartado, que es el nombre con que el editor de TIA lo muestra.
+        nombres = [titulo_parametro for titulo_parametro, _ in explicaciones.values()]
     return FuncionSistema(
         nombre=titulo.group(1), equipos=tuple(e.strip() for e in titulo.group(2).split(",")),
         descripcion=" ".join(texto for _, texto in apartados.get("descripcion", [])),
-        parametros=tuple((n, explicaciones.get(n.lower(), "")) for n in nombres), referencia=referencia)
+        parametros=tuple((n, explicaciones.get(n.lower(), (n, ""))[1]) for n in nombres), referencia=referencia)
 
 
-def _explicaciones(parrafos: list[tuple[str, str]]) -> dict[str, str]:
-    resultado: dict[str, list[str]] = {}
+def _explicaciones(parrafos: list[tuple[str, str]]) -> dict[str, tuple[str, str]]:
+    """{nombre en minúsculas: (nombre como lo escribe la ayuda, explicación)}, en el orden de la ficha."""
+    resultado: dict[str, tuple[str, list[str]]] = {}
     actual = None
     for clase, texto in parrafos:
         if clase == "subheading":
             actual = texto.lower()
-            resultado[actual] = []
+            resultado[actual] = (texto, [])
         elif actual is not None:
-            resultado[actual].append(texto)
-    return {nombre: " ".join(textos) for nombre, textos in resultado.items()}
+            resultado[actual][1].append(texto)
+    return {clave: (nombre, " ".join(textos)) for clave, (nombre, textos) in resultado.items()}
 
 
 def _texto_propio(parrafo: lxml_html.HtmlElement) -> str:

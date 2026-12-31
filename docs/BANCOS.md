@@ -23,7 +23,10 @@ Los bancos importan y compilan en TIA Portal V17 lo que las pruebas sin TIA no p
   idiomas, imágenes, funciones de sistema comprobadas, copias maestras, no pisar lo que ya estaba):
   `.venv\Scripts\python scripts\banco_hmi.py --base <carpeta de un proyecto con panel y conexión HMI>`. El
   proyecto base solo se lee (se copia a `.pruebas`). `--sondear-funciones` es lento y solo hace falta para
-  descubrir qué funciones acepta TIA.
+  descubrir qué funciones acepta TIA. `--pantalla 480x272` cuando el panel del proyecto base es un KTP400.
+  `--funciones-pendientes` prueba al final las funciones cuya forma sale de la ayuda y falta confirmar (un
+  rechazo cierra TIA). Si el proyecto base tiene una pantalla con un visor, el banco comprueba que se reconoce
+  y que no se pisa.
 - **Varios bancos de una vez**: `.venv\Scripts\python scripts\tanda.py hardware diagnostico "tecnologia
   --libreria <.al17>" robustez "hmi --base <carpeta>"`. Los ejecuta uno tras otro, deja el registro de cada uno en
   `.pruebas\tanda_<banco>.log` e imprime solo el total y los pasos que fallan.
