@@ -1,0 +1,24 @@
+FUNCTION_BLOCK "FB_Vigilancia"
+TITLE = Vigilancia de tiempo de un movimiento
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+//Avisa cuando un movimiento lleva en curso mas tiempo del permitido.
+   VAR_INPUT 
+      Activo : Bool;   // El movimiento esta en curso
+      T_Maximo : Time;   // Tiempo permitido
+   END_VAR
+
+   VAR_OUTPUT 
+      Agotado : Bool;   // El movimiento tardo mas de lo permitido
+   END_VAR
+
+   VAR 
+      T_Movimiento {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+
+
+BEGIN
+    #T_Movimiento(IN := #Activo,
+                  PT := #T_Maximo);
+    #Agotado := #T_Movimiento.Q;
+END_FUNCTION_BLOCK

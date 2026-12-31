@@ -275,3 +275,21 @@ real**: los pasos están en `banco_diagnostico.py`, `banco_tecnologia.py`, `banc
 - Recetas: el editor "Recetas" importa y exporta **registros** de una receta como CSV (menú contextual, con
   separador de lista y decimal a elegir); la estructura del archivo no está descrita en la ayuda. En un Basic, en
   runtime, `ExportDataRecords` / `ImportDataRecords` trabajan con un archivo de texto.
+
+## Proyecto desde una especificación (v20)
+
+- **Importar todo y compilar una vez.** Los bloques se importan sin compilar, en orden de dependencia, y se compila
+  al final de la etapa: es lo que ya hacía `banco_plantillas.py` con todos los ejemplos de las habilidades. No hace
+  falta compilar entre medias para que un bloque KOP llame a otro recién importado: al leer la interfaz del bloque
+  llamado, `bloques.exportar_xml` compila ese bloque si está inconsistente (`asegurar_consistente`).
+- **DB de instancia por `CreateInstanceDB`:** solo está comprobado con el FB ya compilado; el generador deja
+  consistente el FB antes de crearla. (Por fuente SCL, el banco de plantillas la crea sin compilar el FB.)
+- **Una fuente SCL lleva la extensión de su primer bloque** (`TYPE` → `.udt`, `DATA_BLOCK` → `.db`, lo demás →
+  `.scl`). En una especificación, cada clase va en su propia entrada `scl`: un tipo, un DB y un FB juntos saldrían
+  con la extensión del primero, y eso no se ha probado.
+- **El hardware de un CPU nuevo no compila hasta decidir su protección.** La etapa de hardware lo deja todo creado
+  y termina con ese aviso; la decisión es del usuario y repetir la etapa ya compila.
+- **Variables HMI y conexión:** importar variables enlazadas a una conexión HMI que no existe cierra TIA y Openness
+  no deja listar las conexiones integradas, así que la etapa `hmi` no empieza sin `conexion_confirmada`.
+- **Repetir una etapa en otra sesión:** los bloques que generó la sesión anterior cuentan como "ya estaban en el
+  proyecto" y piden haberse leído o `sobrescribir=true`. En la misma sesión se reemplazan sin más.

@@ -27,6 +27,10 @@ Los bancos importan y compilan en TIA Portal V17 lo que las pruebas sin TIA no p
   `--funciones-pendientes` prueba al final las funciones cuya forma sale de la ayuda y falta confirmar (un
   rechazo cierra TIA). Si el proyecto base tiene una pantalla con un visor, el banco comprueba que se reconoce
   y que no se pisa.
+- Banco de `tia_especificacion` (el ejemplo `ejemplos\estacion\especificacion.yaml` etapa por etapa: hardware,
+  decidir la protección, variables, programa, repetir una etapa, informe, la negativa de la etapa HMI sin conexión
+  confirmada, una pantalla en un panel nuevo y un bloque que no compila): `.venv\Scripts\python
+  scripts\banco_especificacion.py`
 - **Varios bancos de una vez**: `.venv\Scripts\python scripts\tanda.py hardware diagnostico "tecnologia
   --libreria <.al17>" robustez "hmi --base <carpeta>"`. Los ejecuta uno tras otro, deja el registro de cada uno en
   `.pruebas\tanda_<banco>.log` e imprime solo el total y los pasos que fallan.

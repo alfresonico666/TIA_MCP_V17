@@ -408,9 +408,9 @@ Las reglas de `CLAUDE.md` que antes dependían de acordarse ahora las comprueba 
 
 | Comprobación | Estado | Cómo se ejecuta |
 |---|---|---|
-| **Tipos estrictos** (`mypy --strict`) en las capas de Python puro (`simaticml`, `analisis`, `scl`, `catalogo`) y en los módulos de la raíz | ✅ 0 avisos (eran 381) | `.venv\Scripts\python -m mypy`. `openness`, `herramientas` y `campo` quedan exentas en `pyproject.toml`: hablan con .NET, con el SDK de MCP o con la red, y pythonnet entrega objetos sin tipo (399 avisos si se les aplicara) |
+| **Tipos estrictos** (`mypy --strict`) en las capas de Python puro (`simaticml`, `analisis`, `scl`, `catalogo` y, desde v20, `especificacion`) y en los módulos de la raíz | ✅ 0 avisos (eran 381) | `.venv\Scripts\python -m mypy`. `openness`, `herramientas` y `campo` quedan exentas en `pyproject.toml`: hablan con .NET, con el SDK de MCP o con la red, y pythonnet entrega objetos sin tipo (399 avisos si se les aplicara) |
 | **Regla 1** como contrato: solo `openness` importa .NET (`clr`, `System`, `Siemens`, `pythonnet`) | ✅ | `import-linter`, dentro de `pytest` (`tests/test_arquitectura.py`); otra prueba comprueba que el grafo sí ve esas importaciones |
-| **Capas** como contrato: `servidor` → `herramientas` → `openness` → `analisis`, `scl`, `campo` → `simaticml`, `catalogo` → `vigilancia`, `seguridad`, `formato`, `configuracion` → `errores`; nadie importa hacia arriba | ✅ | Igual |
+| **Capas** como contrato: `servidor` → `herramientas` → `openness` → `especificacion` (v20) → `analisis`, `scl`, `campo` → `simaticml`, `catalogo` → `vigilancia`, `seguridad`, `formato`, `configuracion` → `errores`; nadie importa hacia arriba | ✅ | Igual |
 | **Regla 2** como contrato: `herramientas` no usa por su cuenta `lxml`, `PIL`, `openpyxl` ni `pnio_dcp` (la lógica vive en las capas de abajo) | ✅ | Igual |
 | `CLAUDE.md` del repo: de 27,1 KB a 4,9 KB | ✅ | Las notas de Openness pasaron a `docs\NOTAS_OPENNESS.md` (por tema, se buscan con Grep) y los bancos a `docs\BANCOS.md`: cada sesión que toca el repo carga 22 KB menos |
 
@@ -428,6 +428,33 @@ Métricas base (2026-12-31), para comparar en las versiones siguientes:
 | Archivos de más de 1 000 líneas | 1 (`simaticml/hmi/generador.py`, 1 003) |
 | Lo que carga cada sesión | 19 herramientas: 45 110 caracteres entre descripciones y esquemas, más 3 561 de instrucciones |
 | Respuestas fijas más largas | `tia_instrucciones listar` 12 447 caracteres, `ayuda_kop` 10 516, `tia_hmi ayuda` 5 256 (presupuesto: 40 000) |
+
+## 16. Proyecto completo desde una especificación (v20) — `tia_especificacion`
+
+Un archivo YAML dice **qué** lleva el proyecto (PLC, panel, señales, constantes, bloques, tablas de observación,
+variables HMI y pantallas). Se revisa entero sin abrir TIA, se ve el plan y se genera por etapas; cada etapa
+compila al terminar. El contenido de cada bloque y de cada pantalla va en el formato que ya usan `tia_programar` y
+`tia_hmi`. Ejemplo completo: `ejemplos\estacion\especificacion.yaml` (una estación inventada).
+
+| Acción | Estado | Qué hace |
+|---|---|---|
+| `ayuda` | ✅ sin TIA | El formato del YAML con un ejemplo |
+| `leer_excel` | ✅ sin TIA | Lee la lista de E/S de un `.xlsx` y la devuelve como bloque `senales`. Encuentra sola la fila de cabecera (Nombre, Símbolo, Tag… y Dirección, Address…), admite direcciones sin `%` y los mnemónicos alemanes (E, A) y dice qué filas no pudo leer. El Excel se abre en solo lectura y no se modifica (una prueba lo comprueba byte a byte). La especificación también puede tomar las señales directamente con `excel: {archivo, hoja}` |
+| `validar` | ✅ sin TIA | Devuelve **todos** los errores de una vez: claves desconocidas, direcciones que no son de `%I`, `%Q` o `%M`, IP mal escritas, nombres repetidos, fuentes SCL (verificador previo), máquinas de estados, pantallas (el mismo generador que `tia_hmi`) y bloques KOP y FUP (se convierten como al crearlos: nodos, instrucciones y los parámetros de las llamadas a bloques que la propia especificación define antes en KOP, FUP o como máquina de estados). Avisa de señales que comparten memoria y de un DB de instancia cuyo FB no se crea antes |
+| `plan` | ✅ sin TIA | Los pasos que se harían, por etapa y en orden. No toca el proyecto |
+| `generar` + `etapa` | ⏳ | `hardware` (CPU, módulos, IP, nombre PROFINET, panel en la subred del PLC) → `variables` (tablas de variables, constantes de usuario, tablas de observación) → `programa` (los bloques en el orden escrito: fuente SCL en línea o en archivo, KOP, FUP, máquina de estados, DB de instancia, bloque de un proyecto aprendido) → `hmi` (variables HMI de un DB, pantallas). Cada paso llama al mismo servicio que su herramienta, así que pasa por la red de seguridad (respaldo antes del primer cambio, bitácora, no pisar sin leer). Los bloques se importan sin compilar y la etapa compila una vez al final. Si un paso falla, la etapa se detiene ahí y el error trae el informe de lo que quedó hecho; lo que ya está se salta o se actualiza, así que la etapa se repite tras corregir el YAML |
+| `informe` | ⏳ | La evidencia: cuántas señales, constantes, bloques, pantallas y tablas HMI de la especificación están en el proyecto, cuáles faltan y el resultado de compilar el software |
+
+Lo que **no** hace, a propósito:
+
+- No crea ni abre el proyecto (`tia_proyecto`) ni lo guarda: eso sigue siendo un paso aparte.
+- No decide la protección del CPU. En un CPU nuevo la etapa de hardware termina con el aviso de la compilación;
+  la decisión es del usuario (`tia_hardware proteccion`) y después se repite la etapa.
+- No crea la conexión HMI. Con `hmi.tablas` la etapa pide `conexion_confirmada=true`: importar variables con una
+  conexión que no existe cierra TIA. El panel llega con su conexión desde la librería base o con el paso manual.
+- No lleva equipos PROFINET, objetos tecnológicos, plantillas HMI ni listas de textos: se hacen con sus
+  herramientas, antes o después de la etapa que los necesita.
+- Un bloque que ya estaba en el proyecto antes de la sesión no se pisa sin `sobrescribir=true`.
 
 ## Historial de versiones
 
@@ -452,6 +479,7 @@ Métricas base (2026-12-31), para comparar en las versiones siguientes:
 | v17_CalidadInterna | Calidad interna (sección 15): tipos estrictos en las capas de Python puro (de 381 avisos a 0), las reglas 1 y 2 de arquitectura convertidas en contratos que pasan con las pruebas, métricas base y `CLAUDE.md` de 27 KB a 4,9 KB (notas a `docs\`). Robustez: presupuesto de tamaño por respuesta, reconexión sola cuando TIA se cierra, `cerrar` y `desconectar` que no fallan si TIA ya no está, y guardar antes de cada importación HMI. Al anotar los tipos aparecieron casos sin tratar que ahora dan un mensaje claro (pantalla sin lista de objetos, rama de un paralelo que cierra el escalón, prototipo HMI incompleto) |
 | v18_PlaneadoPlc | Constantes de usuario (`tia_tags`: `constantes`, `crear_constantes`, `borrar_constante`). Eje de posicionamiento con accionamiento por tren de pulsos (`tia_tecnologia generador_pulsos`). Saltos en FUP con sus casos de banco. Plantillas propias: `tia_conocimiento bloques` y `reutilizar` llevan a otro proyecto un bloque aprendido con todo lo que necesita y con los nombres cambiados. Todo con pruebas sin TIA (334 en 25 archivos); su prueba en TIA real queda para la tanda final. Lo que carga cada sesión pasa de 45 110 a 47 336 caracteres |
 | v19_PlaneadoHmi | Pantallas con visores protegidas: Openness V17 no exporta ni importa en un panel Basic los visores de avisos, de curvas y de recetas ni el navegador, así que importar encima de una pantalla que los tenía los borraba sin avisar; ahora `leer`, `especificacion` y `revisar` lo dicen, la importación se detiene y `desde_libreria` avisa al copiar una pantalla así. Funciones de sistema: las 33 de visores, `ScreenObjectCursorLeft` y `SimulateSystemKey` se rechazan antes de importar con su motivo; `Logon` y `ShowOperatorNotes` toman su forma de la ayuda; `TraceUserChange` dice dónde vale. Cerrado con la ayuda de Openness ("Object list"): en un Basic admite 15 objetos y el servidor los tiene todos; polígono, polilínea, deslizador y librería de símbolos no se ofrecen. Banco HMI: `--pantalla` (base con KTP400) y `--funciones-pendientes`. Recortado: el CSV de recetas, sin estructura documentada ni exportación real. 340 pruebas sin TIA en 26 archivos; sin probar aún en TIA real |
+| v20_ProyectoDesdeEspecificacion | Herramienta nueva `tia_especificacion` (sección 16): un archivo YAML describe el proyecto entero (PLC, panel, señales, constantes, bloques, tablas de observación, variables HMI y pantallas); `leer_excel` saca las señales de la lista de E/S sin modificarla, `validar` devuelve todos los errores sin abrir TIA, `plan` enseña los pasos y `generar` hace cada etapa (hardware → variables → programa → hmi) con la red de seguridad de siempre y compilando al terminar; `informe` da la evidencia. Paquete puro `especificacion` (capa nueva en los contratos, tipos estrictos), dependencia nueva `pyyaml`, ejemplo en `ejemplos\estacion` y banco `banco_especificacion.py`. 351 pruebas sin TIA en 27 archivos. Sin ejecutar todavía contra TIA real |
 
 ## Pendiente de prueba en TIA real
 
@@ -486,3 +514,5 @@ Para la **tanda final** de pruebas contra TIA real (no necesitan al usuario; los
 | v19 | Pantallas con visores: una pantalla generada no da falsos avisos; las del proyecto base que tengan un visor se reconocen y no se pisan aunque se hayan leído | `scripts\tanda.py "hmi --base <carpeta>"`, con un proyecto base que tenga una pantalla con visor de avisos |
 | v19 | `Logon` y `ShowOperatorNotes`: importar y compilar | `scripts\banco_hmi.py --base <carpeta> --funciones-pendientes` (un rechazo cierra TIA: van al final) |
 | v19 | Un KTP400 con conexión HMI (480×272) | `scripts\banco_hmi.py --base <carpeta de un proyecto con KTP400 y conexión> --pantalla 480x272` |
+| v20 | `tia_especificacion`: el ejemplo del repo genera un proyecto que compila con 0 errores (hardware, variables y programa), repetir una etapa no duplica nada, el informe cuenta lo generado, las variables HMI no se importan sin confirmar la conexión y una pantalla se genera en un panel nuevo | `scripts\tanda.py especificacion` |
+| v20 | Etapa `hmi` completa (variables de un DB y pantallas que las usan) en un panel con conexión HMI | Con un proyecto base que traiga el panel con su conexión: se hace en el examen integral |

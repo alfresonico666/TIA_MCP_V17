@@ -17,8 +17,8 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
   caro: un rechazo en HMI puede cerrar TIA.
 
 ## Reglas de arquitectura
-1. Solo `src/tia_mcp/openness/` importa .NET/Openness. `simaticml/`, `analisis/`, `scl/` y `catalogo/` son Python
-   puro, con pruebas y `mypy` estricto.
+1. Solo `src/tia_mcp/openness/` importa .NET/Openness. `simaticml/`, `analisis/`, `scl/`, `catalogo/` y
+   `especificacion/` son Python puro, con pruebas y `mypy` estricto.
 2. `herramientas/` es una capa delgada: valida parámetros, llama servicios, formatea texto. Sin lógica de negocio.
    Las reglas 1 y 2 son contratos de `import-linter` (`pyproject.toml`, `tests/test_arquitectura.py`).
 3. Toda llamada a Openness pasa por `EjecutorTia` (un solo hilo STA). Nunca llamar Openness desde otro hilo.

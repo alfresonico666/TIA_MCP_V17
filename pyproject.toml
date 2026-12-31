@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tia-mcp-v17"
-version = "19.0.0"
+version = "20.0.0"
 description = "Servidor MCP para TIA Portal V17 (Openness): KOP, SCL, diagnóstico, referencias cruzadas y aprendizaje de proyectos."
 readme = "README.md"
 license = "MIT"
@@ -17,10 +17,11 @@ dependencies = [
     "pillow>=10",
     "pnio-dcp>=1.2",
     "openpyxl>=3.1",
+    "pyyaml>=6",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "import-linter>=2", "types-lxml", "types-openpyxl"]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "import-linter>=2", "types-lxml", "types-openpyxl", "types-PyYAML"]
 
 [project.scripts]
 tia-mcp = "tia_mcp.__main__:main"
@@ -51,8 +52,8 @@ ignore = [
 ]
 
 # Tipos: estricto en todo el paquete salvo las capas que hablan con .NET (pythonnet entrega objetos sin tipo), con
-# la red real o con el SDK de MCP. Las capas de Python puro (simaticml, analisis, scl, catalogo) y los módulos
-# de la raíz no tienen excepción.
+# la red real o con el SDK de MCP. Las capas de Python puro (simaticml, analisis, scl, catalogo, especificacion) y
+# los módulos de la raíz no tienen excepción.
 [tool.mypy]
 python_version = "3.10"
 strict = true
@@ -71,9 +72,9 @@ include_external_packages = true
 name = "Regla 1: solo openness importa .NET"
 type = "forbidden"
 source_modules = [
-    "tia_mcp.analisis", "tia_mcp.campo", "tia_mcp.catalogo", "tia_mcp.herramientas", "tia_mcp.scl",
-    "tia_mcp.simaticml", "tia_mcp.configuracion", "tia_mcp.errores", "tia_mcp.formato", "tia_mcp.seguridad",
-    "tia_mcp.servidor", "tia_mcp.vigilancia",
+    "tia_mcp.analisis", "tia_mcp.campo", "tia_mcp.catalogo", "tia_mcp.especificacion", "tia_mcp.herramientas",
+    "tia_mcp.scl", "tia_mcp.simaticml", "tia_mcp.configuracion", "tia_mcp.errores", "tia_mcp.formato",
+    "tia_mcp.seguridad", "tia_mcp.servidor", "tia_mcp.vigilancia",
 ]
 forbidden_modules = ["clr", "System", "Siemens", "pythonnet"]
 allow_indirect_imports = true
@@ -85,6 +86,7 @@ layers = [
     "tia_mcp.servidor",
     "tia_mcp.herramientas",
     "tia_mcp.openness",
+    "tia_mcp.especificacion",
     "tia_mcp.analisis | tia_mcp.scl | tia_mcp.campo",
     "tia_mcp.simaticml | tia_mcp.catalogo",
     "tia_mcp.vigilancia | tia_mcp.seguridad | tia_mcp.formato | tia_mcp.configuracion",

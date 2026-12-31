@@ -82,10 +82,11 @@ Habla con Claude en lenguaje natural, por ejemplo:
 - *"Ya estoy en línea: ¿está cargado lo último? Mira mi pantalla y dime por qué no arranca el motor"*
 - *"Abre la LGF y dime si ya trae una función para pasar un entero a texto; si está, cópiala al PLC"*
 - *"Crea el eje del alimentador y déjalo en milímetros, con 200 mm/s de velocidad máxima"*
+- *"Con la lista de E/S de `Lista_ES.xlsx` y esta descripción de la estación, escribe la especificación, enséñame el plan y genera el proyecto por etapas"* (ejemplo: `ejemplos\estacion\especificacion.yaml`)
 - *"Te dejé la medición del Trace en `salida\cilindro.csv`: ¿cuánto tarda el sensor desde la orden?"*
 - *"Busca los equipos de la red y dime cuál falta por nombrar; ponle `variador-bomba` al que parpadee"*
 
-### Herramientas (19 herramientas, 135 acciones)
+### Herramientas (20 herramientas, 141 acciones)
 
 | Herramienta | Para qué |
 |---|---|
@@ -107,6 +108,7 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `tia_hmi_proyecto` | HMI a nivel de proyecto: librería base, idiomas, textos, imágenes, avisos por Excel, captura del simulador |
 | `tia_online` | Solo lectura, con el usuario ya en línea: TIA abiertos, estado de conexión, comparación proyecto ↔ PLC, captura de la ventana |
 | `tia_trace` | Medición de Trace exportada a CSV: formato, resumen, flancos, tiempo entre señales, respuesta al escalón |
+| `tia_especificacion` | Proyecto completo desde un archivo YAML: leer la lista de E/S de un Excel, validar sin TIA, plan en seco, generar por etapas (hardware, variables, programa, HMI) compilando cada una, e informe |
 | `tia_dcp` | Equipos PROFINET reales: tarjetas de red, buscar, comparar con el proyecto, parpadear, dar el nombre de dispositivo y la dirección IP (nunca a un CPU) |
 
 ## Configuración (variables de entorno opcionales)
@@ -139,6 +141,7 @@ src/tia_mcp/
 │                  direcciones, estilo, organizar tags, mediciones de Trace
 ├─ campo/          red real de la máquina, sin TIA: PROFINET DCP (buscar, parpadear, nombre de dispositivo, IP)
 ├─ scl/            Python puro: verificación previa y usos de operandos en SCL
+├─ especificacion/ Python puro: proyecto descrito en YAML (modelo y validación, lista de E/S en Excel, plan)
 ├─ catalogo/       Python puro: paleta de instrucciones y tablas de parámetros leídas de la instalación de TIA,
 │                  llamada SCL y caja KOP de cada instrucción de librería, resultado del banco SCL,
 │                  lector de los GSDML instalados

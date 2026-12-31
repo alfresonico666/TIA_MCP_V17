@@ -18,6 +18,8 @@ from .seguridad import GuardiaRutas
 INSTRUCCIONES = """Servidor para programar Siemens TIA Portal V17 (S7-1200) mediante Openness.
 Flujo: tia_sesion(conectar) → tia_proyecto(abrir/crear, solo COPIAS) → leer/programar → tia_compilar.
 - Antes de programar en un proyecto nuevo, revisa tia_conocimiento(listar/perfil) para seguir el estilo del equipo.
+- Proyecto nuevo completo: tia_especificacion(ayuda) → un YAML con todo → validar → plan → generar por etapas
+  (hardware, variables, programa, hmi); cada etapa compila. Para un cambio suelto, las herramientas de siempre.
 - Hardware: tia_hardware(versiones / gsdml / posiciones) dice qué existe y dónde cabe antes de agregarlo con
   tia_red(agregar_dispositivo / insertar_modulo). No inventes identificadores ni posiciones.
 - KOP: tia_programar(ayuda_kop) y luego crear_kop. SCL: importar_scl (PID, cálculos, UDT con TYPE).

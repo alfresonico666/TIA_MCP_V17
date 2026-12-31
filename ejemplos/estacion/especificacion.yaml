@@ -1,0 +1,186 @@
+# Estación de ejemplo (inventada): una banda con arranque y paro y un cilindro que sujeta la pieza por pasos.
+#
+#   tia_especificacion(validar, archivo=...)            revisa todo sin abrir TIA
+#   tia_especificacion(plan, archivo=...)               enseña los pasos
+#   tia_especificacion(generar, archivo=..., etapa=...) hardware → variables → programa → hmi
+#
+# La etapa hmi necesita que el panel tenga ya su conexión HMI con el PLC (paso manual en TIA, una vez, o un panel
+# traído de la librería base): por eso lleva `conexion` y se genera con conexion_confirmada=true.
+especificacion: 1
+
+plc:
+  nombre: PLC_1
+  referencia: "6ES7 214-1BG40-0XB0/V4.5"       # CPU 1214C AC/DC/Rly, firmware 4.5
+  ip: 192.168.0.1
+  mascara: 255.255.255.0
+  nombre_profinet: plc-estacion
+
+panel:
+  nombre: HMI_1
+  referencia: "6AV2 123-2DB03-0AX0/17.0.0.0"   # KTP400 Basic PN
+  ip: 192.168.0.2
+
+senales:
+  - {nombre: PB_Marcha, direccion: "%I0.0", comentario: Pulsador de marcha (NA)}
+  - {nombre: PB_Paro_NC, direccion: "%I0.1", comentario: Pulsador de paro (NC)}
+  - {nombre: F1_Termico_NC, direccion: "%I0.2", comentario: Relé térmico de la banda (NC)}
+  - {nombre: S1_Pieza, direccion: "%I0.3", comentario: Pieza en posición de sujeción}
+  - {nombre: S2_Sujeto, direccion: "%I0.4", comentario: Cilindro de sujeción adelante}
+  - {nombre: KM1_Banda, direccion: "%Q0.0", comentario: Contactor de la banda}
+  - {nombre: Y1_Sujecion, direccion: "%Q0.1", comentario: Electroválvula del cilindro de sujeción}
+  - {nombre: H1_Falla, direccion: "%Q0.2", comentario: Piloto de falla}
+
+constantes:
+  - {nombre: T_MAX_SUJECION, tipo: Time, valor: "T#3s", comentario: Tiempo máximo para sujetar la pieza}
+
+bloques:
+  # Datos que el programa comparte con la HMI: primero el tipo, después el DB que lo usa.
+  - carpeta: Datos
+    scl: |
+      TYPE "UDT_Estacion"
+      VERSION : 0.1
+         STRUCT
+            Banda_En_Marcha : Bool;   // La banda esta en marcha
+            Sujetando : Bool;   // El cilindro esta avanzando
+            Tiempo_Agotado : Bool;   // La sujecion tardo mas de lo permitido
+            Falla : Bool;   // Falla de sujecion, hasta que se reconoce
+         END_STRUCT;
+
+      END_TYPE
+  - carpeta: Datos
+    scl: |
+      DATA_BLOCK "DB_HMI"
+      { S7_Optimized_Access := 'TRUE' }
+      VERSION : 0.1
+      NON_RETAIN
+         VAR 
+            Estacion : "UDT_Estacion";   // Estados de la estacion para el panel
+         END_VAR
+
+      BEGIN
+
+      END_DATA_BLOCK
+
+  # Un FB por tipo de equipo: la banda en KOP, la secuencia como máquina de estados, la vigilancia en SCL.
+  - carpeta: Banda
+    kop:
+      tipo: FB
+      nombre: FB_Banda
+      titulo: Arranque y paro de la banda
+      interfaz:
+        Input:
+          - {nombre: Marcha, comentario: Orden de marcha}
+          - {nombre: Paro_NC, comentario: Paro (contacto NC)}
+          - {nombre: Termico_NC, comentario: Relé térmico (contacto NC)}
+        Output:
+          - {nombre: Motor, comentario: Contactor de la banda}
+      redes:
+        - titulo: Arranque y paro con retención
+          logica:
+            - paralelo: [{contacto: "#Marcha"}, {contacto: "#Motor"}]
+            - {contacto: "#Paro_NC"}
+            - {contacto: "#Termico_NC"}
+            - {bobina: "#Motor"}
+  - carpeta: Sujecion
+    maquina_estados:
+      nombre: FB_Sujecion
+      estilo: moore
+      lenguaje: kop
+      titulo: Secuencia de sujeción de la pieza
+      entradas:
+        - {nombre: Pieza, comentario: Pieza en posición}
+        - {nombre: Sujeto, comentario: Cilindro adelante}
+        - {nombre: Tiempo_Agotado, comentario: La sujeción tardó más de lo permitido}
+        - {nombre: Reconocer, comentario: Reconoce la falla}
+      salidas:
+        - {nombre: Valvula, comentario: Avanza el cilindro}
+        - {nombre: Sujetando, comentario: El cilindro está avanzando}
+        - {nombre: Falla, comentario: La pieza no quedó sujeta a tiempo}
+      estados:
+        - {nombre: REPOSO, valor: 0}
+        - {nombre: SUJETANDO, valor: 10, salidas: {Valvula: true, Sujetando: true}}
+        - {nombre: SUJETA, valor: 20, salidas: {Valvula: true}}
+        - {nombre: FALLA, valor: 90, salidas: {Falla: true}}
+      inicial: REPOSO
+      transiciones:
+        - {desde: REPOSO, hacia: SUJETANDO, si: [Pieza]}
+        - {desde: SUJETANDO, hacia: FALLA, si: [Tiempo_Agotado]}
+        - {desde: SUJETANDO, hacia: SUJETA, si: [Sujeto]}
+        - {desde: SUJETA, hacia: REPOSO, si: [NOT Pieza]}
+        - {desde: FALLA, hacia: REPOSO, si: [Reconocer]}
+  - carpeta: Sujecion
+    archivo: fuentes/FB_Vigilancia.scl
+
+  # Instancias y programa principal: el OB1 solo llama.
+  - db_instancia: {nombre: IDB_Banda, fb: FB_Banda}
+  - db_instancia: {nombre: IDB_Sujecion, fb: FB_Sujecion}
+  - db_instancia: {nombre: IDB_Vigilancia, fb: FB_Vigilancia}
+  - kop:
+      tipo: OB
+      nombre: Main
+      numero: 1
+      titulo: Programa principal
+      redes:
+        - titulo: Banda
+          logica:
+            llamar: FB_Banda
+            instancia: IDB_Banda
+            parametros:
+              Marcha: '"PB_Marcha"'
+              Paro_NC: '"PB_Paro_NC"'
+              Termico_NC: '"F1_Termico_NC"'
+              Motor: '"KM1_Banda"'
+        - titulo: Secuencia de sujeción
+          logica:
+            llamar: FB_Sujecion
+            instancia: IDB_Sujecion
+            parametros:
+              Pieza: '"S1_Pieza"'
+              Sujeto: '"S2_Sujeto"'
+              Tiempo_Agotado: '"DB_HMI".Estacion.Tiempo_Agotado'
+              Reconocer: '"PB_Marcha"'
+              Valvula: '"Y1_Sujecion"'
+              Sujetando: '"DB_HMI".Estacion.Sujetando'
+              Falla: '"DB_HMI".Estacion.Falla'
+        - titulo: Vigilancia del tiempo de sujeción
+          logica:
+            llamar: FB_Vigilancia
+            instancia: IDB_Vigilancia
+            parametros:
+              Activo: '"DB_HMI".Estacion.Sujetando'
+              T_Maximo: '"T_MAX_SUJECION"'
+              Agotado: '"DB_HMI".Estacion.Tiempo_Agotado'
+        - titulo: Banda en marcha, para el panel
+          logica:
+            - {contacto: '"KM1_Banda"'}
+            - {bobina: '"DB_HMI".Estacion.Banda_En_Marcha'}
+        - titulo: Piloto de falla
+          logica:
+            - {contacto: '"DB_HMI".Estacion.Falla'}
+            - {bobina: '"H1_Falla"'}
+
+observacion:
+  - tabla: Prueba_Estacion
+    senales: [PB_Marcha, PB_Paro_NC, F1_Termico_NC, S1_Pieza, S2_Sujeto, KM1_Banda, Y1_Sujecion, H1_Falla]
+
+hmi:
+  panel: HMI_1
+  conexion: HMI_Connection_1
+  tablas:
+    - {db: DB_HMI, tabla: Tags_Estacion}      # una variable HMI por dato: DB_HMI_Estacion_Falla...
+  pantallas:
+    - nombre: Estacion
+      numero: 1
+      objetos:
+        - {tipo: texto, nombre: Titulo, x: 8, y: 4, ancho: 464, alto: 32, texto: ESTACIÓN DE EJEMPLO,
+           fuente: {tamano: 18, estilo: Bold}}
+        - {tipo: texto, nombre: Txt_Banda, x: 8, y: 60, ancho: 200, alto: 30, texto: Banda en marcha}
+        - {tipo: circulo, nombre: Led_Banda, x: 220, y: 60, ancho: 30, alto: 30,
+           apariencia: {tag: DB_HMI_Estacion_Banda_En_Marcha, rangos: [[0, "128, 128, 128"], [1, "0, 160, 0"]]}}
+        - {tipo: texto, nombre: Txt_Sujetando, x: 8, y: 100, ancho: 200, alto: 30, texto: Sujetando pieza}
+        - {tipo: circulo, nombre: Led_Sujetando, x: 220, y: 100, ancho: 30, alto: 30,
+           apariencia: {tag: DB_HMI_Estacion_Sujetando, rangos: [[0, "128, 128, 128"], [1, "0, 160, 0"]]}}
+        - {tipo: texto, nombre: Txt_Falla, x: 8, y: 140, ancho: 200, alto: 30, texto: Falla de sujeción}
+        - {tipo: circulo, nombre: Led_Falla, x: 220, y: 140, ancho: 30, alto: 30,
+           apariencia: {tag: DB_HMI_Estacion_Falla, rangos: [[0, "128, 128, 128"], [1, "255, 0, 0"]]}}
+        - {tipo: fecha_hora, nombre: Reloj, x: 390, y: 246, ancho: 85, alto: 22}

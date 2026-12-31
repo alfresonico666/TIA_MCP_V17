@@ -6,6 +6,7 @@ from mcp.server.mcpserver import MCPServer
 from . import (
     analisis,
     campo,
+    especificacion,
     hardware_red,
     hmi,
     instrucciones,
@@ -18,7 +19,7 @@ from . import (
 from .contexto import Contexto
 
 _MODULOS = (sesion_proyecto, hardware_red, programa, instrucciones, variables, tecnologia, analisis, hmi, online,
-            campo)
+            campo, especificacion)
 
 
 def registrar_todas(servidor: MCPServer, ctx: Contexto) -> None:
