@@ -30,12 +30,13 @@ from ..simaticml.hmi.lector import (
     tabla_tags_como_texto,
 )
 from ..simaticml.lector import leer_bloque
+from ..vigilancia import anotar
 from . import bloques, red, tipos, vigilar
 from .cargador import implementacion, tipo_hmi_target
 from .compilacion import MensajeCompilacion, ResultadoCompilacion, compilar
 from .hardware import items_recursivos, todos_los_dispositivos
-from .proyecto import detalle_error
-from .sesion import SesionTia
+from .proyecto import detalle_error, modificado
+from .sesion import SesionTia, ruta_proyecto
 
 log = logging.getLogger(__name__)
 TIPOS_IMPORTABLES = ("pantalla", "plantilla", "tags", "lista_textos", "lista_graficos", "conexion", "ciclo",
@@ -282,6 +283,7 @@ def importar(sesion: SesionTia, hmi, tipo: str, xml: str, sin_leer: bool = False
                 vigilar.exigir_hmi_leido(sesion, hmi, tipo, anterior)
     if tipo == "pantalla":
         _validar_numero_pantalla(sesion, hmi, xml)
+    _guardar_antes(sesion)
     archivo = Path(tempfile.gettempdir()) / "tia_mcp" / f"importar_hmi_{tipo}.xml"
     archivo.parent.mkdir(parents=True, exist_ok=True)
     archivo.write_text(xml, encoding="utf-8")
@@ -302,6 +304,15 @@ def importar(sesion: SesionTia, hmi, tipo: str, xml: str, sin_leer: bool = False
     for objeto in importados:
         vigilar.visto_hmi(sesion, hmi, tipo, objeto)
     return [str(o.Name) for o in importados]
+
+
+def _guardar_antes(sesion: SesionTia) -> None:
+    """Un rechazo de importación HMI puede cerrar TIA y llevarse lo que no esté guardado. En el TIA que inició el
+    servidor se guarda antes; en el del usuario no se guarda nada por él."""
+    proyecto = sesion.proyecto
+    if sesion.pid_propio is not None and modificado(proyecto):
+        proyecto.Save()
+        anotar(ruta_proyecto(proyecto), "Proyecto guardado antes de una importación HMI")
 
 
 def numeros_de_pantalla(sesion: SesionTia, hmi) -> dict[str, int]:
@@ -341,9 +352,10 @@ def _error_importacion(sesion: SesionTia, tipo: str, error: Exception) -> ErrorT
         _ = sesion.proyecto.Name
     except Exception:
         proyecto_invalido = True
-        sesion.olvidar_proyecto()
+        sesion.olvidar_proyecto(cerrado=False)
+    # Si lo que pasó es que TIA se cerró, el aviso lo da quien lo inicia de nuevo (`proyecto.reanudar`).
     aviso = (" AVISO: tras el error TIA invalidó el proyecto en esta sesión; vuelve a abrirlo con "
-             "tia_proyecto action='abrir'." if proyecto_invalido else "")
+             "tia_proyecto action='abrir'." if proyecto_invalido and sesion.conectado else "")
     conexion = re.search(r"Connection (\S+) of the (\S+) tag was not found", texto)
     if conexion:
         return OperacionTiaFallida(f"La conexión '{conexion.group(1)}' no existe en el panel (tag "

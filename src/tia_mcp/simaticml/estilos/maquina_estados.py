@@ -27,7 +27,9 @@ tomada al inicio del bloque (#Estado_Previo).
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 ESTADO = "Estado_Actual"
 PREVIO = "Estado_Previo"
@@ -53,8 +55,8 @@ class Maquina:
     numero: int | None
     titulo: str
     comentario: str
-    entradas: list[dict]
-    salidas: list[dict]
+    entradas: list[dict[str, Any]]
+    salidas: list[dict[str, Any]]
     estados: dict[str, int]                       # nombre -> valor
     salidas_por_estado: dict[str, dict[str, object]]
     inicial: str
@@ -62,7 +64,7 @@ class Maquina:
 
 
 # --------------------------------------------------------------------------- lectura y validación
-def leer_maquina(spec: dict) -> Maquina:
+def leer_maquina(spec: dict[str, Any]) -> Maquina:
     estilo = str(spec.get("estilo", "moore")).lower()
     lenguaje = str(spec.get("lenguaje", "kop")).lower()
     if estilo not in ("moore", "mealy"):
@@ -90,7 +92,7 @@ def leer_maquina(spec: dict) -> Maquina:
                    entradas, salidas, estados, salidas_por_estado, inicial, transiciones)
 
 
-def _leer_estados(lista: list[dict], estilo: str, entradas: set[str],
+def _leer_estados(lista: list[dict[str, Any]], estilo: str, entradas: set[str],
                   salidas: set[str]) -> tuple[dict[str, int], dict[str, dict[str, object]]]:
     estados: dict[str, int] = {}
     salidas_por_estado: dict[str, dict[str, object]] = {}
@@ -113,7 +115,7 @@ def _leer_estados(lista: list[dict], estilo: str, entradas: set[str],
     return estados, salidas_por_estado
 
 
-def _leer_transiciones(lista: list[dict], estados: dict[str, int], entradas: set[str]) -> list[Transicion]:
+def _leer_transiciones(lista: list[dict[str, Any]], estados: dict[str, int], entradas: set[str]) -> list[Transicion]:
     transiciones = []
     for t in lista:
         desde, hacia = _requerido(t, "desde"), _requerido(t, "hacia")
@@ -129,7 +131,7 @@ def _leer_transiciones(lista: list[dict], estados: dict[str, int], entradas: set
     return transiciones
 
 
-def _validar_condicion(condicion, entradas: set[str], donde: str) -> None:
+def _validar_condicion(condicion: Sequence[str], entradas: set[str], donde: str) -> None:
     for termino in condicion:
         nombre = _sin_not(termino)[0]
         if nombre not in entradas:
@@ -143,13 +145,13 @@ def _sin_not(termino: str) -> tuple[str, bool]:
     return t, False
 
 
-def _variable(datos: dict, que: str) -> dict:
+def _variable(datos: dict[str, Any], que: str) -> dict[str, Any]:
     if "nombre" not in datos:
         raise MaquinaInvalida(f"Cada {que} necesita `nombre`.")
     return {"nombre": datos["nombre"], "tipo": "Bool", "comentario": datos.get("comentario", "")}
 
 
-def _requerido(d: dict, clave: str):
+def _requerido(d: dict[str, Any], clave: str) -> Any:
     if clave not in d or d[clave] in (None, "", []):
         raise MaquinaInvalida(f"Falta `{clave}` en la especificación de la máquina de estados.")
     return d[clave]
@@ -161,7 +163,7 @@ def _transiciones_por_prioridad(m: Maquina) -> list[Transicion]:
 
 
 # --------------------------------------------------------------------------- KOP (especificación crear_kop)
-def a_kop(m: Maquina) -> dict:
+def a_kop(m: Maquina) -> dict[str, Any]:
     redes = []
     if m.estilo == "mealy":
         redes += _redes_salidas(m, referencia=ESTADO)
@@ -170,7 +172,7 @@ def a_kop(m: Maquina) -> dict:
                   "logica": [{"caja": "MOVE", "entradas": {"in": f"#{ESTADO}"}, "salidas": {"out1": f"#{PREVIO}"}}]})
     nombre_de = {v: k for k, v in m.estados.items()}
     for t in _transiciones_por_prioridad(m):
-        logica = [{"comparar": [f"#{PREVIO}", "==", str(m.estados[t.desde])], "tipo": "Int"}]
+        logica: list[dict[str, Any]] = [{"comparar": [f"#{PREVIO}", "==", str(m.estados[t.desde])], "tipo": "Int"}]
         logica += [_contacto(c) for c in t.condicion]
         logica.append({"caja": "MOVE", "entradas": {"in": str(m.estados[t.hacia])},
                        "salidas": {"out1": f"#{ESTADO}"}})
@@ -185,7 +187,7 @@ def a_kop(m: Maquina) -> dict:
                   "comentario": "; ".join(f"{v} = {nombre_de[v]}" for v in sorted(nombre_de)),
                   "logica": [{"caja": "MOVE", "entradas": {"in": f"#{ESTADO}"},
                               "salidas": {"out1": f"#{SALIDA_ESTADO}"}}]})
-    spec = {
+    spec: dict[str, Any] = {
         "tipo": "FB", "nombre": m.nombre, "titulo": m.titulo or f"Máquina de estados {m.estilo.capitalize()}",
         "comentario": m.comentario or _comentario_estilo(m),
         "interfaz": {
@@ -202,7 +204,7 @@ def a_kop(m: Maquina) -> dict:
     return spec
 
 
-def _redes_salidas(m: Maquina, referencia: str) -> list[dict]:
+def _redes_salidas(m: Maquina, referencia: str) -> list[dict[str, Any]]:
     redes = []
     for salida in m.salidas:
         s = salida["nombre"]
@@ -226,7 +228,7 @@ def _redes_salidas(m: Maquina, referencia: str) -> list[dict]:
     return redes
 
 
-def _contacto(termino: str) -> dict:
+def _contacto(termino: str) -> dict[str, Any]:
     nombre, negado = _sin_not(termino)
     return {"contacto": f"#{nombre}", "negado": True} if negado else {"contacto": f"#{nombre}"}
 
@@ -291,7 +293,7 @@ def _scl_salidas(m: Maquina) -> list[str]:
     return lineas
 
 
-def _scl_condicion(condicion) -> str:
+def _scl_condicion(condicion: Sequence[str]) -> str:
     if not condicion:
         return "TRUE"
     partes = []
@@ -318,7 +320,8 @@ def diagrama_mermaid(m: Maquina) -> str:
         etiqueta = " Y ".join(t.condicion) if t.condicion else "siempre"
         lineas.append(f"    {t.desde} --> {t.hacia} : {etiqueta}")
     for estado, sal in m.salidas_por_estado.items():
-        activas = [s if v is True else f"{s} si {' Y '.join(v)}" for s, v in sal.items() if v not in (None, False)]
+        activas = [f"{s} si {' Y '.join(v)}" if isinstance(v, list) and v else s
+                   for s, v in sal.items() if v not in (None, False)]
         if activas:
             lineas.append(f"    {estado} : {estado} [{m.estados[estado]}] / {', '.join(activas)}")
     return "\n".join(lineas)

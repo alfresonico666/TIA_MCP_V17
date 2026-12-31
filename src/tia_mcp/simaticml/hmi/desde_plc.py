@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from typing import Any
 
 from ..modelo import Miembro
 
@@ -22,14 +23,14 @@ SECCIONES = ("Input", "Output", "InOut", "Static")      # las que un panel puede
 
 def tags_de_db(db: str, miembros: list[Miembro], conexion: str,
                udts: Mapping[str, list[Miembro]] | None = None, filtro: list[str] | None = None,
-               ciclo: str = "100 ms", prefijo: str | None = None) -> tuple[list[dict], list[str]]:
+               ciclo: str = "100 ms", prefijo: str | None = None) -> tuple[list[dict[str, Any]], list[str]]:
     """(variables HMI, lo que se dejó fuera con su motivo).
 
     `filtro`: rutas dentro del DB que interesan ("Motor1", "Motor1.Cmd"); sin él, todo el DB.
     `prefijo`: comienzo del nombre de cada variable HMI (por defecto, el nombre del DB): los nombres de variables
     HMI son únicos en todo el panel, así que conviene que digan de dónde vienen.
     """
-    tags: list[dict] = []
+    tags: list[dict[str, Any]] = []
     omitidos: list[str] = []
     inicio = db if prefijo is None else prefijo
 
@@ -63,8 +64,8 @@ def tags_de_db(db: str, miembros: list[Miembro], conexion: str,
             if conocido is None:
                 omitidos.append(f"{punteada}: tipo {tipo} sin equivalente en un panel Basic")
                 continue
-            tag = {"nombre": "_".join(p for p in (inicio, *actual) if p), "tipo": conocido[0], "conexion": conexion,
-                   "tag_plc": f"{db}.{punteada}", "ciclo": ciclo}
+            tag: dict[str, Any] = {"nombre": "_".join(p for p in (inicio, *actual) if p), "tipo": conocido[0],
+                                   "conexion": conexion, "tag_plc": f"{db}.{punteada}", "ciclo": ciclo}
             if conocido[1]:
                 tag["longitud"] = conocido[1]
             if miembro.comentario:

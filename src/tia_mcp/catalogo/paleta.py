@@ -10,10 +10,12 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 _NS = "{http://www.siemens.com/automation/2010/IECPL}"
 _FAMILIA_PLC = "S71200"
 _IDENTIFICADOR = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_Acumulado = dict[tuple[str, str], dict[str, Any]]
 PALETAS = {"Basic Instructions": "basicas", "Extended Instructions": "extendidas", "Technology": "tecnologia",
            "Communication": "comunicacion", "Optional Instructions": "opcionales"}
 _GRUPOS = {
@@ -91,7 +93,7 @@ def buscar(dir_tia: Path, nombre: str) -> list[InstruccionPaleta]:
 
 @lru_cache(maxsize=2)
 def _leer(dir_tia: str) -> tuple[InstruccionPaleta, ...]:
-    acumulado: dict[tuple[str, str], dict] = {}
+    acumulado: _Acumulado = {}
     for archivo in sorted(Path(dir_tia, "lib", "Spec").glob("*/*_content.xml")):
         try:
             raiz = ET.parse(archivo).getroot()
@@ -106,7 +108,7 @@ def _leer(dir_tia: str) -> tuple[InstruccionPaleta, ...]:
                          for (paleta, nombre), d in acumulado.items()), key=lambda i: (i.paleta, i.grupo, i.nombre)))
 
 
-def _recorrer(nodo, ruta: list[str], paleta: str, acumulado: dict) -> None:
+def _recorrer(nodo: ET.Element, ruta: list[str], paleta: str, acumulado: _Acumulado) -> None:
     for hijo in nodo:
         etiqueta = hijo.tag.replace(_NS, "")
         if etiqueta in ("UILibFolder", "UILibCategory"):   # carpetas y subgrupos de la Task Card
@@ -116,7 +118,7 @@ def _recorrer(nodo, ruta: list[str], paleta: str, acumulado: dict) -> None:
             _agregar(hijo, ruta, paleta, acumulado)
 
 
-def _agregar(elemento, ruta: list[str], paleta: str, acumulado: dict) -> None:
+def _agregar(elemento: ET.Element, ruta: list[str], paleta: str, acumulado: _Acumulado) -> None:
     interno = elemento.get("ArgumentValue") or ""
     if not interno or interno.startswith(_NO_SON_INSTRUCCIONES):
         return

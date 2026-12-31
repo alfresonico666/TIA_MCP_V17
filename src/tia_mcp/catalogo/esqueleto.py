@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from typing import Any
 
 from .ayuda import Parametro
 
@@ -95,7 +96,7 @@ def caja_libre_kop(nombre: str, version: str, parametros: list[Parametro], con_i
     """Nodo JSON de `crear_kop` para una instrucción de librería que no está en el catálogo de cajas."""
     entradas = {p.nombre: f"<{p.tipo}>" for p in visibles(parametros) if p.declaracion in ("Input", "InOut")}
     salidas = {p.nombre: f"<{p.tipo}>" for p in visibles(parametros) if p.declaracion in ("Output", "Return")}
-    nodo: dict = {"caja_libre": {"parte": nombre, "version": version.lstrip("Vv"), "flujo": ["en", "eno"]}}
+    nodo: dict[str, Any] = {"caja_libre": {"parte": nombre, "version": version.lstrip("Vv"), "flujo": ["en", "eno"]}}
     if con_instancia:
         nodo["instancia"] = f"#Inst_{nombre}"
     nodo["entradas"], nodo["salidas"] = entradas, salidas

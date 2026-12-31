@@ -47,6 +47,7 @@ import copy
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 from lxml import etree
 
@@ -151,13 +152,13 @@ class _Contexto:
         if texto not in self.avisos:
             self.avisos.append(texto)
 
-    def generado(self, raiz) -> Generado:
+    def generado(self, raiz: etree._Element) -> Generado:
         nombre = raiz.findtext("AttributeList/Name") or ""
         return Generado(_documento(raiz), tuple(dict.fromkeys(self.avisos)), nombre)
 
 
 # --------------------------------------------------------------------------- pantallas y plantillas
-def generar_pantalla(especificacion: dict, culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO,
+def generar_pantalla(especificacion: dict[str, Any], culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO,
                      catalogo: Mapping[str, tuple[str, ...]] | None = None) -> Generado:
     """`catalogo`: {función de sistema: nombres de sus parámetros} leído de la ayuda de WinCC instalada; sin él
     solo se aceptan las funciones de `funciones.VISTAS`."""
@@ -165,19 +166,19 @@ def generar_pantalla(especificacion: dict, culturas: tuple[str, ...] = CULTURAS_
     return ctx.generado(_raiz(especificacion, "Screen", ctx))
 
 
-def generar_plantilla(especificacion: dict, culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO,
+def generar_plantilla(especificacion: dict[str, Any], culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO,
                       catalogo: Mapping[str, tuple[str, ...]] | None = None) -> Generado:
     """Una plantilla: lo que se repite en las pantallas que la usan (cabecera, navegación, teclas)."""
     ctx = _Contexto(tuple(culturas), catalogo)
     return ctx.generado(_raiz(especificacion, "ScreenTemplate", ctx))
 
 
-def pantalla_xml(especificacion: dict, culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO,
+def pantalla_xml(especificacion: dict[str, Any], culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO,
                  catalogo: Mapping[str, tuple[str, ...]] | None = None) -> str:
     return generar_pantalla(especificacion, culturas, catalogo).xml
 
 
-def elemento_por_defecto(spec: dict, clase: str | None = None) -> etree._Element:
+def elemento_por_defecto(spec: dict[str, Any], clase: str | None = None) -> etree._Element:
     """El objeto que sale de `spec` (o la raíz, con `clase` = "Screen" o "ScreenTemplate"). El lector lo usa para
     saber qué atributos de una pantalla real difieren de lo que el generador pone por sí solo."""
     ctx = _Contexto(CULTURAS_POR_DEFECTO)
@@ -193,12 +194,12 @@ def tipos_disponibles() -> list[str]:
     return propios + sorted(con_prototipo - set(TIPOS.values()))
 
 
-def _raiz(especificacion: dict, clase: str, ctx: _Contexto) -> etree._Element:
+def _raiz(especificacion: dict[str, Any], clase: str, ctx: _Contexto) -> etree._Element:
     que = "pantalla" if clase == "Screen" else "plantilla"
     nombre = _requerido(especificacion, "nombre", que)
     que = f"{que} '{nombre}'"
     raiz = _prototipo(clase)
-    attrs = raiz.find("AttributeList")
+    attrs = _hijo(raiz, "AttributeList")
     _poner(attrs, "Name", str(nombre))
     if clase == "Screen":
         _poner(attrs, "Number", str(int(especificacion.get("numero", 1))))
@@ -215,7 +216,7 @@ def _raiz(especificacion: dict, clase: str, ctx: _Contexto) -> etree._Element:
         enlaces["Template"] = especificacion["plantilla"]
     _enlaces(raiz, enlaces, clase, que, ctx)
     _ajustar_textos_culturas(raiz, ctx.culturas)
-    lista = raiz.find("ObjectList")
+    lista = _hijo(raiz, "ObjectList")
     _repartir_en_capas(lista, especificacion.get("objetos", []), ctx)
     lista.extend(_eventos(especificacion, clase, que, ctx))
     lista.extend(_teclas(especificacion.get("teclas", []), clase, que, ctx))
@@ -223,11 +224,11 @@ def _raiz(especificacion: dict, clase: str, ctx: _Contexto) -> etree._Element:
     return raiz
 
 
-def _repartir_en_capas(lista, objetos: list[dict], ctx: _Contexto) -> None:
-    base = lista.find("Hmi.Screen.ScreenLayer")
+def _repartir_en_capas(lista: etree._Element, objetos: list[dict[str, Any]], ctx: _Contexto) -> None:
+    base = _hijo(lista, "Hmi.Screen.ScreenLayer")
     vacia = copy.deepcopy(base)
     usados: set[str] = set()
-    por_capa: dict[int, list] = {0: []}
+    por_capa: dict[int, list[Any]] = {0: []}
     for indice, spec in enumerate(objetos, start=1):
         capa = spec.get("capa", 0)
         if isinstance(capa, bool) or not isinstance(capa, int) or capa not in _CAPAS:
@@ -237,16 +238,16 @@ def _repartir_en_capas(lista, objetos: list[dict], ctx: _Contexto) -> None:
         nodo = base
         if capa != 0:
             nodo = copy.deepcopy(vacia)
-            _poner(nodo.find("AttributeList"), "Index", str(capa))
+            _poner(_hijo(nodo, "AttributeList"), "Index", str(capa))
             lista.append(nodo)
             ctx.avisar(f"capa {capa}: solo se ha visto la capa 0 en exportaciones reales")
-        nodo.find("ObjectList").extend(por_capa[capa])
+        _hijo(nodo, "ObjectList").extend(por_capa[capa])
 
 
-def _objeto(spec: dict, indice: int, usados: set[str], ctx: _Contexto) -> etree._Element:
+def _objeto(spec: dict[str, Any], indice: int, usados: set[str], ctx: _Contexto) -> etree._Element:
     clase = _clase(spec, indice)
     obj = _prototipo(clase)
-    attrs = obj.find("AttributeList")
+    attrs = _hijo(obj, "AttributeList")
     nombre = spec.get("nombre") or f"{clase}_{indice}"
     if nombre in usados:
         raise EspecificacionHmiInvalida(f"Nombre de objeto repetido en la pantalla: '{nombre}'.")
@@ -280,9 +281,10 @@ def _objeto(spec: dict, indice: int, usados: set[str], ctx: _Contexto) -> etree.
     return obj
 
 
-def _exigir_imagenes(objeto, modo: str | None, que: str) -> None:
+def _exigir_imagenes(objeto: etree._Element, modo: str | None, que: str) -> None:
     """Un campo gráfico muestra las imágenes de una lista de gráficos o, con dos estados, dos imágenes."""
-    enlaces = {e.tag for e in objeto.find("LinkList")} if objeto.find("LinkList") is not None else set()
+    lista = objeto.find("LinkList")
+    enlaces = {str(e.tag) for e in lista} if lista is not None else set()
     if modo == "TwoState":
         if not {"PictureOn", "PictureOff"} <= enlaces:
             raise EspecificacionHmiInvalida(f"{que}: con \"modo\": \"dos_estados\" lleva `imagen_on` e `imagen_off` "
@@ -298,7 +300,7 @@ def eventos_de(clase: str) -> dict[str, str]:
     return {**EVENTOS_PROPIOS.get(clase, EVENTOS), **EVENTOS_DE_CLASE.get(clase, {})}
 
 
-def _clase(spec: dict, indice: int) -> str:
+def _clase(spec: dict[str, Any], indice: int) -> str:
     tipo = spec.get("tipo")
     clase = TIPOS.get(tipo, tipo) if isinstance(tipo, str) else None
     if clase is None or clase in _NO_SON_OBJETOS or not extraccion.existe(clase):
@@ -309,7 +311,7 @@ def _clase(spec: dict, indice: int) -> str:
     return clase
 
 
-def _propios(attrs, spec: dict, clase: str) -> None:
+def _propios(attrs: etree._Element, spec: dict[str, Any], clase: str) -> None:
     """Claves en español propias de cada clase de objeto."""
     if clase in ("IOField", "SymbolicIOField", "GraphicIOField"):
         _poner(attrs, "Mode", MODOS.get(spec.get("modo", "salida"), spec.get("modo", "Output")))
@@ -336,7 +338,7 @@ def _propios(attrs, spec: dict, clase: str) -> None:
                 _poner(attrs, atributo, _numero(spec[clave]))
 
 
-def _propios_interruptor(attrs, spec: dict) -> None:
+def _propios_interruptor(attrs: etree._Element, spec: dict[str, Any]) -> None:
     """Interruptor deslizante, con texto (el que cambia con el estado) o con dos imágenes."""
     modo = spec.get("modo") or ("texto" if "texto_on" in spec or "texto_off" in spec else
                                 "grafico" if spec.get("imagen_on") or spec.get("imagen_off") else "interruptor")
@@ -345,7 +347,7 @@ def _propios_interruptor(attrs, spec: dict) -> None:
         _poner(attrs, "OnValue", str(int(spec["valor_on"])))
 
 
-def _enlaces_de(spec: dict, clase: str, que: str) -> dict:
+def _enlaces_de(spec: dict[str, Any], clase: str, que: str) -> dict[str, Any]:
     enlaces = {}
     if clase == "SymbolicIOField":
         enlaces["TextList"] = _requerido(spec, "lista", que)
@@ -363,7 +365,7 @@ def _enlaces_de(spec: dict, clase: str, que: str) -> dict:
     return enlaces
 
 
-def _propiedades_de(spec: dict, clase: str, que: str) -> dict:
+def _propiedades_de(spec: dict[str, Any], clase: str, que: str) -> dict[str, Any]:
     propiedades = {}
     if clase in _CON_VALOR:
         propiedades["ProcessValue"] = _requerido(spec, "tag", que)
@@ -373,7 +375,7 @@ def _propiedades_de(spec: dict, clase: str, que: str) -> dict:
     return propiedades
 
 
-def _geometria(attrs, spec: dict, clase: str) -> None:
+def _geometria(attrs: etree._Element, spec: dict[str, Any], clase: str) -> None:
     if clase == "Line":
         _geometria_linea(attrs, spec)
         return
@@ -381,13 +383,13 @@ def _geometria(attrs, spec: dict, clase: str) -> None:
         if clave in spec:
             _poner(attrs, atributo, str(int(spec[clave])))
     if clase == "Ellipse":      # TIA exporta los radios como la mitad del tamaño
-        _poner(attrs, "RadiusWidth", str(int(attrs.findtext("Width")) // 2))
-        _poner(attrs, "RadiusHeight", str(int(attrs.findtext("Height")) // 2))
+        _poner(attrs, "RadiusWidth", str(int(attrs.findtext("Width") or 0) // 2))
+        _poner(attrs, "RadiusHeight", str(int(attrs.findtext("Height") or 0) // 2))
     if clase == "Circle":
         _poner(attrs, "Radius", str(int(spec.get("radio", min(spec.get("ancho", 33), spec.get("alto", 33)) // 2))))
 
 
-def _geometria_linea(attrs, spec: dict) -> None:
+def _geometria_linea(attrs: etree._Element, spec: dict[str, Any]) -> None:
     try:
         x1, y1, x2, y2 = (int(spec[k]) for k in ("x1", "y1", "x2", "y2"))
     except KeyError as e:
@@ -402,7 +404,7 @@ def _geometria_linea(attrs, spec: dict) -> None:
         _poner(attrs, "LineWidth", str(int(spec["grosor"])))
 
 
-def _colores_y_bordes(attrs, spec: dict, clase: str) -> None:
+def _colores_y_bordes(attrs: etree._Element, spec: dict[str, Any], clase: str) -> None:
     if "fondo" in spec:
         _poner(attrs, "BackColor", _color(spec["fondo"]), solo_si_existe=True)
         _poner(attrs, "BackFillStyle", "Solid", solo_si_existe=True)
@@ -430,14 +432,14 @@ def _colores_y_bordes(attrs, spec: dict, clase: str) -> None:
             _poner(attrs, nombre, "false", solo_si_existe=True)
 
 
-def _atributos_libres(attrs, libres: dict | None, que: str) -> None:
+def _atributos_libres(attrs: etree._Element, libres: dict[str, Any] | None, que: str) -> None:
     """`atributos`: cualquier atributo que el prototipo ya traiga. Uno que no exista se rechaza: no se inventa."""
     for nombre, valor in (libres or {}).items():
         if nombre in _NO_LIBRES:
             raise EspecificacionHmiInvalida(f"{que}: el nombre se da con la clave `nombre`, no en `atributos`.")
         if attrs.find(nombre) is None:
             raise EspecificacionHmiInvalida(
-                f"{que} no tiene el atributo '{nombre}'. Tiene: {', '.join(sorted(a.tag for a in attrs))}.")
+                f"{que} no tiene el atributo '{nombre}'. Tiene: {', '.join(sorted(str(a.tag) for a in attrs))}.")
         if isinstance(valor, bool):
             texto = _bool(valor)
         elif isinstance(valor, (list, tuple)):
@@ -447,7 +449,7 @@ def _atributos_libres(attrs, libres: dict | None, que: str) -> None:
         _poner(attrs, nombre, texto)
 
 
-def _enlaces(objeto, enlaces: dict, clase: str, que: str, ctx: _Contexto) -> None:
+def _enlaces(objeto: etree._Element, enlaces: dict[str, Any], clase: str, que: str, ctx: _Contexto) -> None:
     pedidos = {nombre: destino for nombre, destino in enlaces.items() if destino}
     if not pedidos:
         return
@@ -463,7 +465,7 @@ def _enlaces(objeto, enlaces: dict, clase: str, que: str, ctx: _Contexto) -> Non
             ctx.avisar(f"{que}: enlace '{nombre}' en {clase}")
 
 
-def _ordenar(lista) -> None:
+def _ordenar(lista: etree._Element) -> None:
     """TIA exporta lo que cuelga de un objeto por orden alfabético de composición (Animations, Events, Font...)."""
     hijos = sorted(lista, key=lambda e: e.get("CompositionName") or "")
     for hijo in list(lista):
@@ -472,13 +474,13 @@ def _ordenar(lista) -> None:
 
 
 # --------------------------------------------------------------------------- textos y fuentes
-def fuente_principal(contenedores: list):
+def fuente_principal(contenedores: list[etree._Element]) -> etree._Element | None:
     """De las fuentes de un objeto, la del texto (`Font`); si no hay ninguna con ese nombre, la primera."""
     return next((c for c in contenedores if c.get("CompositionName") == "Font"),
                 contenedores[0] if contenedores else None)
 
 
-def _ajustar_fuentes(lista, spec: dict, culturas) -> None:
+def _ajustar_fuentes(lista: etree._Element, spec: dict[str, Any], culturas: tuple[str, ...]) -> None:
     """Cada fuente del objeto, una vez por idioma. `fuente` es la del texto; las demás (título de un interruptor,
     cabecera de una tabla) se cambian con `fuentes`: {"CaptionFont": {"tamano": 12}}."""
     contenedores = [h for h in lista if h.tag == "Hmi.Globalization.MultiLingualFont"]
@@ -487,13 +489,13 @@ def _ajustar_fuentes(lista, spec: dict, culturas) -> None:
     for contenedor in contenedores:
         nombre = contenedor.get("CompositionName")
         fuente = spec.get("fuente") if contenedor is principal else otras.pop(nombre, None)
-        items = contenedor.find("ObjectList")
+        items = _hijo(contenedor, "ObjectList")
         base = items[0]
         for h in list(items):
             items.remove(h)
         for cultura in culturas:
             item = copy.deepcopy(base)
-            a = item.find("AttributeList")
+            a = _hijo(item, "AttributeList")
             _poner(a, "Culture", cultura)
             _poner(a, "FontFamily", (fuente or {}).get("familia", FUENTE_POR_DEFECTO))
             if fuente and "tamano" in fuente:
@@ -502,15 +504,15 @@ def _ajustar_fuentes(lista, spec: dict, culturas) -> None:
                 _poner(a, "FontStyle", fuente["estilo"])
             items.append(item)
     if otras:
-        presentes = ", ".join(c.get("CompositionName") for c in contenedores if c is not principal) or "ninguna"
+        presentes = ", ".join(c.get("CompositionName", "") for c in contenedores if c is not principal) or "ninguna"
         raise EspecificacionHmiInvalida(f"`fuentes`: el objeto no tiene la fuente {', '.join(otras)}. Además de la "
                                         f"del texto (`fuente`) tiene: {presentes}.")
 
 
-def _textos(lista, spec: dict, clase: str, que: str, ctx: _Contexto) -> None:
+def _textos(lista: etree._Element, spec: dict[str, Any], clase: str, que: str, ctx: _Contexto) -> None:
     exigidos = dict(spec.get("textos") or {})
     pedidos = _textos_pedidos(spec, clase, exigidos)
-    presentes = {mt.get("CompositionName"): mt for mt in lista.findall("MultilingualText")}
+    presentes = {mt.get("CompositionName", ""): mt for mt in lista.findall("MultilingualText")}
     for composicion in exigidos:
         if composicion not in presentes:
             raise EspecificacionHmiInvalida(
@@ -520,8 +522,8 @@ def _textos(lista, spec: dict, clase: str, que: str, ctx: _Contexto) -> None:
         if composicion in pedidos and not con_formato:
             ctx.avisar(f"{que}: texto '{composicion}'")
         for item in multilingue.iter("MultilingualTextItem"):
-            atributos = item.find("AttributeList")
-            nodo = atributos.find("Text")
+            atributos = _hijo(item, "AttributeList")
+            nodo = _hijo(atributos, "Text")
             if composicion in pedidos:
                 texto = _en_cultura(pedidos[composicion], atributos.findtext("Culture"))
                 if con_formato:
@@ -532,7 +534,7 @@ def _textos(lista, spec: dict, clase: str, que: str, ctx: _Contexto) -> None:
                 _texto_formateado(nodo, "")
 
 
-def _textos_pedidos(spec: dict, clase: str, exigidos: dict) -> dict:
+def _textos_pedidos(spec: dict[str, Any], clase: str, exigidos: dict[str, Any]) -> dict[str, Any]:
     """Composición de TIA -> texto, de las claves `texto`, `texto_on`, `texto_off` y `textos`."""
     pedidos = dict(exigidos)
     if "texto" in spec:
@@ -546,7 +548,7 @@ def _textos_pedidos(spec: dict, clase: str, exigidos: dict) -> dict:
     return pedidos
 
 
-def _en_cultura(texto, cultura: str | None) -> str:
+def _en_cultura(texto: Any, cultura: str | None) -> str:
     """Un texto igual para todos los idiomas, o {"es-MX": "...", "en-US": "..."} (el primero vale para el resto)."""
     if isinstance(texto, dict):
         if not texto:
@@ -555,7 +557,7 @@ def _en_cultura(texto, cultura: str | None) -> str:
     return str(texto)
 
 
-def _texto_formateado(nodo, texto: str) -> None:
+def _texto_formateado(nodo: etree._Element, texto: str) -> None:
     for h in list(nodo):
         nodo.remove(h)
     nodo.text = None
@@ -567,7 +569,7 @@ def _texto_formateado(nodo, texto: str) -> None:
         etree.SubElement(p, "br").tail = linea
 
 
-def _ajustar_textos_culturas(elemento, culturas) -> None:
+def _ajustar_textos_culturas(elemento: etree._Element, culturas: tuple[str, ...]) -> None:
     """Cada MultilingualText del objeto (no de sus hijos objetos) tendrá un item por cultura."""
     for mt in elemento.iter("MultilingualText"):
         items = mt.find("ObjectList")
@@ -578,13 +580,13 @@ def _ajustar_textos_culturas(elemento, culturas) -> None:
             items.remove(h)
         for cultura in culturas:
             item = copy.deepcopy(base)
-            _poner(item.find("AttributeList"), "Culture", cultura)
+            _poner(_hijo(item, "AttributeList"), "Culture", cultura)
             items.append(item)
 
 
 # --------------------------------------------------------------------------- eventos, teclas y animaciones
-def _eventos(spec: dict, clase: str, que: str, ctx: _Contexto) -> list:
-    pedidos: dict[str, list] = {}
+def _eventos(spec: dict[str, Any], clase: str, que: str, ctx: _Contexto) -> list[Any]:
+    pedidos: dict[str, list[Any]] = {}
     for clave, evento in eventos_de(clase).items():
         if spec.get(clave):
             pedidos[evento] = spec[clave]
@@ -622,7 +624,7 @@ def _eventos(spec: dict, clase: str, que: str, ctx: _Contexto) -> list:
     return resultado
 
 
-def _teclas(teclas: list[dict], clase: str, que: str, ctx: _Contexto) -> list:
+def _teclas(teclas: list[dict[str, Any]], clase: str, que: str, ctx: _Contexto) -> list[Any]:
     """Teclas de función del panel (F1, F2...). Con eventos, la tecla es local de esta pantalla; con
     `"global": true` usa la asignación global y no lleva eventos."""
     resultado, usadas = [], set()
@@ -632,7 +634,7 @@ def _teclas(teclas: list[dict], clase: str, que: str, ctx: _Contexto) -> list:
             raise EspecificacionHmiInvalida(f"{que}: la tecla F{numero} está repetida.")
         usadas.add(numero)
         tecla = _prototipo("SoftKey")
-        attrs = tecla.find("AttributeList")
+        attrs = _hijo(tecla, "AttributeList")
         _poner(attrs, "ObjectName", f"Softkey_F{numero}")
         _poner(attrs, "KeyCode", str(_CODIGO_F1 + numero - 1))
         _poner(attrs, "GlobalAssignment", _bool(spec.get("global", False)))
@@ -651,14 +653,14 @@ def _teclas(teclas: list[dict], clase: str, que: str, ctx: _Contexto) -> list:
     return resultado
 
 
-def _numero_de_tecla(tecla) -> int:
+def _numero_de_tecla(tecla: Any) -> int:
     coincide = re.fullmatch(r"[Ff](\d{1,2})", str(tecla or "").strip())
     if not coincide or not 1 <= int(coincide.group(1)) <= 12:
         raise EspecificacionHmiInvalida(f"Tecla no válida: {tecla!r}. Usa \"F1\", \"F2\"... según el panel.")
     return int(coincide.group(1))
 
 
-def _animaciones(spec: dict, clase: str, attrs) -> list:
+def _animaciones(spec: dict[str, Any], clase: str, attrs: etree._Element) -> list[Any]:
     """Las animaciones van en el orden en que aparecen en la especificación (TIA conserva el de creación)."""
     if "mover_x" in spec and "mover_y" in spec:
         raise EspecificacionHmiInvalida("Un objeto lleva un solo movimiento: `mover_x` o `mover_y`.")
@@ -674,7 +676,7 @@ def _animaciones(spec: dict, clase: str, attrs) -> list:
     return resultado
 
 
-def _visibilidad(vis: dict) -> etree._Element:
+def _visibilidad(vis: dict[str, Any]) -> etree._Element:
     anim = etree.Element("Hmi.Dynamic.VisibilityAnimation", ID="0", CompositionName="Animations")
     _attrs(anim, Name="VisibilityAnimation", RangeEnd=str(vis.get("hasta", 1)),
            RangeStart=str(vis.get("desde", 1)), Visible=_bool(vis.get("visible", True)))
@@ -682,7 +684,7 @@ def _visibilidad(vis: dict) -> etree._Element:
     return anim
 
 
-def _apariencia(spec: dict, clase: str) -> etree._Element:
+def _apariencia(spec: dict[str, Any], clase: str) -> etree._Element:
     ap = spec["apariencia"]
     anim = etree.Element("Hmi.Dynamic.RangeAppearanceAnimation", ID="0", CompositionName="Animations")
     _attrs(anim, Name="RangeAppearanceAnimation")
@@ -701,7 +703,7 @@ def _apariencia(spec: dict, clase: str) -> etree._Element:
     return anim
 
 
-def _movimiento(mov: dict, clave: str, nombre: str, eje: str, origen: int) -> etree._Element:
+def _movimiento(mov: dict[str, Any], clave: str, nombre: str, eje: str, origen: int) -> etree._Element:
     """El objeto se desplaza de su posición a `destino` (píxeles) mientras la variable va de `desde` a `hasta`."""
     destino = int(_requerido(mov, "destino", clave))
     desplazamiento = {"X": "0", "Y": "0", eje: str(destino - origen)}
@@ -732,7 +734,7 @@ def _propiedad(nombre: str, tag: str) -> etree._Element:
 
 
 # --------------------------------------------------------------------------- variables HMI
-def generar_tags(nombre: str, tags: list[dict], culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO) -> Generado:
+def generar_tags(nombre: str, tags: list[dict[str, Any]], culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO) -> Generado:
     """tags: [{"nombre", "tipo"="Bool", "conexion", "tag_plc" | "direccion", "ciclo"="100 ms", "comentario",
     "adquisicion"="visible"|"continua", "escala": {"plc": [0, 27648], "hmi": [0, 100]}, "valor_inicial",
     "longitud" (cadenas), "atributos": {...}}].
@@ -754,11 +756,11 @@ def generar_tags(nombre: str, tags: list[dict], culturas: tuple[str, ...] = CULT
     return ctx.generado(tabla)
 
 
-def tabla_tags_xml(nombre: str, tags: list[dict], culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO) -> str:
+def tabla_tags_xml(nombre: str, tags: list[dict[str, Any]], culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO) -> str:
     return generar_tags(nombre, tags, culturas).xml
 
 
-def _tag(t: dict, ctx: _Contexto) -> etree._Element:
+def _tag(t: dict[str, Any], ctx: _Contexto) -> etree._Element:
     tipo = t.get("tipo", "Bool")
     if tipo not in _TIPOS_TAG:
         raise EspecificacionHmiInvalida(f"Tipo de tag HMI no soportado: {tipo}. Usa: {', '.join(_TIPOS_TAG)}.")
@@ -804,7 +806,7 @@ def _tag(t: dict, ctx: _Contexto) -> etree._Element:
     return tag
 
 
-def _par(valores, que: str) -> tuple[str, str]:
+def _par(valores: Any, que: str) -> tuple[str, str]:
     if not isinstance(valores, (list, tuple)) or len(valores) != 2:
         raise EspecificacionHmiInvalida(f"{que}: la escala es {{\"plc\": [mínimo, máximo], "
                                         f"\"hmi\": [mínimo, máximo]}}.")
@@ -812,8 +814,9 @@ def _par(valores, que: str) -> tuple[str, str]:
 
 
 # --------------------------------------------------------------------------- listas de textos
-def generar_lista_textos(nombre: str, entradas: dict | list, culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO,
-                         comentario: str = "", por_defecto=None) -> Generado:
+def generar_lista_textos(nombre: str, entradas: dict[str, Any] | list[Any],
+                         culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO, comentario: str = "",
+                         por_defecto: Any = None) -> Generado:
     """entradas: {valor: texto} o lista de [valor, texto] y de [desde, hasta, texto] (un rango de valores).
     `por_defecto`: el valor cuya entrada se muestra cuando la variable no coincide con ninguna."""
     ctx = _Contexto(tuple(culturas))
@@ -842,14 +845,15 @@ def generar_lista_textos(nombre: str, entradas: dict | list, culturas: tuple[str
     return ctx.generado(lista)
 
 
-def lista_textos_xml(nombre: str, entradas: dict | list, culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO,
-                     comentario: str = "") -> str:
+def lista_textos_xml(nombre: str, entradas: dict[str, Any] | list[Any],
+                     culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO, comentario: str = "") -> str:
     return generar_lista_textos(nombre, entradas, culturas, comentario).xml
 
 
 # --------------------------------------------------------------------------- listas de gráficos
-def generar_lista_graficos(nombre: str, entradas: dict | list, culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO,
-                           comentario: str = "", por_defecto=None) -> Generado:
+def generar_lista_graficos(nombre: str, entradas: dict[str, Any] | list[Any],
+                           culturas: tuple[str, ...] = CULTURAS_POR_DEFECTO, comentario: str = "",
+                           por_defecto: Any = None) -> Generado:
     """entradas: {valor: imagen} o lista de [valor, imagen] y de [desde, hasta, imagen]. Cada imagen es el nombre
     de un gráfico del proyecto (los lista `tia_hmi_proyecto` con `action="imagenes"`). La usa un campo gráfico."""
     ctx = _Contexto(tuple(culturas))
@@ -891,7 +895,7 @@ def _prototipo(nombre: str) -> etree._Element:
             f"action='aprender_objetos').") from e
 
 
-def _multilingue(composicion: str, texto, culturas, formateado: bool) -> etree._Element:
+def _multilingue(composicion: str, texto: Any, culturas: tuple[str, ...], formateado: bool) -> etree._Element:
     mt = etree.Element("MultilingualText", ID="0", CompositionName=composicion)
     items = etree.SubElement(mt, "ObjectList")
     for cultura in culturas:
@@ -917,7 +921,7 @@ def _documento(raiz: etree._Element) -> str:
     return etree.tostring(doc, xml_declaration=True, encoding="utf-8").decode("utf-8")
 
 
-def _resolver_objetos(doc) -> None:
+def _resolver_objetos(doc: etree._Element) -> None:
     """Un parámetro que apunta a un objeto de la misma pantalla se escribe `#<ID del objeto>`."""
     for enlace in doc.iter("Value"):
         destino = enlace.get("TargetID") or ""
@@ -932,7 +936,15 @@ def _resolver_objetos(doc) -> None:
         enlace.set("TargetID", f"#{objeto.get('ID')}")
 
 
-def _attrs(elemento, **valores) -> etree._Element:
+def _hijo(elemento: etree._Element, etiqueta: str) -> etree._Element:
+    """Un hijo que todo prototipo trae. Si falta, el prototipo no sirve y se dice cuál."""
+    hallado = elemento.find(etiqueta)
+    if hallado is None:
+        raise EspecificacionHmiInvalida(f"Al prototipo de {elemento.tag!s} le falta <{etiqueta}>: no sirve.")
+    return hallado
+
+
+def _attrs(elemento: etree._Element, **valores: str) -> etree._Element:
     a = elemento.find("AttributeList")
     if a is None:
         a = etree.Element("AttributeList")
@@ -942,26 +954,26 @@ def _attrs(elemento, **valores) -> etree._Element:
     return a
 
 
-def _poner(attrs, nombre: str, valor: str, solo_si_existe: bool = False) -> None:
+def _poner(attrs: etree._Element, nombre: str, valor: str, solo_si_existe: bool = False) -> None:
     nodo = attrs.find(nombre)
     if nodo is None:
         if solo_si_existe:
             return
         nodo = etree.SubElement(attrs, nombre)
         # TIA exporta los atributos en orden alfabético; se mantiene para que el import sea predecible.
-        hermanos = sorted(attrs, key=lambda e: e.tag)
+        hermanos = sorted(attrs, key=lambda e: str(e.tag))
         for h in list(attrs):
             attrs.remove(h)
         attrs.extend(hermanos)
     nodo.text = valor
 
 
-def _enlace_simple(padre, nombre: str, destino: str) -> None:
+def _enlace_simple(padre: etree._Element, nombre: str, destino: str) -> None:
     e = etree.SubElement(padre, nombre, TargetID="@OpenLink")
     etree.SubElement(e, "Name").text = destino
 
 
-def _color(valor) -> str:
+def _color(valor: Any) -> str:
     try:
         if isinstance(valor, (list, tuple)):
             partes = [int(v) for v in valor]
@@ -974,18 +986,18 @@ def _color(valor) -> str:
     return ", ".join(str(p) for p in partes)
 
 
-def _bool(valor) -> str:
+def _bool(valor: object) -> str:
     return "true" if valor else "false"
 
 
-def _numero(valor) -> str:
+def _numero(valor: Any) -> str:
     """Un número como lo escribe TIA: los enteros sin decimales."""
     if isinstance(valor, float) and valor.is_integer():
         return str(int(valor))
     return str(valor)
 
 
-def _requerido(d: dict, clave: str, que: str):
+def _requerido(d: dict[str, Any], clave: str, que: str) -> Any:
     if not d.get(clave) and d.get(clave) != 0:
         raise EspecificacionHmiInvalida(f"Falta `{clave}` en {que}.")
     return d[clave]

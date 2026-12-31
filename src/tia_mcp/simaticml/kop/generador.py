@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 from xml.sax.saxutils import escape, quoteattr
 
 from ...errores import EntradaInvalida
@@ -67,7 +68,7 @@ class _ConstructorRed:
         self._etiqueta = (etiqueta, self._nuevo_uid()) if etiqueta else None
         self._accesos: list[str] = []
         self._piezas: dict[int, _Pieza] = {}
-        self._cables: dict[tuple, list[tuple]] = {}
+        self._cables: dict[tuple[Any, ...], list[tuple[Any, ...]]] = {}
         # Instrucciones de librería: TIA exige sus pines de datos cableados; los libres van a <OpenCon>.
         self._pines_de_cajas: list[tuple[int, tuple[str, ...], tuple[str, ...]]] = []
 
@@ -75,10 +76,10 @@ class _ConstructorRed:
         self._uid += 1
         return self._uid
 
-    def _conectar(self, origen: tuple, destino: tuple) -> None:
+    def _conectar(self, origen: tuple[Any, ...], destino: tuple[Any, ...]) -> None:
         self._cables.setdefault(origen, []).append(destino)
 
-    def _acceso(self, texto: str, tipo_sugerido: str | None = None) -> tuple:
+    def _acceso(self, texto: str, tipo_sugerido: str | None = None) -> tuple[Any, ...]:
         uid = self._nuevo_uid()
         self._accesos.append(operando(texto, tipo_sugerido, self._contexto).xml(uid))
         return ("ident", uid)
@@ -89,25 +90,27 @@ class _ConstructorRed:
     def _salida_hacia(self, uid: int, pin: str, texto: str) -> None:
         self._conectar(("name", uid, pin), self._acceso(texto))
 
-    def _pieza(self, uid: int, nombre: str, hijos: str = "", atributos: str = "", negados: tuple = ()) -> None:
+    def _pieza(self, uid: int, nombre: str, hijos: str = "", atributos: str = "",
+               negados: tuple[Any, ...] = ()) -> None:
         """`atributos`: los que siguen a Name, con el UId incluido (las cajas añaden Version y DisabledENO)."""
         atributos = atributos or f' UId="{uid}"'
         self._piezas[uid] = _Pieza(f'<Part Name="{nombre}"{atributos}', hijos, negados=list(negados))
 
     # ------------------------------------------------------------------ flujo (lo que cambia entre KOP y FUP)
-    def _flujo(self, entrada, uid: int, pin_entrada: str | None, pin_salida: str | None):
+    def _flujo(self, entrada: tuple[Any, ...], uid: int, pin_entrada: str | None,
+               pin_salida: str | None) -> tuple[Any, ...] | None:
         """Conecta el flujo que llega a `pin_entrada` y devuelve el que sale por `pin_salida`."""
         if pin_entrada:
             self._conectar(entrada, ("name", uid, pin_entrada))
         return ("name", uid, pin_salida) if pin_salida else None
 
-    def _flujo_bobina(self, entrada, uid: int):
+    def _flujo_bobina(self, entrada: tuple[Any, ...], uid: int) -> tuple[Any, ...] | None:
         """Una bobina deja pasar el flujo: tras ella pueden ir más bobinas en serie."""
         return self._flujo(entrada, uid, "in", "out")
 
     # ------------------------------------------------------------------ emisión
-    def emitir(self, elemento, entrada: tuple):
-        emisores = {
+    def emitir(self, elemento: object, entrada: tuple[Any, ...]) -> tuple[Any, ...] | None:
+        emisores: dict[type, Callable[[Any, tuple[Any, ...]], tuple[Any, ...] | None]] = {
             Contacto: self._contacto, ContactoFlanco: self._contacto_flanco, Bobina: self._bobina,
             Comparacion: self._comparacion, Caja: self._caja, LlamadaBloque: self._llamada,
             Serie: self._serie, Paralelo: self._paralelo, Negacion: self._negacion, Derivacion: self._derivacion,
@@ -119,25 +122,25 @@ class _ConstructorRed:
             raise EntradaInvalida(f"Elemento KOP desconocido: {elemento!r}")
         return emisor(elemento, entrada)
 
-    def _contacto(self, c: Contacto, entrada: tuple) -> tuple:
+    def _contacto(self, c: Contacto, entrada: tuple[Any, ...]) -> tuple[Any, ...] | None:
         uid = self._nuevo_uid()
         self._pieza(uid, "Contact", negados=("operand",) if c.negado else ())
         self._entrada_desde(c.operando, uid, "operand")
         return self._flujo(entrada, uid, "in", "out")
 
-    def _contacto_flanco(self, c: ContactoFlanco, entrada: tuple) -> tuple:
+    def _contacto_flanco(self, c: ContactoFlanco, entrada: tuple[Any, ...]) -> tuple[Any, ...] | None:
         uid = self._nuevo_uid()
         self._pieza(uid, f"{c.flanco}Contact")
         self._entrada_desde(c.operando, uid, "operand")
         self._entrada_desde(c.memoria, uid, "bit")
         return self._flujo(entrada, uid, "pre", "out")  # los contactos de flanco usan "pre", no "in"
 
-    def _negacion(self, _: Negacion, entrada: tuple) -> tuple:
+    def _negacion(self, _: Negacion, entrada: tuple[Any, ...]) -> tuple[Any, ...] | None:
         uid = self._nuevo_uid()
         self._pieza(uid, "Not")
         return self._flujo(entrada, uid, "in", "out")
 
-    def _bobina(self, b: Bobina, entrada: tuple) -> tuple:
+    def _bobina(self, b: Bobina, entrada: tuple[Any, ...]) -> tuple[Any, ...] | None:
         uid = self._nuevo_uid()
         self._pieza(uid, b.tipo, negados=("operand",) if b.negada else ())
         self._entrada_desde(b.operando, uid, "operand")
@@ -145,7 +148,7 @@ class _ConstructorRed:
             self._entrada_desde(b.memoria, uid, "bit")
         return self._flujo_bobina(entrada, uid)
 
-    def _bobina_temporizador(self, b: BobinaTemporizador, entrada: tuple) -> tuple:
+    def _bobina_temporizador(self, b: BobinaTemporizador, entrada: tuple[Any, ...]) -> tuple[Any, ...] | None:
         uid = self._nuevo_uid()
         if b.tipo == "PT":      # carga el tiempo; no arranca nada
             self._pieza(uid, "PtCoil")
@@ -155,18 +158,18 @@ class _ConstructorRed:
         self._entrada_desde(b.tiempo, uid, "pt" if b.tipo == "PT" else "value", "Time")
         return self._flujo_bobina(entrada, uid)
 
-    def _etiqueta_de_salto(self, nombre: str) -> tuple:
+    def _etiqueta_de_salto(self, nombre: str) -> tuple[Any, ...]:
         uid = self._nuevo_uid()
         self._accesos.append(f'<Access Scope="Label" UId="{uid}"><Label Name="{nombre}" /></Access>')
         return ("ident", uid)
 
-    def _salto(self, s: Salto, entrada: tuple) -> None:
+    def _salto(self, s: Salto, entrada: tuple[Any, ...]) -> None:
         etiqueta, uid = self._etiqueta_de_salto(s.etiqueta), self._nuevo_uid()
         self._pieza(uid, "JumpNot" if s.si_no else "Jump")
         self._conectar(etiqueta, ("name", uid, "label"))
         self._flujo(entrada, uid, "in", None)
 
-    def _salto_lista(self, s: SaltoLista, entrada: tuple) -> None:
+    def _salto_lista(self, s: SaltoLista, entrada: tuple[Any, ...]) -> None:
         """JMP_LIST: las salidas dest0..destN van cada una a su etiqueta (TIA las exige todas conectadas)."""
         uid = self._nuevo_uid()
         self._pieza(uid, "JmpList", f'<TemplateValue Name="Card" Type="Cardinality">{len(s.destinos)}</TemplateValue>')
@@ -175,7 +178,7 @@ class _ConstructorRed:
         for n, etiqueta in enumerate(s.destinos):
             self._conectar(("name", uid, f"dest{n}"), self._etiqueta_de_salto(etiqueta))
 
-    def _salto_segun(self, s: SaltoSegun, entrada: tuple) -> None:
+    def _salto_segun(self, s: SaltoSegun, entrada: tuple[Any, ...]) -> None:
         """SWITCH: cada caso es una comparación (plantilla CASEn de tipo Operation) con su valor y su etiqueta."""
         uid = self._nuevo_uid()
         operaciones = "".join(
@@ -192,16 +195,16 @@ class _ConstructorRed:
             self._conectar(("name", uid, f"dest{n}"), self._etiqueta_de_salto(caso.etiqueta))
         self._conectar(("name", uid, "else"), self._etiqueta_de_salto(s.si_no))
 
-    def _retorno(self, r: Retorno, entrada: tuple) -> None:
+    def _retorno(self, r: Retorno, entrada: tuple[Any, ...]) -> None:
         uid = self._nuevo_uid()
         fijo = {None: "Return", "TRUE": "ReturnTrue", "FALSE": "ReturnFalse"}.get(
             r.valor.upper() if isinstance(r.valor, str) else r.valor)
         self._pieza(uid, fijo or "ReturnValue")
         if not fijo:
-            self._entrada_desde(r.valor, uid, "operand")
+            self._entrada_desde(str(r.valor), uid, "operand")
         self._flujo(entrada, uid, "in", None)
 
-    def _comparacion(self, c: Comparacion, entrada: tuple) -> tuple:
+    def _comparacion(self, c: Comparacion, entrada: tuple[Any, ...]) -> tuple[Any, ...] | None:
         if c.operador not in _COMPARADORES:
             raise EntradaInvalida(f"Comparador no válido '{c.operador}'. Usa: {', '.join(_COMPARADORES)}.")
         uid = self._nuevo_uid()
@@ -212,7 +215,7 @@ class _ConstructorRed:
         self._entrada_desde(c.b, uid, "in2", c.tipo)
         return salida
 
-    def _caja(self, caja: Caja, entrada: tuple) -> tuple | None:
+    def _caja(self, caja: Caja, entrada: tuple[Any, ...]) -> tuple[Any, ...] | None:
         d = definicion_libre({**caja.libre, "entradas": caja.entradas, "salidas": caja.salidas,
                               "instancia": caja.instancia}) if caja.libre else definicion(caja.instruccion)
         if d.requiere_instancia and not caja.instancia:
@@ -250,7 +253,7 @@ class _ConstructorRed:
             self._pines_de_cajas.append((uid, d.entradas, salidas_reales))
         return salida
 
-    def _llamada(self, llamada: LlamadaBloque, entrada: tuple) -> tuple:
+    def _llamada(self, llamada: LlamadaBloque, entrada: tuple[Any, ...]) -> tuple[Any, ...] | None:
         if llamada.tipo_bloque == "FB" and not llamada.instancia:
             raise EntradaInvalida(f"La llamada al FB {llamada.bloque} necesita `instancia`.")
         uid = self._nuevo_uid()
@@ -267,8 +270,8 @@ class _ConstructorRed:
                 self._entrada_desde(p.operando, uid, nombre, p.tipo)
         return salida
 
-    def _serie(self, serie: Serie, entrada: tuple):
-        pin = entrada
+    def _serie(self, serie: Serie, entrada: tuple[Any, ...]) -> tuple[Any, ...] | None:
+        pin: tuple[Any, ...] | None = entrada
         for elemento in serie.elementos:
             if pin is None:
                 raise EntradaInvalida("Hay elementos después de una derivación, un salto, un retorno o una "
@@ -276,7 +279,7 @@ class _ConstructorRed:
             pin = self.emitir(elemento, pin)
         return pin
 
-    def _paralelo(self, paralelo: Paralelo, entrada: tuple) -> tuple:
+    def _paralelo(self, paralelo: Paralelo, entrada: tuple[Any, ...]) -> tuple[Any, ...]:
         if any(_termina_en_salida(rama) for rama in paralelo.ramas):
             raise EntradaInvalida("Las ramas de un paralelo son condiciones: no pueden terminar en bobina. "
                                   "Pon la bobina después, o usa `derivar` para varias salidas.")
@@ -284,10 +287,13 @@ class _ConstructorRed:
         uid = self._nuevo_uid()
         self._pieza(uid, "O", f'<TemplateValue Name="Card" Type="Cardinality">{len(salidas)}</TemplateValue>')
         for i, salida in enumerate(salidas, start=1):
+            if salida is None:
+                raise EntradaInvalida("Una rama del paralelo termina en una instrucción que cierra el escalón: "
+                                      "no puede ir dentro de un paralelo.")
             self._conectar(salida, ("name", uid, f"in{i}"))
         return ("name", uid, "out")
 
-    def _derivacion(self, derivacion: Derivacion, entrada: tuple) -> None:
+    def _derivacion(self, derivacion: Derivacion, entrada: tuple[Any, ...]) -> None:
         for rama in derivacion.ramas:
             self.emitir(rama, entrada)
         # cada rama termina por su cuenta: la derivación cierra el escalón
@@ -316,7 +322,7 @@ class _ConstructorRed:
                 + "</Parts><Wires>" + "".join(cables) + "</Wires></FlgNet>")
 
 
-def _conector(c: tuple) -> str:
+def _conector(c: tuple[Any, ...]) -> str:
     if c[0] == "powerrail":
         return "<Powerrail />"
     if c[0] == "ident":
@@ -326,7 +332,7 @@ def _conector(c: tuple) -> str:
     return f'<NameCon UId="{c[1]}" Name="{c[2]}" />'
 
 
-def _exigir_pines(instruccion: str, d: DefinicionCaja, dados: dict, que: str) -> None:
+def _exigir_pines(instruccion: str, d: DefinicionCaja, dados: dict[str, Any], que: str) -> None:
     desconocidos = sorted(p for p in dados if not d.acepta(p, que))
     if desconocidos:
         validos = ", ".join(d.pines_validos(que)) or "ninguna"
@@ -336,20 +342,21 @@ def _exigir_pines(instruccion: str, d: DefinicionCaja, dados: dict, que: str) ->
 def _cardinalidad(d: DefinicionCaja, caja: Caja) -> int:
     """Card = cuántos pines del abanico (in1..inN u out1..outN) se usan, con el mínimo de la instrucción."""
     if not d.abanico:
-        return int(caja.plantillas.get("Card", d.cardinalidad))
+        return int(caja.plantillas.get("Card") or d.cardinalidad or 1)
     dados = caja.entradas if d.abanico == "in" else caja.salidas
     indices = [int(p[len(d.abanico):]) for p in dados if p.startswith(d.abanico) and p[len(d.abanico):].isdigit()]
     usados = max(indices) - d.abanico_desde + 1 if indices else 0
     return max(d.cardinalidad or 1, usados)
 
 
-def _termina_en_salida(elemento) -> bool:
+def _termina_en_salida(elemento: object) -> bool:
     if isinstance(elemento, (Bobina, BobinaTemporizador, Derivacion, Salto, SaltoLista, SaltoSegun, Retorno)):
         return True
     return isinstance(elemento, Serie) and _termina_en_salida(elemento.elementos[-1])
 
 
-def flgnet(logica, ns_flgnet: str = NS_FLGNET_V17, contexto: Contexto = _SIN_CONTEXTO, etiqueta: str = "") -> str:
+def flgnet(logica: object, ns_flgnet: str = NS_FLGNET_V17, contexto: Contexto = _SIN_CONTEXTO,
+           etiqueta: str = "") -> str:
     """Solo el <FlgNet> de un escalón; `etiqueta` lo marca como destino de saltos."""
     constructor = _ConstructorRed(contexto, etiqueta)
     constructor.emitir(logica, _POWERRAIL)

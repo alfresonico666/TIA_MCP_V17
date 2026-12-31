@@ -53,6 +53,6 @@ def generar(nombre: str, extension: str, plantilla: str | bytes = PLANTILLA) -> 
                         tuple(dict.fromkeys(archivos)))
 
 
-def _parsear(xml: str | bytes):
+def _parsear(xml: str | bytes) -> etree._Element:
     datos = xml.encode("utf-8") if isinstance(xml, str) else xml
     return etree.fromstring(datos.lstrip(b"\xef\xbb\xbf"))

@@ -30,6 +30,7 @@ NODO (una lista equivale a "serie"):
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 from ...errores import EntradaInvalida
 from ..ob import clase_ob
@@ -60,7 +61,7 @@ from .elementos import (
 InterfazDe = Callable[[str], dict[str, tuple[str, str]]]
 
 
-def bloque_desde_json(datos: dict, interfaz_de: InterfazDe | None = None) -> DefinicionBloque:
+def bloque_desde_json(datos: dict[str, Any], interfaz_de: InterfazDe | None = None) -> DefinicionBloque:
     try:
         return DefinicionBloque(
             tipo=str(datos["tipo"]).upper(),
@@ -77,24 +78,24 @@ def bloque_desde_json(datos: dict, interfaz_de: InterfazDe | None = None) -> Def
         raise EntradaInvalida(f"Falta el campo obligatorio {e} en la especificación del bloque.") from e
 
 
-def _variable(datos: dict) -> Variable:
+def _variable(datos: dict[str, Any]) -> Variable:
     return Variable(nombre=datos["nombre"], tipo=datos.get("tipo", "Bool"), comentario=datos.get("comentario", ""),
                     valor_inicial=str(datos.get("valor_inicial", "")), version=datos.get("version"))
 
 
-def _red(datos: dict, interfaz_de: InterfazDe | None) -> Red:
+def _red(datos: dict[str, Any], interfaz_de: InterfazDe | None) -> Red:
     return Red(titulo=datos.get("titulo", ""), comentario=datos.get("comentario", ""),
                logica=nodo(datos["logica"], interfaz_de), etiqueta=str(datos.get("etiqueta", "")))
 
 
-def nodo(datos, interfaz_de: InterfazDe | None = None):
+def nodo(datos: Any, interfaz_de: InterfazDe | None = None) -> Any:
     try:
         return _nodo(datos, interfaz_de)
     except (KeyError, ValueError) as e:
         raise EntradaInvalida(f"Nodo KOP incompleto o mal formado ({e}): {datos!r}. Ver action='ayuda_kop'.") from e
 
 
-def _nodo(datos, interfaz_de: InterfazDe | None):  # noqa: PLR0912
+def _nodo(datos: Any, interfaz_de: InterfazDe | None) -> Any:  # noqa: PLR0912
     if isinstance(datos, list):
         return Serie(*(nodo(d, interfaz_de) for d in datos))
     if not isinstance(datos, dict):
@@ -141,7 +142,7 @@ def _nodo(datos, interfaz_de: InterfazDe | None):  # noqa: PLR0912
         if libre is not None and (not isinstance(libre, dict) or "parte" not in libre):
             raise EntradaInvalida('caja_libre debe ser un objeto con al menos {"parte": "NOMBRE"}.')
         plantillas = {**(libre or {}).get("plantillas", {}), **datos.get("plantillas", {})}
-        return Caja(datos.get("caja") or libre["parte"], datos.get("instancia"),
+        return Caja(datos.get("caja") or (libre or {})["parte"], datos.get("instancia"),
                     {p: str(v) for p, v in datos.get("entradas", {}).items()},
                     {p: str(v) for p, v in datos.get("salidas", {}).items()},
                     {p: str(v) for p, v in plantillas.items()},
@@ -152,7 +153,7 @@ def _nodo(datos, interfaz_de: InterfazDe | None):  # noqa: PLR0912
     raise EntradaInvalida(f"Nodo KOP no reconocido (claves: {', '.join(datos)}). Ver la ayuda de crear_kop.")
 
 
-def _llamada(datos: dict, interfaz_de: InterfazDe | None) -> LlamadaBloque:
+def _llamada(datos: dict[str, Any], interfaz_de: InterfazDe | None) -> LlamadaBloque:
     bloque = datos["llamar"]
     tipo = str(datos.get("tipo", "FB" if datos.get("instancia") else "FC")).upper()
     interfaz = interfaz_de(bloque) if interfaz_de else {}

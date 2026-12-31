@@ -243,6 +243,8 @@ class BancoHmi:
     def arriesgada(self, herramienta: str, **argumentos) -> tuple[bool, str]:
         """Una importación que puede tumbar TIA: (aceptada, respuesta). Si lo tumba, lo vuelve a abrir."""
         respuesta = self.llamar(herramienta, **argumentos)
+        if "TIA se cerró solo" in respuesta:        # el servidor ya inició otro y reabrió el proyecto
+            return False, respuesta + " [TIA SE CERRÓ]"
         if "invalidó el proyecto" in respuesta or SIN_TIA in respuesta or not self.ej(lambda: self.s.conectado):
             self.revivir()
             return False, respuesta + " [TIA SE CERRÓ]"
@@ -613,6 +615,8 @@ class BancoHmi:
             self.p("guardar el muestrario", "tia_proyecto", "uardado", action="guardar")
             self.copias_maestras()
             self.p("bitácora", "tia_proyecto", "tia_hmi", action="bitacora")
+            self.p("se guardó antes de importar", "tia_proyecto", "guardado antes de una importación HMI",
+                   action="bitacora", limite=0)
             self.p("guardar antes de los tipos de variable", "tia_proyecto", "uardado", action="guardar")
             if self.conexion:
                 self.tipos_de_variable()

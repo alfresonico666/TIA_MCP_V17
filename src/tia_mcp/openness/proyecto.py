@@ -6,12 +6,13 @@ import time
 from pathlib import Path
 
 from ..errores import EntradaInvalida, ErrorTia, OperacionTiaFallida
-from ..vigilancia import NUEVO, CambioAjeno
-from .sesion import SesionTia, ruta_proyecto
+from ..vigilancia import NUEVO, CambioAjeno, anotar
+from .sesion import ConexionPerdida, SesionTia, ruta_proyecto
 
 _NOMBRE_VALIDO = re.compile(r"^[A-Za-z0-9_\-]+$")  # TIA falla con nombres no ASCII
 _INTENTOS_ARCHIVAR = 3
 _ESPERA_ENTRE_INTENTOS_S = 3
+_ESPERA_A_QUE_TERMINE_MS = 15_000
 EXTENSION_PROYECTO = ".ap17"
 EXTENSION_ARCHIVO = ".zap17"
 
@@ -30,7 +31,7 @@ def abrir(sesion: SesionTia, ruta: str, solo_lectura: bool = False) -> str:
         _exigir_sin_proyecto_principal(sesion)
     modo = sesion.eng.ProjectOpenMode.Secondary if solo_lectura else sesion.eng.ProjectOpenMode.Primary
     proyecto = sesion.tia.Projects.Open(sesion.sis.FileInfo(str(archivo)), None, modo)
-    sesion.usar_proyecto(proyecto)
+    sesion.usar_proyecto(proyecto, solo_lectura)
     return f"Proyecto abierto{' en SOLO LECTURA' if solo_lectura else ''}: {archivo}"
 
 
@@ -68,7 +69,50 @@ def guardar(sesion: SesionTia) -> str:
     return f"Proyecto guardado: {ruta_proyecto(sesion.proyecto)}"
 
 
+def reanudar(sesion: SesionTia) -> str | None:
+    """Si TIA se cerró solo (un rechazo de importación HMI lo cierra), inicia otro igual y reabre el proyecto.
+
+    Solo con un TIA que inició el servidor: el del usuario lo abre y lo cierra él. A veces TIA deja de responder
+    y su proceso sigue abierto con el proyecto tomado: si no tenía ventana (nadie trabaja en él) se termina ese
+    proceso; si la tenía, no se toca. Devuelve lo que pasó, para que el agente lo sepa, o None si la conexión
+    sigue viva. Nunca lanza: se llama mientras se informa otro error.
+    """
+    perdida = sesion.perdida()
+    if perdida is None:
+        return None
+    if not perdida.propia:
+        return ("El TIA del usuario al que estaba conectado el servidor se cerró. Cuando vuelva a estar abierto: "
+                "tia_sesion action='conectar'.")
+    colgado = sesion.proceso_de_tia(perdida.pid) if perdida.pid is not None else None
+    if colgado is not None and perdida.con_interfaz:
+        return (f"El TIA con ventana que inició el servidor dejó de responder y su proceso sigue abierto (PID "
+                f"{perdida.pid}): no se toca, por si tiene algo sin guardar. Pide al usuario que lo revise y lo "
+                f"cierre; después, tia_sesion action='conectar' y tia_proyecto action='abrir'.")
+    try:
+        if colgado is not None:
+            colgado.Kill()
+            colgado.WaitForExit(_ESPERA_A_QUE_TERMINE_MS)
+        sesion.conectar(perdida.con_interfaz, nueva_instancia=True)
+    except Exception as e:
+        return (f"TIA se cerró solo y el servidor no pudo iniciar otro ({detalle_error(e)}). Cuando se pueda: "
+                f"tia_sesion action='conectar' y tia_proyecto action='abrir'.")
+    if perdida.proyecto is None:
+        return "TIA se cerró solo: el servidor ya inició otro igual. No había ningún proyecto abierto."
+    try:
+        abrir(sesion, str(perdida.proyecto), perdida.solo_lectura)
+    except Exception as e:
+        return (f"TIA se cerró solo: el servidor ya inició otro igual, pero no pudo reabrir {perdida.proyecto} "
+                f"({detalle_error(e)}). Ábrelo con tia_proyecto action='abrir'.")
+    anotar(perdida.proyecto, "=== TIA se cerró solo: el servidor inició otro y reabrió el proyecto como quedó en "
+                             "su último guardado")
+    return (f"TIA se cerró solo: el servidor ya inició otro igual y reabrió {perdida.proyecto} como quedó en su "
+            f"último guardado. Lo que se hizo después de ese guardado se perdió: repítelo.")
+
+
 def cerrar(sesion: SesionTia, guardar_cambios: bool = False) -> str:
+    perdida = sesion.perdida()
+    if perdida is not None:
+        return _ya_cerrado(sesion, perdida, guardar_cambios)
     proyecto = sesion.proyecto
     ruta = ruta_proyecto(proyecto)
     if not guardar_cambios and sesion.pid_propio is None and modificado(proyecto):
@@ -81,6 +125,17 @@ def cerrar(sesion: SesionTia, guardar_cambios: bool = False) -> str:
     sesion.vigilancia.olvidar(ruta)
     sesion.olvidar_proyecto()
     return f"Proyecto cerrado {'(guardado)' if guardar_cambios else '(sin guardar)'}: {ruta}"
+
+
+def _ya_cerrado(sesion: SesionTia, perdida: ConexionPerdida, guardar_cambios: bool) -> str:
+    """TIA se cerró antes que el proyecto: no queda nada que cerrar, y lo que no estaba guardado ya no se guarda."""
+    cual = f" {perdida.proyecto}" if perdida.proyecto else ""
+    if perdida.proyecto is not None:
+        sesion.vigilancia.olvidar(perdida.proyecto)
+    if guardar_cambios:
+        raise ErrorTia(f"No se pudo guardar{cual}: TIA ya se había cerrado. El proyecto queda como en su último "
+                       f"guardado y lo hecho después se perdió.")
+    return f"TIA ya se había cerrado, y con él el proyecto{cual}: no quedaba nada que cerrar."
 
 
 def archivar(sesion: SesionTia, carpeta: str, nombre: str) -> str:
@@ -110,7 +165,7 @@ def modificado(proyecto) -> bool:
 
 def exigir_sin_cambios_pendientes(sesion: SesionTia) -> None:
     """Antes de desconectar un TIA que inició el servidor (se cierra con él): que no se pierda nada sin guardar."""
-    if sesion.pid_propio is None:
+    if sesion.pid_propio is None or not sesion.conectado:
         return
     pendientes = [str(ruta_proyecto(p)) for p in sesion.tia.Projects if modificado(p)]
     if pendientes:

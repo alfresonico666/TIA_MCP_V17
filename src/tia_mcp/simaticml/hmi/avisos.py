@@ -14,6 +14,11 @@ import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from openpyxl import Workbook
+    from openpyxl.worksheet.worksheet import Worksheet
 
 BITS = 16
 CLASE_POR_DEFECTO = "Errors"
@@ -54,7 +59,7 @@ class Aviso:
 class Plan:
     avisos: tuple[Aviso, ...]
     scl: str                    # fuente SCL: el DB y, si hay condiciones, la función que escribe los bits
-    tags: tuple[dict, ...]      # variables HMI para `generador.generar_tags`
+    tags: tuple[dict[str, Any], ...]      # variables HMI para `generador.generar_tags`
     sin_condicion: tuple[Aviso, ...] = field(default=())
 
     def como_texto(self) -> str:
@@ -66,7 +71,7 @@ class Plan:
         return "\n".join(lineas)
 
 
-def planear(avisos: list[dict], conexion: str, db: str = "DB_Avisos", funcion: str = "FC_Avisos",
+def planear(avisos: list[dict[str, Any]], conexion: str, db: str = "DB_Avisos", funcion: str = "FC_Avisos",
             variable: str = "Avisos", primer_numero: int = 1) -> Plan:
     """Reparte los avisos en palabras de 16 bits y prepara lo que va al PLC y al panel.
 
@@ -189,7 +194,7 @@ def _cultura(titulo: str) -> str:
     return hallada.group(1) if hallada else ""
 
 
-def _hoja_de_bit(libro):
+def _hoja_de_bit(libro: Workbook) -> Worksheet:
     """La hoja de avisos de bit: la que tiene columna de bit de disparo; si no se reconoce, la primera."""
     for hoja in libro.worksheets:
         if any(re.match(COLUMNAS["bit"], str(c.value or "").strip().lower()) for c in hoja[1]):
@@ -197,7 +202,7 @@ def _hoja_de_bit(libro):
     return libro.worksheets[0]
 
 
-def _abrir(archivo: Path):
+def _abrir(archivo: Path) -> Workbook:
     from openpyxl import load_workbook  # noqa: PLC0415 - solo hace falta para los avisos
 
     if not archivo.is_file():

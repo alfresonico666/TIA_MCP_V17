@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 from ..simaticml.modelo import Acceso, BloqueLeido
 from .diagnostico import Hallazgo, Programa
@@ -26,9 +26,9 @@ _POR_DEFECTO = re.compile(
     r"_\d+$", re.I)
 
 
-def _lista(nombres, tope: int = 6) -> str:
-    nombres = list(nombres)
-    return ", ".join(nombres[:tope]) + (f" y {len(nombres) - tope} más" if len(nombres) > tope else "")
+def _lista(nombres: Iterable[str], tope: int = 6) -> str:
+    elementos = list(nombres)
+    return ", ".join(elementos[:tope]) + (f" y {len(elementos) - tope} más" if len(elementos) > tope else "")
 
 
 def _de_codigo(p: Programa) -> list[BloqueLeido]:

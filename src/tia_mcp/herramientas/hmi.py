@@ -130,7 +130,8 @@ def _registrar_panel(servidor: MCPServer, ctx: Contexto) -> None:
         - objetos: tipos de objeto disponibles; con `nombre`, los atributos que admite en `atributos`.
         - aprender_objetos: saca de la pantalla `nombre` (o de todas, o de un panel exportado en `carpeta`) el
           formato de los tipos de objeto que aún no se conocen, para poder generarlos después.
-        Generar (ver action='ayuda'; todo reemplaza si ya existe)
+        Generar (ver action='ayuda'; todo reemplaza si ya existe). Un rechazo de TIA puede cerrarlo: en el TIA
+        que inició el servidor, el proyecto se guarda antes de cada importación.
         - crear_pantalla | crear_plantilla: `especificacion`.
         - crear_tags: `nombre` (tabla) + `tags`. crear_lista_textos | crear_lista_graficos: `nombre` + `entradas`.
         - tags_de_db: variables HMI de los datos del bloque de datos `db` del PLC (`plc`) por la `conexion`;

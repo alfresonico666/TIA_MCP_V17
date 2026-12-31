@@ -100,7 +100,7 @@ def _explicaciones(parrafos: list[tuple[str, str]]) -> dict[str, str]:
     return {nombre: " ".join(textos) for nombre, textos in resultado.items()}
 
 
-def _texto_propio(parrafo) -> str:
+def _texto_propio(parrafo: lxml_html.HtmlElement) -> str:
     """El texto del párrafo sin el de los párrafos o tablas que lleve dentro (las notas van anidadas)."""
     partes = [parrafo.text or ""]
     for hijo in parrafo:

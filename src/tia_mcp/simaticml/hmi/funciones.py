@@ -12,7 +12,8 @@ funciones de un panel Basic se escriben con la misma regla, tomando los nombres 
 from __future__ import annotations
 
 import difflib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from lxml import etree
 
@@ -84,7 +85,8 @@ def donde_vale(nombre: str) -> str:
     return "no se ha encontrado un evento de pantalla donde compile"
 
 
-def entrada(accion, catalogo: Mapping[str, tuple[str, ...]] | None, avisos: list[str]) -> etree._Element:
+def entrada(accion: Sequence[Any], catalogo: Mapping[str, tuple[str, ...]] | None,
+            avisos: list[str]) -> etree._Element:
     """`accion` = [función, argumento...] → su entrada en la lista de funciones de un evento.
 
     Cada argumento: un texto es el nombre de un objeto del panel (enlace); un entero o un decimal, un valor.
@@ -119,18 +121,19 @@ def conocidas(catalogo: Mapping[str, tuple[str, ...]] | None) -> list[str]:
     return sorted({*VISTAS, *(catalogo or {})})
 
 
-def leer(entrada_xml) -> list:
+def leer(entrada_xml: etree._Element) -> list[Any]:
     """Lo contrario de `entrada`: [función, argumento...] de un `FunctionListEntry` exportado."""
     nombre = entrada_xml.findtext("AttributeList/Name") or "?"
     vistas = dict(VISTAS.get(nombre, ()))
-    accion: list = [nombre]
+    accion: list[Any] = [nombre]
     for parametro in entrada_xml.findall("ObjectList/Hmi.Event.FunctionListEntryParameter"):
         enlace = parametro.find("LinkList/Value/Name")
         valor = parametro.find("AttributeList/Value")
         if enlace is not None:
             accion.append(enlace.text or {"enlace": ""})
         elif parametro.find("LinkList") is not None:
-            propia = parametro.find("LinkList/Value").get("TargetID") == _ESTA_PANTALLA
+            destino = parametro.find("LinkList/Value")
+            propia = destino is not None and destino.get("TargetID") == _ESTA_PANTALLA
             accion.append(None if propia else {"objeto": referido(parametro)})
         elif valor is not None:
             accion.append(_leido(valor.text or "", valor.get("Type") or "",
@@ -140,7 +143,7 @@ def leer(entrada_xml) -> list:
     return accion
 
 
-def referido(parametro) -> str:
+def referido(parametro: etree._Element) -> str:
     """Nombre del objeto del mismo documento al que apunta un parámetro enlazado por identificador (`#N`).
 
     `#0` es la raíz del documento: la propia pantalla. Sin enlace por identificador, texto vacío."""
@@ -155,7 +158,7 @@ def referido(parametro) -> str:
 
 
 # --------------------------------------------------------------------------- internos
-def _parametros(nombre: str, catalogo) -> tuple[tuple[str, str | None], ...]:
+def _parametros(nombre: str, catalogo: Mapping[str, tuple[str, ...]] | None) -> tuple[tuple[str, str | None], ...]:
     if nombre in VISTAS:
         return VISTAS[nombre]
     if nombre in NO_EN_BASIC:
@@ -163,7 +166,7 @@ def _parametros(nombre: str, catalogo) -> tuple[tuple[str, str | None], ...]:
                               f"pantalla (\"invalid name for a system function\") y deja el proyecto inservible en "
                               f"la sesión.")
     if catalogo and nombre in catalogo:
-        formas = COMPROBADAS.get(nombre, ())
+        formas: tuple[str | None, ...] = COMPROBADAS.get(nombre, ())
         if len(formas) != len(catalogo[nombre]):
             formas = (None,) * len(catalogo[nombre])
         return tuple(zip(catalogo[nombre], formas, strict=True))
@@ -175,7 +178,7 @@ def _parametros(nombre: str, catalogo) -> tuple[tuple[str, str | None], ...]:
                           f"Consulta tia_hmi con action='funciones'.")
 
 
-def _parametro(funcion: str, nombre: str, vista: str | None, valor, avisos: list[str]) -> etree._Element:
+def _parametro(funcion: str, nombre: str, vista: str | None, valor: Any, avisos: list[str]) -> etree._Element:
     nodo = etree.Element("Hmi.Event.FunctionListEntryParameter", ID="0", CompositionName="Parameters")
     atributos = etree.SubElement(nodo, "AttributeList")
     etree.SubElement(atributos, "Name").text = nombre
@@ -203,7 +206,7 @@ def _parametro(funcion: str, nombre: str, vista: str | None, valor, avisos: list
     return nodo
 
 
-def _forma(funcion: str, nombre: str, vista: str | None, valor) -> tuple[str, str]:
+def _forma(funcion: str, nombre: str, vista: str | None, valor: Any) -> tuple[str, str]:
     if isinstance(valor, dict):
         if "enlace" in valor:
             return ENLACE, str(valor["enlace"])
@@ -223,7 +226,7 @@ def _forma(funcion: str, nombre: str, vista: str | None, valor) -> tuple[str, st
     raise FuncionInvalida(f"{funcion}, parámetro '{nombre}': valor no válido ({valor!r}).")
 
 
-def _texto(valor) -> str:
+def _texto(valor: Any) -> str:
     if isinstance(valor, bool):
         return "true" if valor else "false"
     if isinstance(valor, float) and valor.is_integer():
@@ -231,7 +234,7 @@ def _texto(valor) -> str:
     return str(valor)
 
 
-def _leido(texto: str, tipo: str, vista: str | None):
+def _leido(texto: str, tipo: str, vista: str | None) -> int | float | dict[str, str]:
     """El argumento que, al generarlo otra vez, da el mismo valor con el mismo tipo."""
     try:
         if tipo == ENTERO:

@@ -16,6 +16,7 @@ Formato comprobado importando y compilando en TIA Portal V17 (scripts/banco_fup.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from ...errores import EntradaInvalida
 from .elementos import (
@@ -43,14 +44,14 @@ from .operandos import Contexto
 
 @dataclass(frozen=True)
 class _Termino:
-    origen: tuple            # ("op", texto) operando Bool | ("name", uid, pin) salida de una pieza
+    origen: tuple[Any, ...]            # ("op", texto) operando Bool | ("name", uid, pin) salida de una pieza
     negado: bool = False
 
 
 class _ConstructorRedFup(_ConstructorRed):
     def __init__(self, contexto: Contexto = _SIN_CONTEXTO, etiqueta: str = "") -> None:
         super().__init__(contexto, etiqueta)
-        self._salidas_usadas: dict[tuple, bool] = {}     # salida de caja -> ¿se usa negada?
+        self._salidas_usadas: dict[tuple[Any, ...], bool] = {}     # salida de caja -> ¿se usa negada?
 
     # ------------------------------------------------------------------ señales
     def _unir(self, termino: _Termino, uid: int, pin: str) -> None:
@@ -67,7 +68,7 @@ class _ConstructorRedFup(_ConstructorRed):
         if termino.negado and termino.origen[2] not in fuente.negados:
             fuente.negados.append(termino.origen[2])
 
-    def _concretar(self, senal: tuple) -> _Termino | None:
+    def _concretar(self, senal: tuple[Any, ...]) -> _Termino | None:
         """Un solo término para la señal: crea la caja AND si hay varios."""
         if senal is None:
             raise EntradaInvalida("Hay elementos después de una instrucción que cierra la red.")
@@ -79,11 +80,11 @@ class _ConstructorRedFup(_ConstructorRed):
             self._unir(termino, uid, f"in{indice}")
         return _Termino(("name", uid, "out"))
 
-    def _fijar(self, senal: tuple) -> tuple:
+    def _fijar(self, senal: tuple[Any, ...]) -> tuple[Any, ...]:
         termino = self._concretar(senal)
         return (termino,) if termino else ()
 
-    def _alimentar(self, senal: tuple, uid: int, pin: str) -> None:
+    def _alimentar(self, senal: tuple[Any, ...], uid: int, pin: str) -> None:
         termino = self._concretar(senal)
         if termino is not None:
             self._unir(termino, uid, pin)
@@ -93,30 +94,31 @@ class _ConstructorRedFup(_ConstructorRed):
             self._unir(_Termino(("op", "TRUE")), uid, pin)
 
     # ------------------------------------------------------------------ flujo
-    def _flujo(self, entrada: tuple, uid: int, pin_entrada: str | None, pin_salida: str | None):
+    def _flujo(self, entrada: tuple[Any, ...], uid: int, pin_entrada: str | None,
+               pin_salida: str | None) -> tuple[Any, ...] | None:
         salida = (_Termino(("name", uid, pin_salida)),) if pin_salida else None
         if pin_entrada == "pre":      # comparaciones y flancos no reciben flujo en FUP: se combinan con AND
-            return (*entrada, *salida)
+            return (*entrada, *(salida or ()))
         if pin_entrada:
             self._alimentar(entrada, uid, pin_entrada)
         return salida
 
-    def _flujo_bobina(self, entrada: tuple, uid: int) -> tuple:
+    def _flujo_bobina(self, entrada: tuple[Any, ...], uid: int) -> tuple[Any, ...]:
         fija = self._fijar(entrada)   # la misma señal alimenta a las asignaciones que sigan
         self._alimentar(fija, uid, "in")
         return fija
 
     # ------------------------------------------------------------------ elementos propios de FUP
-    def _contacto(self, c: Contacto, entrada: tuple) -> tuple:
+    def _contacto(self, c: Contacto, entrada: tuple[Any, ...]) -> tuple[Any, ...]:
         return (*entrada, _Termino(("op", c.operando), c.negado))
 
-    def _negacion(self, _: Negacion, entrada: tuple) -> tuple:
+    def _negacion(self, _: Negacion, entrada: tuple[Any, ...]) -> tuple[Any, ...]:
         termino = self._concretar(entrada)
         if termino is None:
             raise EntradaInvalida("`not` invierte la condición que lleva delante: no puede ir al inicio de la red.")
         return (_Termino(termino.origen, not termino.negado),)
 
-    def _paralelo(self, paralelo: Paralelo, entrada: tuple) -> tuple:
+    def _paralelo(self, paralelo: Paralelo, entrada: tuple[Any, ...]) -> tuple[Any, ...]:
         if any(_termina_en_salida(rama) for rama in paralelo.ramas):
             raise EntradaInvalida("Las ramas de un paralelo son condiciones: no pueden terminar en una asignación. "
                                   "Pon la asignación después, o usa `derivar` para varias salidas.")
@@ -128,20 +130,20 @@ class _ConstructorRedFup(_ConstructorRed):
         uid = self._nuevo_uid()
         self._pieza(uid, "O", f'<TemplateValue Name="Card" Type="Cardinality">{len(ramas)}</TemplateValue>')
         for indice, rama in enumerate(ramas, start=1):
-            termino = self._concretar(rama)
+            termino = self._concretar(rama) if rama is not None else None
             if termino is None:
                 raise EntradaInvalida("Una rama del paralelo no tiene ninguna condición.")
             self._unir(termino, uid, f"in{indice}")
         salida = _Termino(("name", uid, "out"))
         return (*entrada, salida) if puras else (salida,)
 
-    def _derivacion(self, derivacion: Derivacion, entrada: tuple) -> None:
+    def _derivacion(self, derivacion: Derivacion, entrada: tuple[Any, ...]) -> None:
         fija = self._fijar(entrada)
         for rama in derivacion.ramas:
             self.emitir(rama, fija)
 
 
-def _es_condicion(elemento) -> bool:
+def _es_condicion(elemento: object) -> bool:
     """¿Solo contactos y comparaciones? Entonces se puede evaluar sin la condición que lleva delante."""
     if isinstance(elemento, (Contacto, ContactoFlanco, Comparacion)):
         return True
@@ -154,7 +156,8 @@ def _es_condicion(elemento) -> bool:
     return False
 
 
-def flgnet_fup(logica, ns_flgnet: str = NS_FLGNET_V17, contexto: Contexto = _SIN_CONTEXTO, etiqueta: str = "") -> str:
+def flgnet_fup(logica: object, ns_flgnet: str = NS_FLGNET_V17, contexto: Contexto = _SIN_CONTEXTO,
+               etiqueta: str = "") -> str:
     """Solo el <FlgNet> de una red FUP."""
     constructor = _ConstructorRedFup(contexto, etiqueta)
     constructor.emitir(logica, ())

@@ -8,6 +8,7 @@ que la pantalla regenerada es idéntica cuando no lo es.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from lxml import etree
 
@@ -30,7 +31,7 @@ _MOVIMIENTOS = {"Hmi.Dynamic.HorizontalMovementAnimation": ("mover_x", "XPosEnd"
 
 @dataclass
 class Leida:
-    especificacion: dict
+    especificacion: dict[str, Any]
     es_plantilla: bool
     culturas: tuple[str, ...]
     sin_convertir: list[str] = field(default_factory=list)
@@ -43,7 +44,7 @@ def de_xml(xml: str | bytes) -> Leida:
                  and e.tag.removeprefix(_PREFIJO) in extraccion.RAICES), None)
     if raiz is None:
         raise ValueError("El XML no es una pantalla ni una plantilla HMI de SimaticML.")
-    clase = raiz.tag.removeprefix(_PREFIJO)
+    clase = str(raiz.tag).removeprefix(_PREFIJO)
     culturas = tuple(dict.fromkeys(c.text for c in raiz.iter("Culture") if c.text))
     leida = Leida({}, clase == "ScreenTemplate", culturas or generador.CULTURAS_POR_DEFECTO)
     leida.especificacion = _raiz(raiz, clase, leida.sin_convertir)
@@ -51,9 +52,9 @@ def de_xml(xml: str | bytes) -> Leida:
 
 
 # --------------------------------------------------------------------------- raíz
-def _raiz(raiz, clase: str, sin: list[str]) -> dict:
+def _raiz(raiz: etree._Element, clase: str, sin: list[str]) -> dict[str, Any]:
     atributos = _atributos(raiz)
-    spec: dict = {"nombre": atributos.get("Name", "")}
+    spec: dict[str, Any] = {"nombre": atributos.get("Name", "")}
     if clase == "Screen":
         spec["numero"] = int(atributos.get("Number") or 1)
     spec["fondo"] = atributos.get("BackColor", "0, 0, 0")
@@ -65,6 +66,8 @@ def _raiz(raiz, clase: str, sin: list[str]) -> dict:
         spec["enlaces"] = enlaces
     _diferencias(spec, atributos, generador.elemento_por_defecto(spec, clase), f"{clase} '{spec['nombre']}'", sin)
     lista = raiz.find("ObjectList")
+    if lista is None:
+        raise ValueError("La pantalla no trae lista de objetos (ObjectList).")
     if any(texto_de(t).strip() for t in lista.findall("MultilingualText//Text")):
         sin.append(f"{clase} '{spec['nombre']}': texto de ayuda de la pantalla")
     spec.update(_eventos(lista, clase))
@@ -74,7 +77,8 @@ def _raiz(raiz, clase: str, sin: list[str]) -> dict:
     spec["objetos"] = []
     for capa in lista.findall("Hmi.Screen.ScreenLayer"):
         indice = int(capa.findtext("AttributeList/Index") or 0)
-        for nodo in capa.find("ObjectList") if capa.find("ObjectList") is not None else []:
+        objetos = capa.find("ObjectList")
+        for nodo in objetos if objetos is not None else []:
             if isinstance(nodo.tag, str) and nodo.get("CompositionName") == "ScreenItems":
                 objeto = _objeto(nodo, sin)
                 if indice:
@@ -83,9 +87,9 @@ def _raiz(raiz, clase: str, sin: list[str]) -> dict:
     return spec
 
 
-def _tecla(nodo) -> dict:
+def _tecla(nodo: etree._Element) -> dict[str, Any]:
     atributos = _atributos(nodo)
-    spec: dict = {"tecla": atributos.get("ObjectName", "").removeprefix("Softkey_")}
+    spec: dict[str, Any] = {"tecla": atributos.get("ObjectName", "").removeprefix("Softkey_")}
     if atributos.get("GlobalAssignment") == "true":
         spec["global"] = True
     lista = nodo.find("ObjectList")
@@ -100,12 +104,12 @@ def _tecla(nodo) -> dict:
 
 
 # --------------------------------------------------------------------------- objetos
-def _objeto(nodo, sin: list[str]) -> dict:
-    clase = nodo.tag.removeprefix(_PREFIJO)
+def _objeto(nodo: etree._Element, sin: list[str]) -> dict[str, Any]:
+    clase = str(nodo.tag).removeprefix(_PREFIJO)
     atributos = _atributos(nodo)
     nombre = atributos.get("ObjectName", "")
     que = f"{clase} '{nombre}'"
-    spec: dict = {"tipo": _AMIGABLE.get(clase, clase), "nombre": nombre}
+    spec: dict[str, Any] = {"tipo": _AMIGABLE.get(clase, clase), "nombre": nombre}
     for clave, atributo in (_LINEA if clase == "Line" else _GEOMETRIA):
         if atributo in atributos:
             spec[clave] = int(atributos[atributo])
@@ -133,7 +137,7 @@ def _objeto(nodo, sin: list[str]) -> dict:
     return spec
 
 
-def _enlaces_con_clave(spec: dict, clase: str, enlaces: dict) -> None:
+def _enlaces_con_clave(spec: dict[str, Any], clase: str, enlaces: dict[str, str]) -> None:
     """Pasa a su clave en español los enlaces que la tienen (lista, imágenes) y los quita de `enlaces`."""
     lista = _LISTAS.get(clase)
     if lista in enlaces:
@@ -144,7 +148,7 @@ def _enlaces_con_clave(spec: dict, clase: str, enlaces: dict) -> None:
                 spec[clave] = enlaces.pop(enlace)
 
 
-def _por_defecto(spec: dict, que: str, sin: list[str]):
+def _por_defecto(spec: dict[str, Any], que: str, sin: list[str]) -> etree._Element | None:
     try:
         return generador.elemento_por_defecto(spec)
     except generador.EspecificacionHmiInvalida as e:     # p. ej. un campo E/S sin variable en la pantalla original
@@ -152,7 +156,8 @@ def _por_defecto(spec: dict, que: str, sin: list[str]):
         return None
 
 
-def _diferencias(spec: dict, reales: dict, generado, que: str, sin: list[str], clase: str = "") -> None:
+def _diferencias(spec: dict[str, Any], reales: dict[str, str], generado: etree._Element | None, que: str,
+                 sin: list[str], clase: str = "") -> None:
     """Deja en `spec` lo que hace falta para que el generador dé los mismos atributos que el objeto real."""
     if generado is None:
         return
@@ -172,7 +177,7 @@ def _diferencias(spec: dict, reales: dict, generado, que: str, sin: list[str], c
         sin.append(f"{que}: atributos que el prototipo no tiene ({', '.join(ajenos)})")
 
 
-def _textos(spec: dict, hijos: list, clase: str) -> None:
+def _textos(spec: dict[str, Any], hijos: list[Any], clase: str) -> None:
     otros = {}
     for nodo in hijos:
         if nodo.tag == "MultilingualText":
@@ -199,7 +204,7 @@ def _textos(spec: dict, hijos: list, clase: str) -> None:
         spec["textos"] = otros
 
 
-def _fuentes(spec: dict, hijos: list, clase: str) -> None:
+def _fuentes(spec: dict[str, Any], hijos: list[Any], clase: str) -> None:
     """`fuente` = la del texto; `fuentes` = las demás, solo si no son las que el generador pone por sí solo."""
     fuentes = [nodo for nodo in hijos if nodo.tag == "Hmi.Globalization.MultiLingualFont"]
     principal = generador.fuente_principal(fuentes)
@@ -211,7 +216,7 @@ def _fuentes(spec: dict, hijos: list, clase: str) -> None:
             spec.setdefault("fuentes", {})[nodo.get("CompositionName")] = fuente
 
 
-def _fuente_por_defecto(clase: str, composicion: str) -> dict:
+def _fuente_por_defecto(clase: str, composicion: str) -> dict[str, Any]:
     """La fuente `composicion` tal como la pone el generador si la especificación no dice nada."""
     if not extraccion.existe(clase):
         return {}
@@ -221,12 +226,12 @@ def _fuente_por_defecto(clase: str, composicion: str) -> dict:
     return {**_fuente(nodo), "familia": generador.FUENTE_POR_DEFECTO} if nodo is not None else {}
 
 
-def _fuente(nodo) -> dict:
+def _fuente(nodo: etree._Element | None) -> dict[str, Any]:
     item = next(iter(nodo.iter("Hmi.Globalization.FontItem")), None) if nodo is not None else None
     if item is None:
         return {}
     atributos = _atributos(item)
-    fuente = {"familia": atributos.get("FontFamily", generador.FUENTE_POR_DEFECTO)}
+    fuente: dict[str, Any] = {"familia": atributos.get("FontFamily", generador.FUENTE_POR_DEFECTO)}
     if atributos.get("FontSize"):
         fuente["tamano"] = int(float(atributos["FontSize"]))
     if "FontStyle" in atributos:
@@ -234,14 +239,14 @@ def _fuente(nodo) -> dict:
     return fuente
 
 
-def _propiedades(hijos: list) -> dict:
+def _propiedades(hijos: list[Any]) -> dict[str, Any]:
     return {nodo.findtext("AttributeList/Name"): nodo.findtext(".//LinkList/Tag/Name") or ""
             for nodo in hijos if nodo.tag == "Hmi.Screen.Property"}
 
 
-def _eventos(lista, clase: str) -> dict:
+def _eventos(lista: etree._Element, clase: str) -> dict[str, Any]:
     amigables = {evento: clave for clave, evento in generador.eventos_de(clase).items()}
-    spec: dict = {}
+    spec: dict[str, Any] = {}
     for nodo in lista.findall("Hmi.Event.Event"):
         nombre = nodo.findtext("AttributeList/Name") or ""
         acciones = [funciones.leer(entrada) for entrada in nodo.iter("Hmi.Event.FunctionListEntry")]
@@ -252,7 +257,7 @@ def _eventos(lista, clase: str) -> dict:
     return spec
 
 
-def _animaciones(spec: dict, hijos: list, que: str, sin: list[str]) -> None:
+def _animaciones(spec: dict[str, Any], hijos: list[Any], que: str, sin: list[str]) -> None:
     for nodo in hijos:
         if not nodo.tag.startswith("Hmi.Dynamic."):
             continue
@@ -284,17 +289,17 @@ def _animaciones(spec: dict, hijos: list, que: str, sin: list[str]) -> None:
 
 
 # --------------------------------------------------------------------------- internos
-def _atributos(nodo) -> dict[str, str]:
+def _atributos(nodo: etree._Element | None) -> dict[str, str]:
     lista = nodo.find("AttributeList") if nodo is not None else None
-    return {a.tag: (a.text or "") for a in lista} if lista is not None else {}
+    return {str(a.tag): (a.text or "") for a in lista} if lista is not None else {}
 
 
-def _enlaces(nodo) -> dict[str, str]:
+def _enlaces(nodo: etree._Element) -> dict[str, str]:
     lista = nodo.find("LinkList")
-    return {e.tag: e.findtext("Name") or "" for e in lista} if lista is not None else {}
+    return {str(e.tag): e.findtext("Name") or "" for e in lista} if lista is not None else {}
 
 
-def _numero(texto: str):
+def _numero(texto: str) -> int | float | str:
     try:
         return int(texto)
     except ValueError:

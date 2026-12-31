@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
-from ..simaticml.modelo import Acceso, BloqueLeido
+from ..simaticml.modelo import Acceso, BloqueLeido, RedLeida
 from .arbol_llamadas import arbol_texto
+from .organizar_tags import Tag
 
 _PREFIJO = re.compile(r"^([A-Za-z]{1,4})[_]")
 
@@ -34,7 +35,7 @@ def _porcentaje(parte: int, total: int) -> str:
     return f"{parte * 100 // total} %" if total else "-"
 
 
-def perfil(nombre_proyecto: str, bloques: list[BloqueLeido], tags: list, ejemplos: int = 3) -> str:
+def perfil(nombre_proyecto: str, bloques: list[BloqueLeido], tags: Sequence[Tag], ejemplos: int = 3) -> str:
     redes = [r for b in bloques for r in b.redes]
     # DB de instancia (repiten la interfaz de su FB) y OB (variables informativas de TIA) no son estilo propio
     miembros = [(seccion, m.nombre) for b in bloques if b.tipo not in ("InstanceDB", "OB")
@@ -84,7 +85,7 @@ def perfil(nombre_proyecto: str, bloques: list[BloqueLeido], tags: list, ejemplo
     return "\n".join(lineas) + "\n"
 
 
-def _redes_representativas(bloques: list[BloqueLeido], cantidad: int):
+def _redes_representativas(bloques: list[BloqueLeido], cantidad: int) -> list[tuple[BloqueLeido, RedLeida]]:
     candidatas = [(b, r) for b in bloques if b.lenguaje in ("LAD", "FBD") for r in b.redes
                   if r.sentencias and r.titulo]
     candidatas.sort(key=lambda br: -len(br[1].sentencias))

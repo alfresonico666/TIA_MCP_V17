@@ -8,6 +8,7 @@ el dibujante no conoce, como un marco punteado con su tipo.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TypeVar
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -16,6 +17,10 @@ from .lector import ObjetoHmi, PantallaHmi, leer_pantalla
 _FUENTES = Path(r"C:\Windows\Fonts")
 _CAJAS = ("Rectangle", "Button", "IOField", "SymbolicIOField", "DateTimeField", "TextField", "Switch")
 _GRIS = (150, 150, 150)
+Caja = tuple[float, float, float, float]
+Color = tuple[int, ...]
+Fuente = ImageFont.FreeTypeFont | ImageFont.ImageFont
+_D = TypeVar("_D", Color, None)
 
 
 def png_de_xml(xml: str | bytes, destino: Path, escala: int = 2, estado: int | None = None) -> Path:
@@ -78,7 +83,7 @@ def _dibujar_objeto(d: ImageDraw.ImageDraw, o: ObjetoHmi, k: int, estado: int | 
         _texto(d, caja, contenido, fuente, texto_color, centrado, derecha=c.get("HorizontalAlignment") == "Right")
 
 
-def _barra(d: ImageDraw.ImageDraw, o: ObjetoHmi, caja, k: int, estado: int | None) -> None:
+def _barra(d: ImageDraw.ImageDraw, o: ObjetoHmi, caja: Caja, k: int, estado: int | None) -> None:
     """Una barra llena al 60 % (o al valor de `estado`, entre su mínimo y su máximo)."""
     c = o.crudos
     d.rectangle(caja, fill=_rgb(c.get("BarBackColor"), (224, 224, 224)), outline=_rgb(c.get("BorderColor"), _GRIS))
@@ -95,7 +100,7 @@ def _barra(d: ImageDraw.ImageDraw, o: ObjetoHmi, caja, k: int, estado: int | Non
         d.rectangle((x0, y0, x0 + ancho, y1) if orientacion == "Right" else (x1 - ancho, y0, x1, y1), fill=color)
 
 
-def _marco(d: ImageDraw.ImageDraw, caja, k: int, rotulo: str, punteado: bool) -> None:
+def _marco(d: ImageDraw.ImageDraw, caja: Caja, k: int, rotulo: str, punteado: bool) -> None:
     x0, y0, x1, y1 = caja
     if punteado:
         paso = 6 * k
@@ -112,7 +117,7 @@ def _marco(d: ImageDraw.ImageDraw, caja, k: int, rotulo: str, punteado: bool) ->
     _texto(d, caja, rotulo, _fuente("8", k), _GRIS, centrado=True)
 
 
-def _colores(o: ObjetoHmi, estado: int | None) -> tuple[tuple, tuple]:
+def _colores(o: ObjetoHmi, estado: int | None) -> tuple[Color, Color]:
     fondo = _rgb(o.crudos.get("BackColor"), (200, 200, 200))
     texto = _rgb(o.crudos.get("ForeColor"), (0, 0, 0))
     if o.rangos:
@@ -135,7 +140,8 @@ def _texto_a_mostrar(o: ObjetoHmi) -> str:
     return o.texto.split(" / ")[0] if o.texto else ""
 
 
-def _texto(d, caja, contenido: str, fuente, color, centrado: bool, derecha: bool = False) -> None:
+def _texto(d: ImageDraw.ImageDraw, caja: Caja, contenido: str, fuente: Fuente, color: Color, centrado: bool,
+           derecha: bool = False) -> None:
     x0, y0, x1, y1 = caja
     lineas = contenido.split("\n")
     alturas = [d.textbbox((0, 0), linea or " ", font=fuente) for linea in lineas]
@@ -148,7 +154,7 @@ def _texto(d, caja, contenido: str, fuente, color, centrado: bool, derecha: bool
         y += (b[3] - b[1]) + 2
 
 
-def _fuente(descripcion: str, k: int):
+def _fuente(descripcion: str, k: int) -> Fuente:
     partes = descripcion.split()
     tamano = next((int(p) for p in partes if p.isdigit()), 13)
     negrita = "Bold" in descripcion
@@ -164,14 +170,14 @@ def medir_texto(contenido: str, descripcion_fuente: str) -> tuple[int, int]:
     """(ancho, alto) en píxeles del panel que ocupa un texto con esa fuente: para saber si cabe en su objeto."""
     lienzo = ImageDraw.Draw(Image.new("RGB", (1, 1)))
     fuente = _fuente(descripcion_fuente, 1)
-    ancho = alto = 0
+    ancho = alto = 0.0
     for linea in contenido.split("\n"):
         caja = lienzo.textbbox((0, 0), linea or " ", font=fuente)
         ancho, alto = max(ancho, caja[2] - caja[0]), alto + (caja[3] - caja[1]) + 2
     return int(ancho), int(alto)
 
 
-def _rgb(texto: str | None, por_defecto):
+def _rgb(texto: str | None, por_defecto: _D) -> Color | _D:
     try:
         partes = tuple(int(p) for p in str(texto).split(","))
         return partes if len(partes) == 3 else por_defecto
@@ -181,6 +187,6 @@ def _rgb(texto: str | None, por_defecto):
 
 def _decimal(texto: str | None, por_defecto: float) -> float:
     try:
-        return float(texto)
-    except (TypeError, ValueError):
+        return float(texto or "")
+    except ValueError:
         return por_defecto

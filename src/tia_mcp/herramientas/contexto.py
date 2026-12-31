@@ -8,10 +8,10 @@ from dataclasses import dataclass, field
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from .. import vigilancia
+from .. import formato, vigilancia
 from ..configuracion import Configuracion
-from ..errores import EntradaInvalida, ErrorTia
-from ..openness import vigilar
+from ..errores import EntradaInvalida, ErrorTia, TiaNoConectado
+from ..openness import proyecto, vigilar
 from ..openness.hilo_tia import EjecutorTia
 from ..openness.indice import IndicePrograma
 from ..openness.programacion import Programador
@@ -37,7 +37,8 @@ class Contexto:
     async def ejecutar(self, funcion: Callable[[], object], herramienta: str = "", accion: str = "") -> str:
         """Ejecuta `funcion` en el hilo de TIA y traduce cualquier fallo a un error legible para Claude.
 
-        Si la llamada cambia algo (pasó por `exigir_escritura`), queda anotada en la bitácora del proyecto.
+        Si la llamada cambia algo (pasó por `exigir_escritura`), queda anotada en la bitácora del proyecto. Si
+        falla porque TIA se cerró solo, el servidor inicia otro y reabre el proyecto antes de informar del fallo.
         """
         def vigilada() -> str:
             self._cambio = False
@@ -45,10 +46,15 @@ class Contexto:
                 texto = como_texto(funcion())
             except Exception as e:
                 self._anotar(herramienta, accion, f"ERROR: {e}")
+                reanudado = proyecto.reanudar(self.sesion)
+                if reanudado:
+                    raise ErrorTia(_fallo_con_tia_cerrado(e, reanudado)) from e
                 raise
             finally:
                 self.programador.sobrescribir_sin_leer = False      # el permiso vale para una sola llamada
             self._anotar(herramienta, accion, texto)
+            entera = self.config.dir_trabajo / "respuestas" / f"{herramienta}_{accion}.txt"
+            texto = formato.dentro_del_presupuesto(texto, self.config.presupuesto_respuesta, entera)
             aviso, self._aviso = self._aviso, None      # si la llamada falló, el aviso espera a la siguiente
             return f"{texto}\n\n{aviso}" if aviso else texto
 
@@ -76,10 +82,18 @@ class Contexto:
         if not self._cambio:
             return
         try:
-            proyecto = ruta_proyecto(self.sesion.proyecto)
+            ruta = ruta_proyecto(self.sesion.proyecto)
         except Exception:               # sin conexión o sin proyecto abierto: no hay bitácora donde anotar
             return
-        vigilancia.anotar(proyecto, f"{herramienta} {accion} | {resultado}")
+        vigilancia.anotar(ruta, f"{herramienta} {accion} | {resultado}")
+
+
+def _fallo_con_tia_cerrado(error: Exception, reanudado: str) -> str:
+    """El fallo de la llamada y lo que hizo el servidor al ver que TIA se había cerrado."""
+    if isinstance(error, TiaNoConectado):       # TIA se cerró antes de esta llamada: no llegó a hacer nada
+        return f"{reanudado} Repite la llamada."
+    causa = str(error) if isinstance(error, ErrorTia) else proyecto.detalle_error(error)
+    return f"{causa}\n\n{reanudado}"
 
 
 def como_texto(resultado: object) -> str:

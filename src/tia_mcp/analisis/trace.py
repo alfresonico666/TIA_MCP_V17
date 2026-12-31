@@ -12,6 +12,7 @@ import statistics
 from dataclasses import dataclass, fields
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from ..errores import EntradaInvalida
 
@@ -22,6 +23,7 @@ MAX_BYTES = 50 * 1024 * 1024
 _CODIFICACIONES = ("utf-8-sig", "utf-16", "cp1252")
 _UNIDAD = re.compile(r"[\[(]\s*(ns|us|µs|ms|s)\s*[\])]")
 _HORA = re.compile(r"(\d{1,2}):(\d{2}):(\d{2}(?:[.,]\d+)?)$")
+Puntos = list[tuple[float, float]]
 
 
 @dataclass(frozen=True)
@@ -35,7 +37,7 @@ class Opciones:
     periodo: float | None = None        # segundos entre muestras, si el archivo no trae tiempo
 
     @classmethod
-    def desde_json(cls, datos: dict | None) -> Opciones:
+    def desde_json(cls, datos: dict[str, Any] | None) -> Opciones:
         datos = dict(datos or {})
         validas = {f.name for f in fields(cls)}
         sobran = sorted(set(datos) - validas)
@@ -193,7 +195,8 @@ def escalon(m: Medicion, medida: str, consigna: str | None = None, salida: str |
     """Respuesta de `medida` a un escalón de la consigna (lazo cerrado) o de la salida (regulador en manual)."""
     u = m.unidad_tiempo
     nombre, puntos = m.serie(medida)
-    origen = m.serie(consigna or salida)[1] if (consigna or salida) else None
+    nombre_origen = consigna or salida
+    origen = m.serie(nombre_origen)[1] if nombre_origen else None
     t0 = _inicio_escalon(origen) if origen else puntos[0][0]
     antes = [v for t, v in puntos if t <= t0] or [puntos[0][1]]
     inicial = statistics.fmean(antes[-max(1, len(antes) // 2):])
@@ -225,10 +228,10 @@ def escalon(m: Medicion, medida: str, consigna: str | None = None, salida: str |
         lineas.append(f"  tiempo de establecimiento (±{_n(banda_pct)} % del cambio): "
                       f"{_n((fuera[-1] if fuera else t0) - t0)} {u} desde el escalón")
     lineas.extend(_oscilacion(despues, final, banda, u))
-    if consigna:
+    if consigna and origen:
         final_consigna = statistics.fmean([v for _, v in origen[-max(3, len(origen) // 10):]])
         lineas.append(f"  error al final (consigna − medida): {_n(final_consigna - final)}")
-    if salida and not consigna:
+    if salida and not consigna and origen:
         lineas.extend(_modelo(origen, t0, cambio, t28, t63, u))
     return lineas
 
@@ -252,7 +255,7 @@ def _es_binaria(puntos: list[tuple[float, float]]) -> bool:
     return all(v in (0.0, 1.0) for _, v in puntos)
 
 
-def _resumen_binaria(puntos, u: str) -> list[str]:
+def _resumen_binaria(puntos: Puntos, u: str) -> list[str]:
     subidas, bajadas = _flancos(puntos, "subida"), _flancos(puntos, "bajada")
     en_uno = [b - s for s in subidas for b in [next((x for x in bajadas if x > s), None)] if b is not None]
     en_cero = [s - b for b in bajadas for s in [next((x for x in subidas if x > b), None)] if s is not None]
@@ -268,7 +271,7 @@ def _resumen_binaria(puntos, u: str) -> list[str]:
     return lineas
 
 
-def _resumen_analogica(puntos, u: str) -> list[str]:
+def _resumen_analogica(puntos: Puntos, u: str) -> list[str]:
     valores = [v for _, v in puntos]
     i_min, i_max = valores.index(min(valores)), valores.index(max(valores))
     return [f"  mínimo {_n(valores[i_min])} (t={_n(puntos[i_min][0])} {u}), máximo {_n(valores[i_max])} "
@@ -284,7 +287,7 @@ def _inicio_escalon(origen: list[tuple[float, float]]) -> float:
     return next((t for t, v in origen if abs(v - valores[0]) > 0.01 * recorrido), origen[0][0])
 
 
-def _oscilacion(despues, final: float, banda: float, u: str) -> list[str]:
+def _oscilacion(despues: Puntos, final: float, banda: float, u: str) -> list[str]:
     """Ciclos completos alrededor del valor final cuya amplitud sale de la banda (lo demás es ruido)."""
     cruces = [t1 for (_, v0), (t1, v1) in itertools.pairwise(despues) if v0 < final <= v1]
     ciclos = [(b - a, max(abs(v - final) for t, v in despues if a <= t < b)) for a, b in itertools.pairwise(cruces)]
@@ -301,7 +304,7 @@ def _oscilacion(despues, final: float, banda: float, u: str) -> list[str]:
             f"  amplitud del primer ciclo {_n(primera)} y del último {_n(ultima)}: {tendencia}"]
 
 
-def _modelo(salida, t0: float, cambio_medida: float, t28: float | None, t63: float | None, u: str) -> list[str]:
+def _modelo(salida: Puntos, t0: float, cambio_medida: float, t28: float | None, t63: float | None, u: str) -> list[str]:
     """Primer orden con tiempo muerto por el método de dos puntos (28,3 % y 63,2 %)."""
     antes = [v for t, v in salida if t <= t0] or [salida[0][1]]
     cambio_salida = statistics.fmean([v for _, v in salida[-max(3, len(salida) // 10):]]) - antes[0]
@@ -351,7 +354,8 @@ def _nombres(fila: list[str], cantidad: int) -> list[str]:
     return nombres
 
 
-def _eje_tiempo(columnas, datos, nombres: list[str], op: Opciones):
+def _eje_tiempo(columnas: dict[str, list[float | None]], datos: list[list[str]], nombres: list[str],
+                op: Opciones) -> tuple[str | None, list[float | None], str]:
     """(columna de tiempo, tiempos, unidad). Sin columna ni periodo, el tiempo es el número de muestra."""
     sin_columna = (op.columna_tiempo or "").strip().lower() == "ninguna"
     columna = None if sin_columna else (op.columna_tiempo or _columna_tiempo(nombres))

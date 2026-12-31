@@ -24,6 +24,9 @@ Leyenda: ✅ disponible y probado en TIA real · ⏳ implementado, falta su prue
 | **Bitácora** por proyecto (`bitacora`): fecha, herramienta, acción y resultado de cada cambio hecho con el servidor, también los que fallaron | ✅ | Archivo `_mcp\<Proyecto>\bitacora.txt`. `tia_sesion estado` dice dónde está y cuál es el respaldo de la sesión. Las lecturas no se anotan |
 | No **desconectar** (cerrando el TIA que inició el servidor) con cambios sin guardar | ✅ | Pide guardar, o cerrar el proyecto para descartarlos |
 | No cambiar ni cerrar un proyecto abierto en **el TIA del usuario** que tenga cambios suyos sin guardar | ⏳ | Solo cuando el servidor se conectó a un TIA que no inició él |
+| **Reconexión sola** (v17): si el TIA que inició el servidor se cierra solo o deja de responder (un rechazo de importación HMI lo provoca), la llamada que lo descubre falla diciéndolo, y el servidor ya inició otro TIA igual y reabrió el proyecto como quedó en su último guardado | ⏳ | No hace falta conectar ni abrir de nuevo. Queda en la bitácora. Si el proceso sigue abierto sin responder y era un TIA sin ventana, se termina por su PID; uno con ventana no se toca y se avisa. El TIA del usuario nunca se reinicia: se pide conectar de nuevo |
+| `cerrar` y `desconectar` **no fallan si TIA ya no está** (v17) | ⏳ | Responden que ya se había cerrado, sin iniciar otro TIA. `cerrar` con `guardar_cambios` sí avisa de que ya no se pudo guardar |
+| **Presupuesto de tamaño por respuesta** (v17): una respuesta de más de 40 000 caracteres (unas 10 000 fichas) llega recortada en un salto de línea y dice en qué archivo quedó entera | ✅ | Vale para todas las herramientas; no depende de TIA. El archivo está en la carpeta de trabajo del servidor (`respuestas\<herramienta>_<acción>.txt`). `TIA_MCP_PRESUPUESTO_RESPUESTA` lo cambia (0 = sin tope). Las ayudas fijas más largas ocupan 12 500 caracteres |
 | Bloqueo si TIA tiene abierto un proyecto que no es copia | ✅ | Regla de seguridad |
 | Proyectos V13–V16 (actualizar a V17) | ❌ | El equipo solo usa V17 |
 
@@ -287,6 +290,7 @@ en TIA; 40 de 40 exportaciones reales sin TIA). Tiene además sus pruebas autom�
 | `vista_previa` con `estado`: colores y visibilidad como con las variables en 0 o 1 | ✅ | |
 | `juego_base` y `bloque_equipo` (motor, válvula, analógica, PID) | ✅ | Rejillas de 480×272 y 800×480. Las pantallas generadas se importan y compilan |
 | No pisar pantallas, plantillas, tablas ni listas que ya estaban sin leerlas (`sobrescribir`) | ✅ | |
+| **Guardar antes de cada importación HMI** (v17): un rechazo puede cerrar TIA y llevarse lo que no estaba guardado | ⏳ | Solo en el TIA que inició el servidor y solo si hay cambios pendientes; en el TIA del usuario no se guarda nada por él. Queda en la bitácora. Con la reconexión sola, tras un rechazo que cierra TIA el proyecto vuelve como estaba justo antes de esa importación |
 | `tia_hmi_proyecto desde_libreria`: panel, grupo PLC + panel, pantalla, plantilla o tabla desde una copia maestra | ✅ | Comprobado con la librería del proyecto: una pantalla, y el **panel entero**, que llega con sus pantallas, variables, conexión HMI y pantalla inicial; le falta solo la subred (`conectar_plc`) y compila con 0 errores. Falta con el usuario: la librería base global hacia un proyecto nuevo y el grupo PLC + panel |
 | Idiomas del proyecto, exportar e importar textos para traducir | ✅ | |
 | `importar_imagen` a los gráficos del proyecto | ✅ | Con una plantilla neutra incluida en el servidor: ya no hace falta que el proyecto tenga antes una imagen. Las pantallas con las imágenes importadas compilan |
@@ -311,6 +315,9 @@ en TIA; 40 de 40 exportaciones reales sin TIA). Tiene además sus pruebas autom�
 - ✅ **Red de seguridad de cada sesión** (v12): el proyecto se archiva antes del primer cambio, cada cambio queda en
   la bitácora y lo que ya estaba no se pisa sin leerlo. El servidor solo borra archivos suyos: sus temporales y
   los respaldos automáticos que pasan de 10.
+- ✅ **El TIA del usuario no se toca** (v17): el servidor no lo cierra, no termina su proceso ni guarda en él por su
+  cuenta. Solo en el TIA que él mismo inició guarda antes de una importación HMI y, si es un TIA sin ventana que
+  dejó de responder, termina su proceso (comprobando que ese PID sigue siendo un TIA Portal) para poder reabrir.
 - ✅ Las **contraseñas del CPU no pasan por el servidor**: solo puede dejar un CPU sin protección, y solo por decisión
   del usuario. Poner o cambiar una contraseña se hace en TIA.
 - ✅ Los atributos de hardware que se pueden cambiar son una **lista cerrada** de los comprobados en TIA real.
@@ -380,18 +387,42 @@ HMI
   `TraceUserChange`.
 - Polígono, polilínea, deslizador y librería de símbolos: probarlos en un panel real antes de ofrecerlos.
 - CSV de recetas (falta una exportación real).
-- Guardar el proyecto solo antes de una importación HMI arriesgada: un rechazo puede cerrar TIA y se pierde lo que
-  no estaba guardado.
 - Librería base del usuario (panel con conexión, pantalla inicial, clases de aviso, usuarios) y muestrario;
   comprobar el panel y el grupo PLC + panel llevados a un proyecto nuevo, y un KTP400 con conexión.
 
 PLC y proyecto
 - Comprobar en TIA los saltos `saltar_lista` y `saltar_segun` en FUP.
 - Eje de posicionamiento: elegir el generador de pulsos por parámetros para que el eje compile sin pasos manuales.
-- Sesión: reconectar sola cuando TIA se cierra, y `cerrar` / `desconectar` que no fallen si TIA ya no está.
 - Constantes de usuario: crearlas y editarlas.
 - Librería global propia del equipo (crearla, publicar versiones, actualizar proyectos).
 - Plantillas propias de bloques KOP a partir de proyectos aprendidos.
+
+## 15. Calidad interna (v17)
+
+Las reglas de `CLAUDE.md` que antes dependían de acordarse ahora las comprueba una herramienta en cada cambio.
+
+| Comprobación | Estado | Cómo se ejecuta |
+|---|---|---|
+| **Tipos estrictos** (`mypy --strict`) en las capas de Python puro (`simaticml`, `analisis`, `scl`, `catalogo`) y en los módulos de la raíz | ✅ 0 avisos (eran 381) | `.venv\Scripts\python -m mypy`. `openness`, `herramientas` y `campo` quedan exentas en `pyproject.toml`: hablan con .NET, con el SDK de MCP o con la red, y pythonnet entrega objetos sin tipo (399 avisos si se les aplicara) |
+| **Regla 1** como contrato: solo `openness` importa .NET (`clr`, `System`, `Siemens`, `pythonnet`) | ✅ | `import-linter`, dentro de `pytest` (`tests/test_arquitectura.py`); otra prueba comprueba que el grafo sí ve esas importaciones |
+| **Capas** como contrato: `servidor` → `herramientas` → `openness` → `analisis`, `scl`, `campo` → `simaticml`, `catalogo` → `vigilancia`, `seguridad`, `formato`, `configuracion` → `errores`; nadie importa hacia arriba | ✅ | Igual |
+| **Regla 2** como contrato: `herramientas` no usa por su cuenta `lxml`, `PIL`, `openpyxl` ni `pnio_dcp` (la lógica vive en las capas de abajo) | ✅ | Igual |
+| `CLAUDE.md` del repo: de 27,1 KB a 4,9 KB | ✅ | Las notas de Openness pasaron a `docs\NOTAS_OPENNESS.md` (por tema, se buscan con Grep) y los bancos a `docs\BANCOS.md`: cada sesión que toca el repo carga 22 KB menos |
+
+Métricas base (2026-12-31), para comparar en las versiones siguientes:
+
+| Métrica | Valor |
+|---|---|
+| Código del servidor | 96 archivos, 15 561 líneas: `simaticml` 6 440, `openness` 4 107, `herramientas` 1 802, `analisis` 1 236, `catalogo` 899, raíz 541, `campo` 356, `scl` 180 |
+| Pruebas sin TIA | 315 en 23 archivos (3 666 líneas), 5 s |
+| Bancos contra TIA real | 14 guiones (2 879 líneas) |
+| `ruff` (E, F, W, I, B, UP, SIM, PL, N, RUF) | 0 avisos en `src`, `tests` y `scripts`; 30 excepciones `noqa` en el código |
+| `mypy` estricto | 0 avisos en 58 archivos; 38 exentos (399 avisos si se les aplicara); ningún `type: ignore` |
+| Funciones de complejidad mayor que 15 | 8 |
+| Funciones de más de 100 líneas | 4, las cuatro en `herramientas` (registran una herramienta con su ayuda) |
+| Archivos de más de 1 000 líneas | 1 (`simaticml/hmi/generador.py`, 1 003) |
+| Lo que carga cada sesión | 19 herramientas: 45 110 caracteres entre descripciones y esquemas, más 3 561 de instrucciones |
+| Respuestas fijas más largas | `tia_instrucciones listar` 12 447 caracteres, `ayuda_kop` 10 516, `tia_hmi ayuda` 5 256 (presupuesto: 40 000) |
 
 ## Historial de versiones
 
@@ -413,6 +444,7 @@ PLC y proyecto
 | v14_VerificadoEnTia | Todo lo de v8 a v13 ejecutado contra TIA Portal V17 con bancos por herramientas (`scripts/tanda.py` los encadena; nuevo `scripts/banco_hmi.py`) y corregido lo que falló. Tablas de observación con el formato que acepta TIA, y sin recorrer las inconsistentes (cerraba TIA). HMI: funciones de sistema marcadas como comprobadas, inexistentes en un panel Basic o no válidas en un botón; el botón que abre su propia pantalla ya no sale como error en la revisión; campo de E/S sin eventos; una variable de cada tipo (los reales con su codificación; Time, Char y String como los guarda el panel); importar imagen; panel entero desde una copia maestra y `conectar_plc` a la subred que ya tiene el PLC. Errores de TIA con su causa completa. Al desconectar un TIA con ventana se avisa de que sigue abierto. Pruebas automáticas propias del HMI (`tests/test_hmi_completo.py`). `tia_dcp`: acción nueva `asignar_ip` (IP, máscara y router a un equipo real que no sea un CPU, como un panel nuevo; simulación por defecto y las mismas protecciones que el nombre); buscar, dar el nombre y dar la IP probados con un S7-1211C y un KTP400 Basic reales |
 | v15_PaletaKopYOnline | KOP: 29 cajas nuevas (comparación de tipos y de punteros, Variant, serializar, GATHER / SCATTER, límites de arreglo, FieldRead / FieldWrite, control del programa y tiempo de ejecución) y los saltos múltiples `JMP_LIST` y `SWITCH`. Con ellas se generan las 128 instrucciones básicas de S7-1200 que existen en KOP, todas importadas y compiladas en TIA V17 (99 cajas y 32 casos de elementos). El lector KOP entiende los saltos nuevos. `tia_online` probado con un S7-1211C real y el usuario en línea: estado en línea y sin conexión, comparación sin diferencias y captura de su ventana, que ya sale completa con la pantalla de Windows escalada |
 | v16_HmiObjetosYFunciones | HMI para paneles Basic: objetos nuevos (elipse, interruptor en sus tres modos, campo gráfico con lista o de dos estados, visor de usuarios), `crear_lista_graficos`, funciones de sistema que apuntan a un objeto de la misma pantalla (`{"objeto": "Nombre"}`), las funciones que solo valen en una tecla de función o al abrir la pantalla con su aviso de dónde van, variables Date, Time_Of_Day y WChar y elementos de arreglo, `importar_imagen` sin imagen previa en el proyecto, varias fuentes por objeto (`fuentes`), lectura de listas de gráficos y su comprobación en la revisión de diseño. Comprobado uno a uno qué visores no deja crear Openness V17 en un panel Basic. Banco HMI en TIA V17: 111 de 111 pasos, 0 errores y 0 advertencias |
+| v17_CalidadInterna | Calidad interna (sección 15): tipos estrictos en las capas de Python puro (de 381 avisos a 0), las reglas 1 y 2 de arquitectura convertidas en contratos que pasan con las pruebas, métricas base y `CLAUDE.md` de 27 KB a 4,9 KB (notas a `docs\`). Robustez: presupuesto de tamaño por respuesta, reconexión sola cuando TIA se cierra, `cerrar` y `desconectar` que no fallan si TIA ya no está, y guardar antes de cada importación HMI. Al anotar los tipos aparecieron casos sin tratar que ahora dan un mensaje claro (pantalla sin lista de objetos, rama de un paralelo que cierra el escalón, prototipo HMI incompleto) |
 
 ## Pendiente de prueba en TIA real
 
@@ -434,3 +466,10 @@ Lo que sigue marcado con ⏳ está implementado y pasa las pruebas automáticas,
 | v15 | `saltar_lista` (JMP_LIST) y `saltar_segun` (SWITCH) en FUP | Un caso en `scripts\banco_fup.py` |
 | v16 | Interruptor, campo gráfico, elipse, visor de usuarios y funciones de tecla **cargados en un panel real** (en TIA importan y compilan; falta verlos funcionar); polígono, polilínea, deslizador y librería de símbolos en un panel real | El usuario carga una pantalla de prueba en su KTP y dice lo que ve |
 | v13 | Excel de avisos en el editor de TIA; captura del simulador del panel; librería base global llevada a un proyecto nuevo (panel y grupo PLC + panel); un tipo de objeto nuevo con `aprender_objetos` | Con el usuario: exporta una vez el Excel de avisos, arranca el simulador y prepara la librería base y el muestrario |
+
+Para la **tanda final** de pruebas contra TIA real (no necesitan al usuario; los pasos ya están en los bancos):
+
+| Versión | Qué falta probar | Cómo |
+|---|---|---|
+| v17 | Reconexión sola: el servidor inicia otro TIA y reabre el proyecto sin que el anterior lo tenga tomado; `cerrar` y `desconectar` con TIA ya cerrado | `scripts\tanda.py robustez` (el banco termina su propio TIA por su PID) |
+| v17 | Guardar antes de cada importación HMI; y la reconexión tras un rechazo que cierra TIA | `scripts\tanda.py "hmi --base <carpeta>"` |

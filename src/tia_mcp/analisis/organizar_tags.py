@@ -7,9 +7,10 @@ Este módulo solo calcula el plan; aplicarlo (mover tags) lo hace `openness.tags
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from fnmatch import fnmatch
-from typing import Protocol
+from typing import Any, Protocol
 
 from ..errores import EntradaInvalida
 
@@ -34,7 +35,7 @@ class ReglaCategoria:
 
     def coincide(self, tag: Tag) -> bool:
         nombre, comentario = tag.nombre.lower(), (tag.comentario or "").lower()
-        criterios = [
+        criterios: list[tuple[tuple[str, ...], Callable[[], bool]]] = [
             (self.prefijos, lambda: any(nombre.startswith(p.lower()) for p in self.prefijos)),
             (self.contiene, lambda: any(c.lower() in nombre for c in self.contiene)),
             (self.comentario, lambda: any(c.lower() in comentario for c in self.comentario)),
@@ -47,7 +48,7 @@ class ReglaCategoria:
         return all(evaluados) if self.todas else any(evaluados)
 
     @classmethod
-    def desde_dict(cls, datos: dict) -> ReglaCategoria:
+    def desde_dict(cls, datos: dict[str, Any]) -> ReglaCategoria:
         if not datos.get("tabla"):
             raise EntradaInvalida(f"Cada regla necesita 'tabla': {datos}")
         claves = ("prefijos", "contiene", "comentario", "direcciones", "tipos")

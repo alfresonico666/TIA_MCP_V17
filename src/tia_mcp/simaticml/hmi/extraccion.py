@@ -73,7 +73,7 @@ def de_pantalla(xml: str | bytes) -> dict[str, etree._Element]:
     return hallados
 
 
-def neutralizar(objeto) -> etree._Element:
+def neutralizar(objeto: etree._Element) -> etree._Element:
     neutro = copy.deepcopy(objeto)
     neutro.tail = None
     atributos = neutro.find("AttributeList")
@@ -86,7 +86,7 @@ def neutralizar(objeto) -> etree._Element:
     lista = neutro.find("ObjectList")
     if lista is not None:
         for hijo in list(lista):
-            if hijo.tag in _QUITAR or hijo.tag.startswith("Hmi.Dynamic."):
+            if isinstance(hijo.tag, str) and (hijo.tag in _QUITAR or hijo.tag.startswith("Hmi.Dynamic.")):
                 lista.remove(hijo)
         _vaciar_textos(lista)
         _un_item_por_texto(lista)
@@ -95,7 +95,7 @@ def neutralizar(objeto) -> etree._Element:
     return neutro
 
 
-def esqueleto(raiz) -> etree._Element:
+def esqueleto(raiz: etree._Element) -> etree._Element:
     """La pantalla o plantilla sin objetos, teclas ni eventos: solo sus atributos y una capa vacía."""
     base = copy.deepcopy(raiz)
     base.tail = None
@@ -104,6 +104,8 @@ def esqueleto(raiz) -> etree._Element:
     if enlaces is not None:
         base.remove(enlaces)
     lista = base.find("ObjectList")
+    if lista is None:
+        raise ValueError("La pantalla no trae lista de objetos (ObjectList).")
     capas = 0
     for hijo in list(lista):
         if hijo.tag == "Hmi.Screen.ScreenLayer":
@@ -137,26 +139,27 @@ def guardar(prototipos: dict[str, etree._Element], carpeta: Path, solo_nuevos: b
 
 
 # --------------------------------------------------------------------------- internos
-def _tiene_objetos_dentro(elemento) -> bool:
+def _tiene_objetos_dentro(elemento: etree._Element) -> bool:
     return any(isinstance(h.tag, str) and h.get("CompositionName") == "ScreenItems" for h in elemento.iterdescendants())
 
 
-def _poner(atributos, nombre: str, valor: str) -> None:
+def _poner(atributos: etree._Element | None, nombre: str, valor: str) -> None:
     nodo = atributos.find(nombre) if atributos is not None else None
     if nodo is not None:
         nodo.text = valor
 
 
-def _vaciar_textos(elemento) -> None:
+def _vaciar_textos(elemento: etree._Element) -> None:
     for texto in elemento.iter("Text"):
         for hijo in list(texto):
             texto.remove(hijo)
         texto.text = None
 
 
-def _un_item_por_texto(lista) -> None:
+def _un_item_por_texto(lista: etree._Element) -> None:
     """Un solo idioma por texto y por fuente: el generador los repite para los idiomas del proyecto destino."""
     for contenedor in lista.iter("MultilingualText", "Hmi.Globalization.MultiLingualFont"):
         items = contenedor.find("ObjectList")
-        for sobrante in list(items)[1:] if items is not None else []:
-            items.remove(sobrante)
+        if items is not None:
+            for sobrante in list(items)[1:]:
+                items.remove(sobrante)

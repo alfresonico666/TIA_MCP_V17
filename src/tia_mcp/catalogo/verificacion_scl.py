@@ -15,10 +15,11 @@ TEXTO = {"ok": "llamada verificada: compila en TIA V17", "falla": "la llamada ge
 
 
 @lru_cache(maxsize=1)
-def _datos() -> dict:
+def _datos() -> dict[str, dict[str, str]]:
     if not RUTA.exists():
         return {}
-    return json.loads(RUTA.read_text(encoding="utf-8")).get("instrucciones", {})
+    instrucciones: dict[str, dict[str, str]] = json.loads(RUTA.read_text(encoding="utf-8")).get("instrucciones", {})
+    return instrucciones
 
 
 def estado(nombre: str) -> str:

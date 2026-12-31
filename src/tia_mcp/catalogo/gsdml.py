@@ -143,13 +143,13 @@ def _leer(ruta: str, _modificado: float) -> Gsdml | None:
     modulos = {m.get("ID", ""): m for m in raiz.iterfind(".//{*}ModuleList/{*}ModuleItem")}
     submodulos = {s.get("ID", ""): s for s in raiz.iterfind(".//{*}SubmoduleList/{*}SubmoduleItem")}
 
-    def nombre_y_referencia(elemento) -> tuple[str, str]:
+    def nombre_y_referencia(elemento: etree._Element) -> tuple[str, str]:
         nombre = elemento.find("{*}ModuleInfo/{*}Name")
         referencia = elemento.find("{*}ModuleInfo/{*}OrderNumber")
         return (textos.get(nombre.get("TextId", ""), "") if nombre is not None else "",
                 referencia.get("Value", "") if referencia is not None else "")
 
-    def enchufables(elemento) -> tuple[Submodulo, ...]:
+    def enchufables(elemento: etree._Element) -> tuple[Submodulo, ...]:
         lista = []
         for cita in elemento.iterfind("{*}UseableSubmodules/{*}SubmoduleItemRef"):
             destino = submodulos.get(cita.get("SubmoduleItemTarget", ""))

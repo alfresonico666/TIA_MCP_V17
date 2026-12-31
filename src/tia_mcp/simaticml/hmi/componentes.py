@@ -11,6 +11,7 @@ exportaciones reales de TIA V17.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 PALETA = {
     "fondo": "224, 224, 224", "tarjeta": "240, 240, 240", "borde": "176, 176, 176", "texto": "32, 32, 32",
@@ -68,8 +69,8 @@ def rejilla(ancho: int, alto: int) -> Rejilla:
 
 
 # --------------------------------------------------------------------------- juego base de pantallas
-def juego_base(pantallas: list[dict], ancho: int = 480, alto: int = 272, variable_falla: str | None = None,
-               paleta: dict | None = None) -> list[dict]:
+def juego_base(pantallas: list[dict[str, Any]], ancho: int = 480, alto: int = 272, variable_falla: str | None = None,
+               paleta: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """Una especificación por pantalla, todas con la misma cabecera (título, aviso de falla, fecha y hora) y la
     misma barra lateral; el botón de la pantalla activa cambia de color y de borde.
 
@@ -127,7 +128,8 @@ def juego_base(pantallas: list[dict], ancho: int = 480, alto: int = 272, variabl
 # --------------------------------------------------------------------------- bloques de equipo
 def bloque(equipo: str, nombre: str, x: int, y: int, variables: dict[str, str], ancho: int | None = None,
            titulo: str | None = None, unidad: str = "", formato: str = "999.9", minimo: float | None = None,
-           maximo: float | None = None, panel: tuple[int, int] = (480, 272), paleta: dict | None = None) -> list[dict]:
+           maximo: float | None = None, panel: tuple[int, int] = (480, 272),
+           paleta: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """Objetos de un equipo, con (x, y) como esquina superior izquierda de su tarjeta.
 
     `equipo`: motor | valvula | analogica | pid. `variables`: {papel: variable HMI}; los papeles de cada equipo
@@ -180,13 +182,13 @@ class _Bloque:
     """Va apilando filas dentro de la tarjeta; al cerrar, la tarjeta toma el alto que resultó."""
     MARGEN = 8
 
-    def __init__(self, nombre: str, x: int, y: int, ancho: int, r: Rejilla, color: dict) -> None:
+    def __init__(self, nombre: str, x: int, y: int, ancho: int, r: Rejilla, color: dict[str, Any]) -> None:
         self.nombre, self.x, self.y, self.ancho, self.r, self.color = nombre, x, y, ancho, r, color
-        self.objetos: list[dict] = []
+        self.objetos: list[dict[str, Any]] = []
         self.cursor = y + self.MARGEN
         self.util = ancho - 2 * self.MARGEN
 
-    def _nuevo(self, sufijo: str, tipo: str, **claves) -> dict:
+    def _nuevo(self, sufijo: str, tipo: str, **claves: Any) -> dict[str, Any]:
         objeto = {"tipo": tipo, "nombre": f"{self.nombre}_{sufijo}", **claves}
         self.objetos.append(objeto)
         return objeto
@@ -250,7 +252,7 @@ class _Bloque:
                     minimo=minimo, maximo=maximo)
         self.cursor += 28
 
-    def mandos(self, *ordenes: tuple) -> None:
+    def mandos(self, *ordenes: tuple[Any, ...]) -> None:
         """Pulsadores momentáneos (texto, variable de orden[, variable de estado]), del mismo ancho y separados
         12 px. Con variable de estado, el botón se pinta de "en marcha" cuando el PLC lo confirma."""
         separacion = 12
@@ -273,6 +275,6 @@ class _Bloque:
         self.objetos[0]["alto"] = self.cursor + self.MARGEN - 4 - self.y
 
 
-def alto_de(objetos: list[dict]) -> int:
+def alto_de(objetos: list[dict[str, Any]]) -> int:
     """Alto de la tarjeta de un bloque (su primer objeto), para colocar el siguiente debajo."""
     return int(objetos[0]["alto"])

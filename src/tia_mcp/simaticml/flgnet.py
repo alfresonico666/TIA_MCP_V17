@@ -8,9 +8,10 @@ expresión booleana que lo alimenta.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from .modelo import Acceso, Llamada, Uso
-from .xml_util import hijo, hijos, local, texto
+from .xml_util import Elemento, hijo, hijos, local, texto
 
 BOBINAS = frozenset({"Coil", "SCoil", "RCoil", "PCoil", "NCoil", "ResetIECTimerCoil", "PtCoil",
                      "CoilTP", "CoilTON", "CoilTOF", "CoilTONR", "SBitfield", "RBitfield",
@@ -32,7 +33,7 @@ _ELEMENTOS_DE_FLUJO = frozenset({"Contact", *LOGICAS, "Not", *CONTACTOS_FLANCO, 
 _AREAS = {"Input": "I", "Output": "Q", "Memory": "M", "PeripheryInput": "I:P", "PeripheryOutput": "Q:P"}
 MAX_LONGITUD_EXPRESION = 800  # caracteres; más que eso no es legible y puede crecer sin límite
 
-Conector = tuple  # ("powerrail",) | ("ident", uid) | ("name", uid, pin)
+Conector = tuple[Any, ...]  # ("powerrail",) | ("ident", uid) | ("name", uid, pin)
 
 
 @dataclass
@@ -57,7 +58,7 @@ class _Pieza:
 
 
 class RedFlgNet:
-    def __init__(self, flgnet, indice_red: int) -> None:
+    def __init__(self, flgnet: Elemento, indice_red: int) -> None:
         self._red = indice_red
         self._operandos: dict[str, tuple[str, bool]] = {}   # uid -> (texto, es_constante)
         self._piezas: dict[str, _Pieza] = {}
@@ -66,40 +67,40 @@ class RedFlgNet:
         self._memoria: dict[tuple[str, str], str] = {}
         self.usos: list[Uso] = []
         self.llamadas: list[Llamada] = []
-        declaradas = hijo(flgnet, "Labels")
-        self.etiquetas = [hijo(d, "Label").get("Name") for d in hijos(declaradas, "LabelDeclaration")] \
-            if declaradas is not None else []
+        self.etiquetas = [etiqueta.get("Name", "") for d in hijos(hijo(flgnet, "Labels"), "LabelDeclaration")
+                          if (etiqueta := hijo(d, "Label")) is not None]
         self._leer_partes(hijo(flgnet, "Parts"))
         self._leer_cables(hijo(flgnet, "Wires"))
         self._registrar_usos()
 
     # ------------------------------------------------------------------ lectura
-    def _leer_partes(self, partes) -> None:
+    def _leer_partes(self, partes: Elemento | None) -> None:
         for p in partes if partes is not None else []:
             etiqueta = local(p)
             if etiqueta == "Access":
-                self._operandos[p.get("UId")] = texto_operando(p)
+                self._operandos[p.get("UId", "")] = texto_operando(p)
             elif etiqueta == "Part":
-                self._piezas[p.get("UId")] = _Pieza(
-                    uid=p.get("UId"), nombre=p.get("Name"),
-                    negados={n.get("Name") for n in hijos(p, "Negated")},
+                self._piezas[p.get("UId", "")] = _Pieza(
+                    uid=p.get("UId", ""), nombre=p.get("Name", ""),
+                    negados={n.get("Name", "") for n in hijos(p, "Negated")},
                     instancia=_instancia(p),
-                    plantillas={t.get("Name"): (t.text or "").strip() for t in hijos(p, "TemplateValue")})
+                    plantillas={t.get("Name", ""): (t.text or "").strip() for t in hijos(p, "TemplateValue")})
             elif etiqueta == "Call":
                 self._agregar_llamada(p)
 
-    def _agregar_llamada(self, nodo) -> None:
+    def _agregar_llamada(self, nodo: Elemento) -> None:
         info = hijo(nodo, "CallInfo")
-        pieza = _Pieza(uid=nodo.get("UId"), nombre="Call", instancia=_instancia(info),
-                       bloque_llamado=info.get("Name"), tipo_llamado=info.get("BlockType"))
+        if info is None:
+            return
+        bloque = info.get("Name", "")
+        pieza = _Pieza(uid=nodo.get("UId", ""), nombre="Call", instancia=_instancia(info),
+                       bloque_llamado=bloque, tipo_llamado=info.get("BlockType"))
         self._piezas[pieza.uid] = pieza
-        self.llamadas.append(Llamada(pieza.bloque_llamado, pieza.tipo_llamado or "",
-                                     pieza.instancia, self._red))
+        self.llamadas.append(Llamada(bloque, pieza.tipo_llamado or "", pieza.instancia, self._red))
 
-    def _leer_cables(self, cables) -> None:
+    def _leer_cables(self, cables: Elemento | None) -> None:
         for cable in cables if cables is not None else []:
-            extremos = [_conector(c) for c in cable if isinstance(c.tag, str)]
-            extremos = [e for e in extremos if e is not None]
+            extremos = [e for c in cable if isinstance(c.tag, str) and (e := _conector(c)) is not None]
             if len(extremos) < 2:
                 continue
             origen, *destinos = extremos
@@ -196,7 +197,7 @@ class RedFlgNet:
         entradas, salidas = [], []
         for tipo, uid, *pin in self._origen_de:
             if tipo == "name" and uid == pieza.uid:
-                entradas.append(f"{pin[0]}:={_quitar_parentesis(self._entrada(uid, pin[0]))}")
+                entradas.append(f"{pin[0]}:={_quitar_parentesis(self._entrada(uid, pin[0]) or '?')}")
         for origen, destinos in self._destinos_de.items():
             if origen[0] == "name" and origen[1] == pieza.uid:
                 salidas += [f"{origen[2]}=>{self._operandos.get(d[1], ('?',))[0]}"
@@ -267,7 +268,7 @@ class RedFlgNet:
                                        valor=self._operando_en(uid, "operand" if nombre in VALIDEZ else "in"))
             return _y(self._entrada(uid, "pre"), f"({termino})")
         if nombre in LOGICAS:
-            ramas = [self._entrada(u, p[0]) for t, u, *p in self._origen_de
+            ramas = [self._entrada(u, p[0]) or "?" for t, u, *p in self._origen_de
                      if t == "name" and u == uid and p[0].startswith("in")]
             if len(ramas) < 2:
                 return ramas[0] if ramas else "?"
@@ -283,16 +284,16 @@ class RedFlgNet:
 
 
 # --------------------------------------------------------------------------- operandos
-def texto_operando(acceso) -> tuple[str, bool]:
+def texto_operando(acceso: Elemento) -> tuple[str, bool]:
     """Texto de un <Access> tal como se escribe en TIA y si es constante."""
     alcance = acceso.get("Scope", "")
     if alcance in ("LiteralConstant", "TypedConstant"):
         constante = hijo(acceso, "Constant")
         return texto(constante, "ConstantValue"), True
     if alcance == "GlobalConstant":
-        return f'"{hijo(acceso, "Constant").get("Name")}"', True
+        return f'"{_atributo(acceso, "Constant", "Name")}"', True
     if alcance == "Label":
-        return hijo(acceso, "Label").get("Name", "?"), True
+        return _atributo(acceso, "Label", "Name"), True
     if alcance == "SystemType":            # un tipo de datos como operando (EQ_TypeOfDB)
         return texto(acceso, "DataType") or "?", True
     if alcance == "Address":
@@ -309,7 +310,7 @@ def texto_operando(acceso) -> tuple[str, bool]:
     return ".".join([f'"{partes[0]}"', *partes[1:]]), False
 
 
-def _componente(componente) -> str:
+def _componente(componente: Elemento) -> str:
     nombre = componente.get("Name", "?")
     indices = [texto_operando(a)[0] for a in hijos(componente, "Access")]
     if indices:
@@ -318,7 +319,7 @@ def _componente(componente) -> str:
     return f"{nombre}.%{rebanada.upper()}" if rebanada else nombre
 
 
-def _direccion_absoluta(direccion) -> str:
+def _direccion_absoluta(direccion: Elemento | None) -> str:
     if direccion is None:
         return "%?"
     area = _AREAS.get(direccion.get("Area", ""), direccion.get("Area", "?"))
@@ -328,14 +329,20 @@ def _direccion_absoluta(direccion) -> str:
     return f"%{area}{desplazamiento // 8}"
 
 
-def _instancia(nodo) -> str | None:
+def _instancia(nodo: Elemento | None) -> str | None:
     instancia = hijo(nodo, "Instance") if nodo is not None else None
     if instancia is None:
         return None
     return texto_operando(instancia)[0]
 
 
-def _conector(nodo) -> Conector | None:
+def _atributo(padre: Elemento, etiqueta: str, nombre: str) -> str:
+    """Atributo de un hijo; "?" si falta el hijo o el atributo."""
+    nodo = hijo(padre, etiqueta)
+    return nodo.get(nombre, "?") if nodo is not None else "?"
+
+
+def _conector(nodo: Elemento) -> Conector | None:
     etiqueta = local(nodo)
     if etiqueta == "Powerrail":
         return ("powerrail",)

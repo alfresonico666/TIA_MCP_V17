@@ -118,6 +118,7 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `TIA_MCP_DIR_CONOCIMIENTO` | `%USERPROFILE%\Proyectos\_conocimiento_tia` | Salida de "aprender" (código de clientes: fuera del repo) |
 | `TIA_MCP_SOLO_LECTURA` | vacío | `1` = no permite escribir |
 | `TIA_MCP_RESPALDO_AUTOMATICO` | `1` | `0` = no archivar el proyecto antes del primer cambio |
+| `TIA_MCP_PRESUPUESTO_RESPUESTA` | `40000` | Caracteres como máximo por respuesta de una herramienta (`0` = sin tope) |
 
 Si el repositorio está dentro de una carpeta central (`<central>\mcp\TIA_MCP_V17`, con `<central>\proyectos` y
 `<central>\agentes` al lado), los valores por defecto pasan a ser `<central>\proyectos\_copias`,
@@ -154,8 +155,9 @@ los XSD oficiales. Formatos de KOP verificados con exports reales de V17.
 ## Desarrollo
 
 ```powershell
-.venv\Scripts\python -m pytest                    # pruebas offline (generador, lector, análisis, seguridad)
-.venv\Scripts\ruff check src tests scripts        # estilo
+.venv\Scripts\python -m pytest                          # pruebas sin TIA (generador, lector, análisis, seguridad, capas)
+.venv\Scripts\python -m ruff check src tests scripts   # estilo
+.venv\Scripts\python -m mypy                            # tipos estrictos en las capas de Python puro
 .venv\Scripts\python scripts\prueba_en_vivo.py    # contra TIA real
 ```
 

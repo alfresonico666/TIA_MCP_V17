@@ -6,11 +6,12 @@ posición, tamaño, colores, fuente, textos, eventos (funciones de sistema) y ta
 """
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from lxml import etree
 
-from ..xml_util import hijo, hijos, local, texto
+from ..xml_util import Elemento, hijo, hijos, local, texto
 from . import funciones
 
 _PREFIJO_OBJETO = "Hmi.Screen."
@@ -113,7 +114,7 @@ def leer_pantalla(xml: str | bytes) -> PantallaHmi:
     return pantalla
 
 
-def _objetos_de(nodo):
+def _objetos_de(nodo: Elemento) -> Iterator[tuple[Elemento, int]]:
     """(objeto, capa) de la pantalla: cuelgan de las capas (Hmi.Screen.ScreenLayer, CompositionName='Layers')."""
     for capa in hijos_todos(hijo(nodo, "ObjectList")):
         if local(capa) != "Hmi.Screen.ScreenLayer":
@@ -126,11 +127,11 @@ def _objetos_de(nodo):
                 yield e, indice
 
 
-def hijos_todos(padre) -> list:
+def hijos_todos(padre: Elemento | None) -> list[Elemento]:
     return [e for e in padre if isinstance(e.tag, str)] if padre is not None else []
 
 
-def _leer_objeto(nodo) -> ObjetoHmi:
+def _leer_objeto(nodo: Elemento) -> ObjetoHmi:
     attrs = hijo(nodo, "AttributeList")
     valores = {local(a): (a.text or "").strip() for a in hijos_todos(attrs)}
     objeto = ObjetoHmi(
@@ -170,8 +171,9 @@ def _leer_objeto(nodo) -> ObjetoHmi:
                                      texto(a, "Visible") != "false")
             objeto.variables += [texto(t, "Name") for t in hijo_obj.iter("{*}Tag", "Tag") if texto(t, "Name")]
             for rango in hijo_obj.iter("{*}Hmi.Dynamic.Range", "Hmi.Dynamic.Range"):
-                a = {local(x): (x.text or "") for x in hijos_todos(hijo(rango, "AttributeList"))}
-                objeto.rangos.append((a.get("LowerLimit", ""), a.get("BackColor", ""), a.get("ForeColor", "")))
+                limites = {local(x): (x.text or "") for x in hijos_todos(hijo(rango, "AttributeList"))}
+                objeto.rangos.append((limites.get("LowerLimit", ""), limites.get("BackColor", ""),
+                                      limites.get("ForeColor", "")))
     return objeto
 
 
@@ -182,7 +184,7 @@ def _decimal(valor: str, por_defecto: float) -> float:
         return por_defecto
 
 
-def _leer_evento(nodo) -> Evento:
+def _leer_evento(nodo: Elemento) -> Evento:
     evento = Evento(texto(hijo(nodo, "AttributeList"), "Name"))
     for entrada in nodo.iter("{*}Hmi.Event.FunctionListEntry", "Hmi.Event.FunctionListEntry"):
         nombre = texto(hijo(entrada, "AttributeList"), "Name")
@@ -198,7 +200,7 @@ def _leer_evento(nodo) -> Evento:
     return evento
 
 
-def _leer_animacion(nodo) -> str:
+def _leer_animacion(nodo: Elemento) -> str:
     tipo = local(nodo).removeprefix("Hmi.Dynamic.").removesuffix("Animation")
     tags = [texto(t, "Name") for t in nodo.iter("{*}Tag", "Tag") if texto(t, "Name")]
     rangos = []
@@ -209,7 +211,7 @@ def _leer_animacion(nodo) -> str:
     return f"{tipo}({', '.join(tags)}){detalle}"
 
 
-def _texto_visible(objetos) -> str:
+def _texto_visible(objetos: Elemento | None) -> str:
     """Texto del objeto (Text, TextOff/TextOn de botones) sin las etiquetas <body><p>."""
     partes = []
     for mt in hijos(objetos, "MultilingualText"):
@@ -223,7 +225,7 @@ def _texto_visible(objetos) -> str:
     return " / ".join(dict.fromkeys(partes))
 
 
-def texto_de(nodo) -> str:
+def texto_de(nodo: Elemento | None) -> str:
     """El texto de un <Text> de TIA: los <br/> son saltos de línea."""
     if nodo is None:
         return ""
@@ -235,7 +237,7 @@ def texto_de(nodo) -> str:
     return "".join(partes)
 
 
-def _fuente(objetos) -> str:
+def _fuente(objetos: Elemento | None) -> str:
     """La fuente del texto del objeto (`Font`); si no tiene una con ese nombre, la primera."""
     fuentes = hijos(objetos, "Hmi.Globalization.MultiLingualFont") if objetos is not None else []
     del_texto = [f for f in fuentes if f.get("CompositionName") == "Font"] or fuentes
@@ -246,7 +248,7 @@ def _fuente(objetos) -> str:
     return ""
 
 
-def _enlace(nodo, nombre_enlace: str) -> str:
+def _enlace(nodo: Elemento, nombre_enlace: str) -> str:
     enlaces = hijo(nodo, "LinkList")
     destino = hijo(enlaces, nombre_enlace)
     return texto(destino, "Name") if destino is not None else ""
@@ -354,7 +356,7 @@ def nombres_de_documento(xml: str | bytes) -> list[str]:
     return nombres
 
 
-def _parsear(xml: str | bytes):
+def _parsear(xml: str | bytes) -> Elemento:
     datos = xml.encode("utf-8") if isinstance(xml, str) else xml
     return etree.fromstring(datos.lstrip(b"\xef\xbb\xbf"))
 

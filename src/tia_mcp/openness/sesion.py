@@ -17,6 +17,7 @@ from ..vigilancia import Vigilancia
 from .cargador import ApiOpenness, api
 
 log = logging.getLogger(__name__)
+PROCESO_TIA = "Siemens.Automation.Portal"
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,16 @@ class ProcesoTia:
     pid: int
     modo: str
     proyecto: str | None
+
+
+@dataclass(frozen=True)
+class ConexionPerdida:
+    """Lo que había cuando TIA se cerró sin que el servidor lo pidiera."""
+    propia: bool                    # ese TIA lo había iniciado el servidor
+    con_interfaz: bool
+    pid: int | None
+    proyecto: Path | None           # el proyecto de trabajo que estaba abierto
+    solo_lectura: bool
 
 
 class SesionTia:
@@ -36,6 +47,9 @@ class SesionTia:
         self._con_ventana = False
         self._pid: int | None = None
         self._proyecto = None
+        self._ruta_proyecto: Path | None = None     # dónde está el proyecto de trabajo, por si hay que reabrirlo
+        self._proyecto_solo_lectura = False
+        self._se_perdio = False                     # TIA se cerró solo y nadie se ha hecho cargo todavía
 
     # ------------------------------------------------------------------ API .NET
     @property
@@ -63,6 +77,7 @@ class SesionTia:
         """
         if self.conectado:
             return "Ya estaba conectado a TIA Portal."
+        self._se_perdio, self._ruta_proyecto = False, None
         procesos = [] if nueva_instancia else list(self.eng.TiaPortal.GetProcesses())
         elegido = next((p for p in procesos if pid is None or int(p.Id) == pid), None)
         if elegido is not None:
@@ -82,11 +97,13 @@ class SesionTia:
         return f"TIA Portal V17 iniciado {'con' if con_interfaz else 'sin'} interfaz."
 
     def desconectar(self) -> str:
+        if self.perdida() is not None:
+            return "TIA ya se había cerrado: no quedaba nada que desconectar."
         if self._tia is None:
             return "No había conexión."
         propio, con_ventana = self._iniciado_por_nosotros, self._con_ventana
         self._tia.Dispose()  # cierra el TIA que iniciamos sin interfaz; el que tiene ventana sigue abierto
-        self._tia, self._proyecto, self._pid = None, None, None
+        self._tia, self._proyecto, self._pid, self._ruta_proyecto = None, None, None, None
         if propio and con_ventana:
             return ("Desconectado. La ventana de TIA que abrió el servidor sigue abierta para que el usuario la "
                     "revise: la cierra él.")
@@ -102,8 +119,26 @@ class SesionTia:
             return True
         except Exception:
             log.warning("Se perdió la conexión con TIA; se reinicia la sesión.")
-            self._tia, self._proyecto = None, None
+            self._tia, self._proyecto, self._se_perdio = None, None, True
             return False
+
+    def perdida(self) -> ConexionPerdida | None:
+        """Si TIA se cerró sin que el servidor lo pidiera, lo que había; None si no pasó. Lo dice una sola vez:
+        quien lo recibe se hace cargo (reabrir, o dar por cerrado lo que se iba a cerrar)."""
+        if self.conectado or not self._se_perdio:
+            return None
+        self._se_perdio = False
+        ruta, self._ruta_proyecto = self._ruta_proyecto, None
+        return ConexionPerdida(self._iniciado_por_nosotros, self._con_ventana, self._pid, ruta,
+                               self._proyecto_solo_lectura)
+
+    def proceso_de_tia(self, pid: int):
+        """El proceso de TIA con ese PID, o None si ya no existe o el PID es ahora de otro programa."""
+        try:
+            proceso = self.sis.Process.GetProcessById(pid)
+        except Exception:               # .NET lo dice lanzando: no hay ningún proceso con ese PID
+            return None
+        return proceso if str(proceso.ProcessName) == PROCESO_TIA else None
 
     @property
     def tia(self):
@@ -134,12 +169,16 @@ class SesionTia:
     def hay_proyecto(self) -> bool:
         return self._proyecto is not None
 
-    def usar_proyecto(self, proyecto) -> None:
-        self.guardia.exigir_proyecto_propio(ruta_proyecto(proyecto))
-        self._proyecto = proyecto
+    def usar_proyecto(self, proyecto, solo_lectura: bool = False) -> None:
+        ruta = ruta_proyecto(proyecto)
+        self.guardia.exigir_proyecto_propio(ruta)
+        self._proyecto, self._ruta_proyecto, self._proyecto_solo_lectura = proyecto, ruta, solo_lectura
 
-    def olvidar_proyecto(self) -> None:
+    def olvidar_proyecto(self, cerrado: bool = True) -> None:
+        """`cerrado`=False: TIA lo invalidó sin cerrarlo, y se recuerda dónde estaba por si hay que reabrirlo."""
         self._proyecto = None
+        if cerrado:
+            self._ruta_proyecto = None
 
     @contextmanager
     def proyecto_temporal(self, proyecto) -> Iterator[None]:

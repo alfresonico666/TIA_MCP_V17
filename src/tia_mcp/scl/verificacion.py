@@ -91,7 +91,7 @@ def _nombres_de_bloques(codigo: str) -> list[str]:
     return [f"{m.group(1).upper()} {m.group(2)}" for m in patron.finditer(codigo)]
 
 
-def _sin_contenido(m: re.Match) -> str:
+def _sin_contenido(m: re.Match[str]) -> str:
     """Un texto queda como ''; un nombre entre comillas se conserva; un comentario, solo sus saltos de línea."""
     lexema = m.group(0)
     if lexema[0] == "'":

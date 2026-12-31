@@ -31,6 +31,7 @@ import json
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from ...errores import EntradaInvalida
 
@@ -71,7 +72,7 @@ class DefinicionCaja:
         if pin in self.pines_validos(que):
             return True
         lado = "entradas" if self.abanico == "in" else "salidas"
-        return bool(self.abanico) and que == lado and _indice_abanico(self.abanico, pin) is not None
+        return bool(self.abanico and que == lado and _indice_abanico(self.abanico, pin) is not None)
 
     def tipo_de(self, pin: str, plantillas: dict[str, str]) -> str | None:
         """Tipo de dato esperado en `pin`, resolviendo referencias a plantillas ($SrcType)."""
@@ -94,7 +95,7 @@ def _indice_abanico(prefijo: str, pin: str) -> int | None:
 # --------------------------------------------------------------------------- constructores
 def _basica(parte: str, entradas: tuple[str, ...], familia: str, descripcion: str, *,
             salidas: tuple[str, ...] = ("out",), plantillas: dict[str, str] | None = None,
-            tipos: dict[str, str] | None = None, **extra) -> DefinicionCaja:
+            tipos: dict[str, str] | None = None, **extra: Any) -> DefinicionCaja:
     """Operación básica con EN/ENO. Por defecto todos sus pines de datos son del tipo `SrcType`."""
     plantillas = dict(plantillas or {})
     por_defecto = {p: "$SrcType" for p in entradas} | {
@@ -491,7 +492,7 @@ def definicion(nombre: str) -> DefinicionCaja:
     return CATALOGO[clave]
 
 
-def definicion_libre(datos: dict) -> DefinicionCaja:
+def definicion_libre(datos: dict[str, Any]) -> DefinicionCaja:
     """Caja definida por quien llama (instrucciones de librería que no están en el catálogo)."""
     try:
         flujo = datos.get("flujo", ["en", "eno"])
@@ -518,15 +519,17 @@ def version_tipo_sistema(tipo_dato: str) -> str | None:
 
 # --------------------------------------------------------------------------- verificación en TIA real
 @lru_cache(maxsize=1)
-def _verificacion() -> dict:
+def _verificacion() -> dict[str, Any]:
     if not _RUTA_VERIFICACION.exists():
         return {}
-    return json.loads(_RUTA_VERIFICACION.read_text(encoding="utf-8")).get("instrucciones", {})
+    instrucciones: dict[str, Any] = (json.loads(_RUTA_VERIFICACION.read_text(encoding="utf-8"))
+                                     .get("instrucciones", {}))
+    return instrucciones
 
 
 def estado_verificacion(clave: str) -> str:
     """'ok' (importada y compilada en TIA V17), 'falla' o 'sin_probar'."""
-    return _verificacion().get(clave_canonica(clave), {}).get("estado", "sin_probar")
+    return str(_verificacion().get(clave_canonica(clave), {}).get("estado", "sin_probar"))
 
 
 def con_plantillas(d: DefinicionCaja, **plantillas: str) -> DefinicionCaja:
@@ -587,7 +590,7 @@ def ayuda_instruccion(nombre: str) -> str:
         lineas.append('Lleva "ecuacion": "(IN1 + IN2) * IN1".')
     if d.nota:
         lineas.append(d.nota)
-    ejemplo = {"caja": clave}
+    ejemplo: dict[str, Any] = {"caja": clave}
     if d.requiere_instancia:
         ejemplo["instancia"] = "#Instancia"
     if d.entradas:

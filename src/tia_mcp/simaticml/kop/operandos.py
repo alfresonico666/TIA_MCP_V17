@@ -131,7 +131,7 @@ def operando(texto: str, tipo_sugerido: str | None = None,  # noqa: PLR0912 - un
                           f"T#5s, 10, 2.5 o TRUE.")
 
 
-def _tipo_de_bits(coincidencia: re.Match, tipo_sugerido: str | None) -> str:
+def _tipo_de_bits(coincidencia: re.Match[str], tipo_sugerido: str | None) -> str:
     if tipo_sugerido in ("Byte", "Word", "DWord", "LWord"):
         return tipo_sugerido
     bits = len(coincidencia.group("digitos").replace("_", "")) * _BITS_POR_DIGITO[coincidencia.group("base")]

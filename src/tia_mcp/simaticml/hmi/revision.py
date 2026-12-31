@@ -12,10 +12,12 @@ en un KTP400 o KTP700) y el contraste mínimo entre texto y fondo es 3:1.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from .lector import (
+    Evento,
     ObjetoHmi,
     PantallaHmi,
     TagHmi,
@@ -26,6 +28,7 @@ from .lector import (
 )
 from .vista_previa import medir_texto
 
+Anotar = Callable[[str, str, str], None]
 TACTIL_MINIMO = 40
 CONTRASTE_MINIMO = 3.0
 _ORDEN = {"error": 0, "aviso": 1, "nota": 2}
@@ -194,15 +197,15 @@ def _variables(pantallas: list[PantallaHmi], variables: list[TagHmi]) -> list[Ha
         hallazgos.append(Hallazgo("nota", "(panel)", "", f"{len(sin_uso)} variables HMI no se usan en ninguna "
                                   f"pantalla (pueden usarse en avisos o recetas, que Openness no deja leer): "
                                   f"{muestra}."))
-    for variable in variables:
-        if variable.conexion and not (variable.tag_plc or variable.direccion):
-            hallazgos.append(Hallazgo("error", "(panel)", variable.nombre, "variable externa sin variable del PLC "
+    for tag in variables:
+        if tag.conexion and not (tag.tag_plc or tag.direccion):
+            hallazgos.append(Hallazgo("error", "(panel)", tag.nombre, "variable externa sin variable del PLC "
                                       "ni dirección."))
     return hallazgos
 
 
 # --------------------------------------------------------------------------- un objeto
-def _posicion(pantalla: PantallaHmi, o: ObjetoHmi, anotar) -> None:
+def _posicion(pantalla: PantallaHmi, o: ObjetoHmi, anotar: Anotar) -> None:
     if not pantalla.ancho or not pantalla.alto:
         return
     if o.x < 0 or o.y < 0 or o.x + o.ancho > pantalla.ancho or o.y + o.alto > pantalla.alto:
@@ -222,7 +225,7 @@ def _tactiles_pequenos(pantalla: PantallaHmi) -> list[Hallazgo]:
                      f"pulsar con el dedo: {muestra}{resto}.")]
 
 
-def _uso(o: ObjetoHmi, panel: Panel, anotar) -> None:
+def _uso(o: ObjetoHmi, panel: Panel, anotar: Anotar) -> None:
     if o.tipo == "Button":
         if not o.eventos and not o.animaciones:      # con animación suele ser un indicador, no un mando
             anotar("aviso", o.nombre, "botón sin ninguna función: no hace nada al pulsarlo.")
@@ -239,7 +242,7 @@ def _uso(o: ObjetoHmi, panel: Panel, anotar) -> None:
     _enlaces_del_objeto(o, panel, anotar)
 
 
-def _enlaces_del_objeto(o: ObjetoHmi, panel: Panel, anotar) -> None:
+def _enlaces_del_objeto(o: ObjetoHmi, panel: Panel, anotar: Anotar) -> None:
     """Listas de textos y de gráficos e imágenes que el objeto usa: que existan y que no falten."""
     lista = o.enlaces.get("TextList")
     if o.tipo == "SymbolicIOField" and not lista:
@@ -259,14 +262,14 @@ def _enlaces_del_objeto(o: ObjetoHmi, panel: Panel, anotar) -> None:
         anotar("aviso", o.nombre, "visor de gráficos sin imagen.")
 
 
-def _destinos_sin_asignar(evento, objeto: str, anotar) -> None:
+def _destinos_sin_asignar(evento: Evento, objeto: str, anotar: Anotar) -> None:
     for funcion, parametro, destino in evento.destinos:
         if not destino:
             anotar("error", objeto, f"evento {evento.nombre}: {funcion} tiene el parámetro '{parametro}' sin "
                    f"asignar (el objeto al que apuntaba ya no existe).")
 
 
-def _formato(o: ObjetoHmi, anotar) -> None:
+def _formato(o: ObjetoHmi, anotar: Anotar) -> None:
     """Un campo numérico tiene que mostrar entero su valor más largo (tantas cifras como su formato)."""
     formato = o.crudos.get("FormatPattern", "")
     if o.tipo != "IOField" or not formato or not o.fuente:
@@ -277,7 +280,7 @@ def _formato(o: ObjetoHmi, anotar) -> None:
                f"campo mide {o.ancho}.")
 
 
-def _texto(pantalla: PantallaHmi, o: ObjetoHmi, anteriores: list[ObjetoHmi], anotar) -> None:
+def _texto(pantalla: PantallaHmi, o: ObjetoHmi, anteriores: list[ObjetoHmi], anotar: Anotar) -> None:
     visibles = {c: t for c, t in o.textos.items() if c in _TEXTOS_VISIBLES}
     for composicion, por_idioma in visibles.items():
         con_texto = [idioma for idioma, texto in por_idioma.items() if texto]
@@ -340,7 +343,7 @@ def _invisible(o: ObjetoHmi, atributo: str) -> bool:
     return not any(t for por_idioma in o.textos.values() for t in por_idioma.values())
 
 
-def _fondo_real(pantalla: PantallaHmi, o: ObjetoHmi, anteriores: list[ObjetoHmi]):
+def _fondo_real(pantalla: PantallaHmi, o: ObjetoHmi, anteriores: list[ObjetoHmi]) -> tuple[int, ...] | None:
     """El color que hay detrás del texto: el del objeto si es sólido; si no, el del último objeto sólido que
     quede debajo de su centro, o el de la pantalla."""
     if o.crudos.get("BackFillStyle") != "Transparent" and o.tipo in _CON_FONDO:
@@ -355,7 +358,7 @@ def _fondo_real(pantalla: PantallaHmi, o: ObjetoHmi, anteriores: list[ObjetoHmi]
     return _rgb(pantalla.fondo)
 
 
-def _rgb(texto: str | None):
+def _rgb(texto: str | None) -> tuple[int, ...] | None:
     try:
         partes = tuple(int(p) for p in str(texto).split(","))
     except (TypeError, ValueError):
@@ -368,10 +371,10 @@ def _normal(texto: str | None) -> str:
     return ", ".join(map(str, color)) if color else ""
 
 
-def _contraste(a: tuple, b: tuple) -> float:
+def _contraste(a: tuple[int, ...], b: tuple[int, ...]) -> float:
     """Razón de contraste entre dos colores (fórmula de luminancia relativa de WCAG 2)."""
-    def luminancia(color: tuple) -> float:
-        canales = []
+    def luminancia(color: tuple[int, ...]) -> float:
+        canales: list[float] = []
         for canal in color:
             c = canal / 255
             canales.append(c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
@@ -448,7 +451,7 @@ def estilo_como_texto(pantallas: list[PantallaHmi]) -> str:
     return "\n".join(lineas)
 
 
-def _frecuentes(valores, cuantos: int = 4) -> str:
+def _frecuentes(valores: Iterable[str], cuantos: int = 4) -> str:
     cuenta = Counter(v for v in valores if v)
     return "; ".join(f"{valor} (×{veces})" for valor, veces in cuenta.most_common(cuantos)) or "—"
 

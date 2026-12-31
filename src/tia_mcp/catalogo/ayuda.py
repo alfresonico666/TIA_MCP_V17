@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
+from lxml import etree
 from lxml import html as lxml_html
 
 _TITULO = re.compile(rb"<title>(.*?)</title>", re.S | re.I)
@@ -134,7 +135,7 @@ def instrucciones_con_ayuda(dir_tia: Path) -> list[str]:
     return sorted(_indice(str(carpeta_ayuda(dir_tia))))
 
 
-def _utilidad(pagina: PaginaAyuda) -> tuple:
+def _utilidad(pagina: PaginaAyuda) -> tuple[bool, int, int, bool, int, str]:
     """Primero las que traen parámetros; la página principal antes que las parciales; la versión más nueva
     (o, sin número, la que comparte con S7-1500, que suele ser la vigente); SCL."""
     lenguaje = next((i for i, clave in enumerate(_ORDEN_LENGUAJE) if clave in pagina.archivo.upper()), 9)
@@ -204,7 +205,7 @@ def parametros_de_html(contenido: bytes | str, declaracion_por_defecto: str = ""
     """
     try:
         documento = lxml_html.fromstring(contenido)
-    except (ValueError, TypeError, lxml_html.etree.ParserError):
+    except (ValueError, TypeError, etree.ParserError):
         return []
     tablas = []
     for tabla in documento.iter("table"):
@@ -220,6 +221,8 @@ def parametros_de_html(contenido: bytes | str, declaracion_por_defecto: str = ""
     for tabla, columnas, (rotulo_nombre, rotulo_tipo, rotulo_descripcion) in tablas:
         nombre, tipo = _columna(columnas, rotulo_nombre), _columna(columnas, rotulo_tipo, prefiere="1200")
         declaracion = _columna(columnas, "declaration")
+        if nombre is None or tipo is None:
+            continue
         descripciones = [i for i, c in enumerate(columnas) if c.startswith(rotulo_descripcion)]
         for fila in tabla.iter("tr"):
             celdas = _celdas(fila)
@@ -244,7 +247,7 @@ def _declaracion(cruda: str) -> str:
     return next((d for d in ("Input", "Output", "Return", "Static") if letras.startswith(d[:3].lower())), "")
 
 
-def _celdas(fila) -> list[str]:
+def _celdas(fila: lxml_html.HtmlElement) -> list[str]:
     """Texto de cada columna de una fila de datos; una celda combinada (colspan) se repite."""
     celdas: list[str] = []
     for celda in fila:
@@ -253,7 +256,7 @@ def _celdas(fila) -> list[str]:
     return celdas
 
 
-def _columnas(tabla) -> list[str]:
+def _columnas(tabla: lxml_html.HtmlElement) -> list[str]:
     """Rótulo de cada columna; una cabecera partida ("Data type" → S7-1200 | S7-1500) se despliega."""
     cabeceras = [fila for fila in tabla.iter("tr") if any(c.tag == "th" for c in fila)]
     if not cabeceras:
@@ -277,5 +280,5 @@ def _columna(columnas: list[str], rotulo: str, prefiere: str = "") -> int | None
     return next((i for i in candidatas if prefiere and prefiere in columnas[i]), candidatas[0])
 
 
-def _texto(celda) -> str:
+def _texto(celda: lxml_html.HtmlElement) -> str:
     return " ".join(celda.text_content().split())

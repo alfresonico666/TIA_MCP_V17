@@ -10,13 +10,13 @@ from lxml import etree
 
 from .flgnet import RedFlgNet
 from .modelo import BloqueLeido, Miembro, RedLeida
-from .xml_util import hijo, hijos, local, texto, texto_multilingue
+from .xml_util import Elemento, hijo, hijos, local, texto, texto_multilingue
 
 _PREFIJO_BLOQUE = "SW.Blocks."
 _ETIQUETA_UDT = "SW.Types.PlcStruct"
 
 
-def _es_raiz(elemento) -> bool:
+def _es_raiz(elemento: Elemento) -> bool:
     nombre = local(elemento) if isinstance(elemento.tag, str) else ""
     return nombre == _ETIQUETA_UDT or (nombre.startswith(_PREFIJO_BLOQUE) and nombre != "SW.Blocks.CompileUnit")
 
@@ -44,23 +44,23 @@ def leer_bloque(xml: str | bytes) -> BloqueLeido:
 
 
 # --------------------------------------------------------------------------- interfaz
-def _leer_interfaz(interfaz) -> dict[str, list[Miembro]]:
+def _leer_interfaz(interfaz: Elemento | None) -> dict[str, list[Miembro]]:
     secciones = hijo(interfaz, "Sections")
-    return {s.get("Name"): [_miembro(m) for m in hijos(s, "Member")]
+    return {s.get("Name", ""): [_miembro(m) for m in hijos(s, "Member")]
             for s in hijos(secciones, "Section")}
 
 
-def _miembro(nodo) -> Miembro:
+def _miembro(nodo: Elemento) -> Miembro:
     comentario = next((t.text or "" for c in hijos(nodo, "Comment")
                        for t in c.iter("{*}MultiLanguageText")), "")
     anidados = hijos(nodo, "Member") + [m for s in hijos(nodo, "Sections")
                                         for sec in hijos(s, "Section") for m in hijos(sec, "Member")]
-    return Miembro(nombre=nodo.get("Name"), tipo=nodo.get("Datatype", ""), comentario=comentario.strip(),
+    return Miembro(nombre=nodo.get("Name", ""), tipo=nodo.get("Datatype", ""), comentario=comentario.strip(),
                    valor_inicial=texto(nodo, "StartValue"), hijos=tuple(_miembro(m) for m in anidados))
 
 
 # --------------------------------------------------------------------------- redes
-def _leer_redes(objetos, bloque: BloqueLeido) -> None:
+def _leer_redes(objetos: Elemento | None, bloque: BloqueLeido) -> None:
     unidades = hijos(objetos, "SW.Blocks.CompileUnit")
     for indice, unidad in enumerate(unidades, start=1):
         atributos = hijo(unidad, "AttributeList")

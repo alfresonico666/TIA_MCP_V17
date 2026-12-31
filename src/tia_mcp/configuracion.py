@@ -7,6 +7,7 @@ Variables (todas opcionales):
     TIA_MCP_DIR_CONOCIMIENTO   Dónde se guarda lo extraído de proyectos anteriores.
     TIA_MCP_DIR_TRABAJO        Carpeta temporal para exportaciones intermedias.
     TIA_MCP_RESPALDO_AUTOMATICO  0 = no archivar el proyecto antes del primer cambio (por defecto se archiva).
+    TIA_MCP_PRESUPUESTO_RESPUESTA  Caracteres como máximo por respuesta de una herramienta (0 = sin tope).
 """
 from __future__ import annotations
 
@@ -15,6 +16,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+# Caracteres por respuesta de una herramienta: unas 10 000 fichas, donde Claude Code empieza a avisar del tamaño.
+PRESUPUESTO_POR_DEFECTO = 40_000
 _DIR_TIA_POR_DEFECTO = Path(r"C:\Program Files\Siemens\Automation\Portal V17")
 
 
@@ -45,6 +48,7 @@ class Configuracion:
     dir_conocimiento: Path
     dir_trabajo: Path
     respaldo_automatico: bool = True
+    presupuesto_respuesta: int = PRESUPUESTO_POR_DEFECTO
 
     @property
     def dll_openness(self) -> Path:
@@ -72,6 +76,7 @@ class Configuracion:
             dir_trabajo=Path(os.environ.get("TIA_MCP_DIR_TRABAJO",
                                             Path(tempfile.gettempdir()) / "tia_mcp")),
             respaldo_automatico=os.environ.get("TIA_MCP_RESPALDO_AUTOMATICO", "1") != "0",
+            presupuesto_respuesta=int(os.environ.get("TIA_MCP_PRESUPUESTO_RESPUESTA", PRESUPUESTO_POR_DEFECTO)),
         )
 
 

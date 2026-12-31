@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 from ...errores import EntradaInvalida
 
@@ -156,7 +157,8 @@ class Caja:
     version: str | None = None
     eno: bool = False                 # True: evaluar ENO (TIA inserta las operaciones básicas sin evaluarlo)
     ecuacion: str | None = None       # solo CALCULATE
-    libre: dict | None = None         # definición propia: {"parte": ..., "version": ..., "flujo": ["en", "eno"]}
+    # definición propia: {"parte": ..., "version": ..., "flujo": ["en", "eno"]}
+    libre: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -177,9 +179,9 @@ class LlamadaBloque:
 
 @dataclass
 class Serie:
-    elementos: list
+    elementos: list[Any]
 
-    def __init__(self, *elementos) -> None:
+    def __init__(self, *elementos: Any) -> None:
         if not elementos:
             raise EntradaInvalida("Una Serie necesita al menos un elemento.")
         self.elementos = list(elementos)
@@ -187,9 +189,9 @@ class Serie:
 
 @dataclass
 class Paralelo:
-    ramas: list
+    ramas: list[Any]
 
-    def __init__(self, *ramas) -> None:
+    def __init__(self, *ramas: Any) -> None:
         if len(ramas) < 2:
             raise EntradaInvalida("Un Paralelo necesita al menos 2 ramas.")
         self.ramas = list(ramas)
@@ -198,9 +200,9 @@ class Paralelo:
 @dataclass
 class Derivacion:
     """Varias ramas de salida que reciben el mismo flujo (cada una termina en su bobina o caja)."""
-    ramas: list
+    ramas: list[Any]
 
-    def __init__(self, *ramas) -> None:
+    def __init__(self, *ramas: Any) -> None:
         if len(ramas) < 2:
             raise EntradaInvalida("Una derivación necesita al menos 2 ramas.")
         self.ramas = list(ramas)
@@ -223,7 +225,7 @@ def _exigir_etiqueta(nombre: str) -> None:
         raise EntradaInvalida(f"Etiqueta de salto no válida: {nombre!r} (letras, números y _; sin espacios).")
 
 
-def etiquetas_de_salto(logica) -> list[str]:
+def etiquetas_de_salto(logica: object) -> list[str]:
     """Etiquetas a las que salta la lógica (JMP, JMPN, JMP_LIST y SWITCH)."""
     if isinstance(logica, Salto):
         return [logica.etiqueta]

@@ -29,7 +29,8 @@ def arbol_texto(bloques: list[BloqueLeido], raiz: str | None = None) -> list[str
     return lineas
 
 
-def _dibujar(grafo, nombre: str, nivel: int, camino: list[str], lineas: list[str], instancia: str | None) -> None:
+def _dibujar(grafo: dict[str, list[Llamada]], nombre: str, nivel: int, camino: list[str], lineas: list[str],
+             instancia: str | None) -> None:
     sufijo = f"  ({instancia})" if instancia else ""
     if nombre in camino:
         lineas.append(f"{'  ' * nivel}{nombre}{sufijo}  [RECURSIÓN]")

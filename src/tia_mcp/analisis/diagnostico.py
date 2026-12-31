@@ -94,7 +94,8 @@ def tags_sin_uso(p: Programa) -> list[Hallazgo]:
 def marcas_leidas_sin_escribir(p: Programa) -> list[Hallazgo]:
     """Marcas/salidas que se leen pero nada las escribe (las entradas %I se excluyen: las escribe el hardware)."""
     direccion = {t.nombre: t.direccion for t in p.tags}
-    leidos, escritos = set(), set()
+    leidos: set[str] = set()
+    escritos: set[str] = set()
     for b in p.bloques:
         for u in b.usos:
             if not u.operando.startswith('"'):

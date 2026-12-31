@@ -56,7 +56,8 @@ def e(tmp_path, monkeypatch):
     """Un proyecto que ya existía, abierto en un TIA que inició el servidor, con dos bloques y un UDT."""
     ap17 = tmp_path / "Linea 1" / "Linea 1.ap17"
     plc = _plc([Objeto("FB_Motor"), Objeto("Main")], [Objeto("UDT_Motor")])
-    sesion = SimpleNamespace(proyecto=Proyecto(ap17), vigilancia=Vigilancia(), pid_propio=4321,
+    sesion = SimpleNamespace(proyecto=Proyecto(ap17), vigilancia=Vigilancia(), pid_propio=4321, conectado=True,
+                             perdida=lambda: None,
                              config=SimpleNamespace(respaldo_automatico=True, dir_trabajo=tmp_path / "trabajo"),
                              olvidar_proyecto=lambda: None)
     archivados: list[str] = []

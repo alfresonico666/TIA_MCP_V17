@@ -6,6 +6,7 @@ forzado no existen en este servidor. La usa el usuario cuando está online para 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 from xml.sax.saxutils import escape
 
 from ..errores import EntradaInvalida
@@ -38,7 +39,7 @@ class Entrada:
             raise EntradaInvalida(f"Formato '{self.formato}' no válido. Usa uno de: {', '.join(sorted(FORMATOS))}.")
 
 
-def entrada_desde_json(datos: dict, tipos: dict[str, tuple[str, str]] | None = None) -> Entrada:
+def entrada_desde_json(datos: dict[str, Any], tipos: dict[str, tuple[str, str]] | None = None) -> Entrada:
     """`datos`: {"nombre", "direccion", "formato"}. `tipos`: nombre de variable → (tipo, dirección), de las tablas.
 
     Sin formato, se elige por el tipo de la variable. Claves que piden modificar un valor se rechazan.

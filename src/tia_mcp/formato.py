@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from pathlib import Path
 
 LIMITE_POR_DEFECTO = 200
 
@@ -14,6 +15,19 @@ def lineas(titulo: str, elementos: Sequence[str], limite: int = LIMITE_POR_DEFEC
     aviso = (f"\nAVISO: se muestran {len(mostrados)} de {len(elementos)}; usa `limite` o un filtro."
              if len(mostrados) < len(elementos) else "")
     return f"{cabecera}\n{cuerpo}{aviso}"
+
+
+def dentro_del_presupuesto(texto: str, presupuesto: int, completo: Path) -> str:
+    """Una respuesta que pasa del presupuesto se corta en un salto de línea y dice dónde quedó entera
+    (`completo`), para leerla por partes. Con presupuesto 0 no se corta nada."""
+    if presupuesto <= 0 or len(texto) <= presupuesto:
+        return texto
+    corte = texto.rfind("\n", presupuesto // 2, presupuesto)
+    corte = corte if corte > 0 else presupuesto
+    completo.parent.mkdir(parents=True, exist_ok=True)
+    completo.write_text(texto, encoding="utf-8")
+    return (f"{texto[:corte]}\n\nAVISO: respuesta recortada a {corte} de {len(texto)} caracteres (presupuesto por "
+            f"respuesta). Entera en {completo}: léela por partes, o repite con un filtro o un `limite` menor.")
 
 
 def clave_valor(**pares: object) -> str:

@@ -5,12 +5,14 @@
 Crea un proyecto, lo guarda y lo cierra; al volver a abrirlo ya es "un proyecto que existía" y se comprueba contra
 TIA Portal V17 que el primer cambio lo archiva, que un bloque no se pisa sin leerlo, que escribir dos veces seguidas
 no da falsas alarmas (la fecha de cambio que da TIA no se mueve al compilar otros bloques), que la bitácora anota
-los cambios y que no se desconecta con cambios sin guardar.
+los cambios, que no se desconecta con cambios sin guardar y que, si TIA se cierra solo, el servidor inicia
+otro y reabre el proyecto.
 """
 from __future__ import annotations
 
 import argparse
 import shutil
+import subprocess
 import sys
 
 from banco_comun import CPU, FIRMWARE, PRUEBAS, Banco, preparar_entorno, proyecto_limpio
@@ -34,6 +36,25 @@ def _fb(nombre: str, valor: int) -> str:
 
 def _respaldos() -> list[str]:
     return [archivo.name for archivo in vigilancia.respaldos(AP17)]
+
+
+def _terminar(pid: int | None) -> None:
+    """Simula que TIA se cierra solo: termina el TIA que inició este banco, por su PID."""
+    subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, check=False)
+
+
+def _tia_se_cierra_solo(banco: Banco, s) -> None:
+    """El servidor inicia otro TIA y reabre el proyecto; cerrar y desconectar no fallan si TIA ya no está."""
+    p, primero = banco.paso, s.pid_propio
+    _terminar(primero)
+    p("la llamada que descubre que TIA se cerró", "tia_proyecto", r"TIA se cerró solo.*reabrió", falla=True,
+      action="info")
+    p("la siguiente funciona sin conectar ni abrir", "tia_proyecto", PROYECTO, action="info")
+    p("el proyecto volvió como se guardó", "tia_bloques", "Salida", action="leer", nombre="FB_Otro")
+    banco.anotar("el servidor inició otro TIA", s.pid_propio not in (None, primero), str(s.pid_propio))
+    _terminar(s.pid_propio)
+    p("cerrar el proyecto con TIA ya cerrado", "tia_proyecto", "ya se había cerrado", action="cerrar")
+    p("desconectar con TIA ya cerrado", "tia_sesion", "No había conexión", action="desconectar")
 
 
 def main() -> int:
@@ -83,9 +104,11 @@ def main() -> int:
           action="bitacora")
         p("guardar los cambios", "tia_proyecto", "guardado", action="guardar")
         banco.anotar("un solo respaldo por apertura", len(_respaldos()) == 1, str(_respaldos()))
+        _tia_se_cierra_solo(banco, s)
     finally:
         try:
-            ej(proyecto.cerrar, s)
+            if ej(lambda: s.conectado):
+                ej(proyecto.cerrar, s)
         finally:
             ej(s.desconectar)
             ctx.ejecutor.cerrar()

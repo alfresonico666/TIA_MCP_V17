@@ -23,6 +23,10 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
           La 1.ª vez TIA pide autorizar Openness: el usuario debe responder "Sí a todo" en TIA.
         - desconectar: suelta TIA (si lo inició el servidor, lo cierra). Con cambios sin guardar se niega:
           primero tia_proyecto guardar, o cerrar para descartarlos.
+
+        Si el TIA que inició el servidor se cierra solo (un rechazo de importación HMI lo cierra), la llamada
+        que lo descubre falla diciéndolo, y el servidor ya inició otro y reabrió el proyecto como quedó en su
+        último guardado: no hace falta conectar ni abrir de nuevo. `cerrar` y `desconectar` no fallan por eso.
         """
         def ejecutar():
             s = ctx.sesion

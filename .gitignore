@@ -24,3 +24,7 @@ dist/
 .env.*
 .vscode/
 *.log
+
+# Cachés de las herramientas
+.mypy_cache/
+.import_linter_cache/
