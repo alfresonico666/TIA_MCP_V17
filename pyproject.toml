@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tia-mcp-v17"
-version = "20.0.0"
+version = "21.0.0"
 description = "Servidor MCP para TIA Portal V17 (Openness): KOP, SCL, diagnóstico, referencias cruzadas y aprendizaje de proyectos."
 readme = "README.md"
 license = "MIT"
@@ -52,8 +52,8 @@ ignore = [
 ]
 
 # Tipos: estricto en todo el paquete salvo las capas que hablan con .NET (pythonnet entrega objetos sin tipo), con
-# la red real o con el SDK de MCP. Las capas de Python puro (simaticml, analisis, scl, catalogo, especificacion) y
-# los módulos de la raíz no tienen excepción.
+# la red PROFINET real o con el SDK de MCP. Las capas de Python puro (simaticml, analisis, scl, catalogo,
+# especificacion), `vivo` y los módulos de la raíz no tienen excepción.
 [tool.mypy]
 python_version = "3.10"
 strict = true
@@ -74,7 +74,7 @@ type = "forbidden"
 source_modules = [
     "tia_mcp.analisis", "tia_mcp.campo", "tia_mcp.catalogo", "tia_mcp.especificacion", "tia_mcp.herramientas",
     "tia_mcp.scl", "tia_mcp.simaticml", "tia_mcp.configuracion", "tia_mcp.errores", "tia_mcp.formato",
-    "tia_mcp.seguridad", "tia_mcp.servidor", "tia_mcp.vigilancia",
+    "tia_mcp.seguridad", "tia_mcp.servidor", "tia_mcp.vigilancia", "tia_mcp.vivo",
 ]
 forbidden_modules = ["clr", "System", "Siemens", "pythonnet"]
 allow_indirect_imports = true
@@ -87,7 +87,7 @@ layers = [
     "tia_mcp.herramientas",
     "tia_mcp.openness",
     "tia_mcp.especificacion",
-    "tia_mcp.analisis | tia_mcp.scl | tia_mcp.campo",
+    "tia_mcp.analisis | tia_mcp.scl | tia_mcp.campo | tia_mcp.vivo",
     "tia_mcp.simaticml | tia_mcp.catalogo",
     "tia_mcp.vigilancia | tia_mcp.seguridad | tia_mcp.formato | tia_mcp.configuracion",
     "tia_mcp.errores",
@@ -97,5 +97,5 @@ layers = [
 name = "Regla 2: las herramientas no tocan XML, imágenes, Excel ni la red por su cuenta"
 type = "forbidden"
 source_modules = ["tia_mcp.herramientas"]
-forbidden_modules = ["lxml", "PIL", "openpyxl", "pnio_dcp"]
+forbidden_modules = ["lxml", "PIL", "openpyxl", "pnio_dcp", "http", "ssl", "socket"]
 allow_indirect_imports = true

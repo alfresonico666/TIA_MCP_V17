@@ -86,7 +86,7 @@ Habla con Claude en lenguaje natural, por ejemplo:
 - *"Te dejé la medición del Trace en `salida\cilindro.csv`: ¿cuánto tarda el sensor desde la orden?"*
 - *"Busca los equipos de la red y dime cuál falta por nombrar; ponle `variador-bomba` al que parpadee"*
 
-### Herramientas (20 herramientas, 141 acciones)
+### Herramientas (20 herramientas, 152 acciones)
 
 | Herramienta | Para qué |
 |---|---|
@@ -106,7 +106,7 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `tia_conocimiento` | Aprender de proyectos anteriores (PLC + HMI), leer su perfil de estilo y reutilizar sus bloques como plantillas propias |
 | `tia_hmi` | Paneles HMI: pantallas, plantillas, variables y listas desde JSON, leer a JSON, revisión de diseño, mapa, estilo, vista previa PNG, compilar, exportar |
 | `tia_hmi_proyecto` | HMI a nivel de proyecto: librería base, idiomas, textos, imágenes, avisos por Excel, captura del simulador |
-| `tia_online` | Solo lectura, con el usuario ya en línea: TIA abiertos, estado de conexión, comparación proyecto ↔ PLC, captura de la ventana |
+| `tia_online` | Solo lectura. Con el usuario ya en línea: TIA abiertos, estado de conexión, comparación proyecto ↔ PLC, captura de la ventana. Sin TIA: valores reales de un CPU por su servidor web (estado, explorar, leer) |
 | `tia_trace` | Medición de Trace exportada a CSV: formato, resumen, flancos, tiempo entre señales, respuesta al escalón |
 | `tia_especificacion` | Proyecto completo desde un archivo YAML: leer la lista de E/S de un Excel, validar sin TIA, plan en seco, generar por etapas (hardware, variables, programa, HMI) compilando cada una, e informe |
 | `tia_dcp` | Equipos PROFINET reales: tarjetas de red, buscar, comparar con el proyecto, parpadear, dar el nombre de dispositivo y la dirección IP (nunca a un CPU) |
@@ -121,6 +121,8 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `TIA_MCP_SOLO_LECTURA` | vacío | `1` = no permite escribir |
 | `TIA_MCP_RESPALDO_AUTOMATICO` | `1` | `0` = no archivar el proyecto antes del primer cambio |
 | `TIA_MCP_PRESUPUESTO_RESPUESTA` | `40000` | Caracteres como máximo por respuesta de una herramienta (`0` = sin tope) |
+| `TIA_MCP_WEB_USUARIO` | `Everybody` | Usuario del servidor web del CPU para leer valores en vivo. Tiene que ser de solo lectura |
+| `TIA_MCP_WEB_CLAVE` | vacío | Su contraseña. Solo se lee de aquí: nunca es parámetro de una herramienta |
 
 Si el repositorio está dentro de una carpeta central (`<central>\mcp\TIA_MCP_V17`, con `<central>\proyectos` y
 `<central>\agentes` al lado), los valores por defecto pasan a ser `<central>\proyectos\_copias`,
@@ -140,6 +142,7 @@ src/tia_mcp/
 ├─ analisis/       Python puro: referencias, árbol de llamadas, diagnóstico, código limpio, errores conocidos,
 │                  direcciones, estilo, organizar tags, mediciones de Trace
 ├─ campo/          red real de la máquina, sin TIA: PROFINET DCP (buscar, parpadear, nombre de dispositivo, IP)
+├─ vivo/           Python puro: valores de un CPU real por su servidor web (API web, HTTPS), solo lectura
 ├─ scl/            Python puro: verificación previa y usos de operandos en SCL
 ├─ especificacion/ Python puro: proyecto descrito en YAML (modelo y validación, lista de E/S en Excel, plan)
 ├─ catalogo/       Python puro: paleta de instrucciones y tablas de parámetros leídas de la instalación de TIA,

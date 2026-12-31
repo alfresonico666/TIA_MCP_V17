@@ -4,8 +4,9 @@ Lista viva de **lo que el MCP puede hacer, lo que no, y por qué**. Mantenla al 
 Leyenda: ✅ disponible y probado en TIA real · ⏳ implementado, falta su prueba en TIA real (ver la lista del final) ·
 🧪 disponible pero sin verificar en todos los casos · ❌ fuera de alcance · 🗺️ planeado.
 
-> Todo trabaja sobre **copias** de proyectos y **offline**. El MCP **nunca** descarga a un PLC, ni se conecta a
-> uno, ni escribe o fuerza valores, ni cambia RUN/STOP: eso lo hace siempre una persona desde TIA Portal.
+> Todo trabaja sobre **copias** de proyectos y **offline**. El MCP **nunca** descarga a un PLC, ni lo pone en
+> línea, ni escribe o fuerza valores, ni cambia RUN/STOP: eso lo hace siempre una persona desde TIA Portal. Lo
+> único que hace con un CPU real es **leer** valores por su servidor web (sección 11).
 > Cuando el usuario ya está en línea con su TIA, el MCP puede **mirar** (estado, comparación, captura): sección 11.
 > Lo único que se escribe en un equipo real es su **nombre de dispositivo PROFINET** y su **dirección IP**, con la
 > MAC confirmada y nunca en un CPU: sección 13.
@@ -327,10 +328,13 @@ en TIA; 40 de 40 exportaciones reales sin TIA). Tiene además sus pruebas autom�
   cuenta. Solo en el TIA que él mismo inició guarda antes de una importación HMI y, si es un TIA sin ventana que
   dejó de responder, termina su proceso (comprobando que ese PID sigue siendo un TIA Portal) para poder reabrir.
 - ✅ Las **contraseñas del CPU no pasan por el servidor**: solo puede dejar un CPU sin protección, y solo por decisión
-  del usuario. Poner o cambiar una contraseña se hace en TIA.
+  del usuario. Poner o cambiar una contraseña se hace en TIA. La única clave que usa (v21) es la del usuario web
+  de solo lectura: la lee de `TIA_MCP_WEB_CLAVE`, solo viaja en el inicio de sesión HTTPS con la huella del
+  certificado confirmada, y no es parámetro de ninguna herramienta ni aparece en respuestas, errores o bitácora.
 - ✅ Los atributos de hardware que se pueden cambiar son una **lista cerrada** de los comprobados en TIA real.
-- ❌ **Descarga al PLC, conectarse a un PLC, escribir o forzar valores, RUN/STOP**: no existen en el MCP y no se
-  agregarán. Una prueba automática revisa que el código no contenga ninguna de esas llamadas.
+- ❌ **Descarga al PLC, ponerlo en línea, escribir o forzar valores, RUN/STOP**: no existen en el MCP y no se
+  agregarán. Una prueba automática revisa que el código no contenga ninguna de esas llamadas, y otra (v21) que
+  no nombre ningún método de la API web del CPU que no sea de lectura.
 - ✅ La observación online **no cambia nada**: mira el TIA que el usuario tiene abierto, no guarda ni cierra su
   proyecto, y ese proyecto nunca pasa a ser el de trabajo del servidor (las herramientas que escriben no lo ven).
 - ✅ Las **librerías globales** se abren solo para leer: nunca se guardan, se convierten ni se actualizan (una
@@ -344,7 +348,8 @@ en TIA; 40 de 40 exportaciones reales sin TIA). Tiene además sus pruebas autom�
 ## 11. Observación online, solo lectura — `tia_online`
 
 Para diagnosticar cuando **el usuario ya está en línea** con su TIA Portal (PLCSIM o CPU real). El servidor no
-establece ni corta la conexión: si el PLC no está en línea, lo dice y no hace nada más.
+establece ni corta la conexión: si el PLC no está en línea, lo dice y no hace nada más. Desde v21, además, lee
+valores de un CPU real por su servidor web, sin TIA (más abajo).
 
 | Función | Estado | Notas |
 |---|---|---|
@@ -352,8 +357,38 @@ establece ni corta la conexión: si el PLC no está en línea, lo dice y no hace
 | **Estado de conexión** de cada PLC del proyecto del usuario (`estado`): en línea, offline, no alcanzable, protegido, incompatible | ✅ | La 1.ª vez TIA pide permiso para Openness en la ventana del usuario. Comprobado con un S7-1211C real: `en línea` con el usuario conectado y `sin conexión` al desconectarse. Sin ver todavía: no alcanzable, protegido e incompatible |
 | **Comparar el proyecto con el PLC** (`comparar`): qué bloques difieren o faltan | 🧪 | Solo con el PLC ya en línea. Responde a "¿está cargado lo último?". Comprobado con el CPU real recién cargado (respuesta: el programa del proyecto y el del PLC son iguales). Falta verlo con un cambio sin cargar |
 | **Captura PNG** de la ventana de TIA del usuario (`captura`) | ✅ | Para leer lo que Openness V17 no da: valores de una tabla de observación, una red con Observar, el búfer de diagnóstico. Solo esa ventana, nunca el resto de la pantalla. Con la pantalla de Windows escalada (125 %, 150 %) sale completa y sin margen negro (v15). Comprobada con la ventana de TIA del usuario; con una tabla en línea y sus valores, falta |
-| Leer valores del CPU real por su servidor web | 🗺️ | **Requiere tu decisión**: hay que activar el servidor web del CPU, crear un usuario de solo lectura y cargarlo una vez. No se implementa hasta que lo autorices. PLCSIM V17 no tiene servidor web |
 | Poner en línea, cargar, forzar, modificar valores, RUN/STOP | ❌ | No existen y no se agregarán |
+
+### Valores en vivo por el servidor web del CPU (v21) — `web_estado`, `web_explorar`, `web_leer`
+
+Lee valores reales de un CPU sin TIA ni conexión en línea, por la API web del CPU (JSON-RPC sobre HTTPS). Vale
+para un S7-1200 con firmware V4.5 o posterior (y S7-1500 desde V2.8). PLCSIM no tiene servidor web.
+
+| Función | Estado | Notas |
+|---|---|---|
+| **Estado** (`web_estado`): versión de la API, modo de operación (RUN/STOP), permisos del usuario web y si se puede leer y explorar | ⏳ | Con un CPU simulado y una conexión HTTPS real en esta PC funciona; falta el CPU real |
+| **Explorar** (`web_explorar`): bloques de datos y variables del CPU; con `variable` (un DB o una estructura), sus miembros, con el nombre listo para leer | ⏳ | Igual |
+| **Leer** (`web_leer`): valor actual de hasta 50 variables por llamada, por su nombre de TIA (`DB_HMI.Estacion.Marcha`, `PB_Marcha`) | ⏳ | Una variable que no se pudo leer lleva su motivo y no impide leer las demás |
+| Escribir un valor, cambiar RUN/STOP, tocar archivos, usuarios o la hora del CPU | ❌ | El código solo conoce ocho métodos de lectura y una prueba impide nombrar cualquier otro |
+
+Protecciones:
+- **Usuario de solo lectura obligatorio**: si el usuario web puede escribir variables, cambiar el modo, escribir
+  archivos, restaurar, actualizar firmware, cambiar la hora o acusar avisos, se cierra la sesión y no se lee nada.
+- **Certificado confirmado**: la primera llamada solo devuelve la huella SHA-256 del certificado del CPU, sin
+  enviar usuario ni contraseña; el usuario la compara con la de su navegador y las siguientes llamadas la llevan
+  en `huella`. Si el certificado cambia, no se envía nada.
+- **Solo red local**: `ip` tiene que ser una dirección IPv4 privada.
+- **La contraseña no pasa por la conversación**: se lee de `TIA_MCP_WEB_CLAVE` (usuario en
+  `TIA_MCP_WEB_USUARIO`; sin ellas se usa el usuario sin contraseña, `Everybody`).
+
+Lo que le toca al usuario, una vez: en las propiedades del CPU, activar el servidor web, crear en su
+administración de usuarios uno que solo pueda leer variables y consultar el diagnóstico, y cargar el hardware;
+en Windows, guardar el usuario y la contraseña en esas dos variables de entorno y abrir una sesión nueva. Las
+variables que se quieran leer deben tener marcado «Accesible desde HMI/OPC UA/Web API» (viene marcado).
+
+Límites: solo por nombre, no por dirección (`%MW10`). Una estructura completa no se lee de una vez: se exploran
+sus miembros. `Time` llega en milisegundos y `Date` en días desde 1990-01-01. Con un antivirus que inspecciona
+HTTPS, la huella que se ve (aquí y en el navegador) es la del certificado que el antivirus pone en medio.
 
 ## 12. Mediciones de Trace — `tia_trace`
 
@@ -408,10 +443,10 @@ Las reglas de `CLAUDE.md` que antes dependían de acordarse ahora las comprueba 
 
 | Comprobación | Estado | Cómo se ejecuta |
 |---|---|---|
-| **Tipos estrictos** (`mypy --strict`) en las capas de Python puro (`simaticml`, `analisis`, `scl`, `catalogo` y, desde v20, `especificacion`) y en los módulos de la raíz | ✅ 0 avisos (eran 381) | `.venv\Scripts\python -m mypy`. `openness`, `herramientas` y `campo` quedan exentas en `pyproject.toml`: hablan con .NET, con el SDK de MCP o con la red, y pythonnet entrega objetos sin tipo (399 avisos si se les aplicara) |
+| **Tipos estrictos** (`mypy --strict`) en las capas de Python puro (`simaticml`, `analisis`, `scl`, `catalogo`, desde v20 `especificacion` y desde v21 `vivo`) y en los módulos de la raíz | ✅ 0 avisos (eran 381) | `.venv\Scripts\python -m mypy`. `openness`, `herramientas` y `campo` quedan exentas en `pyproject.toml`: hablan con .NET, con el SDK de MCP o con la red, y pythonnet entrega objetos sin tipo (399 avisos si se les aplicara) |
 | **Regla 1** como contrato: solo `openness` importa .NET (`clr`, `System`, `Siemens`, `pythonnet`) | ✅ | `import-linter`, dentro de `pytest` (`tests/test_arquitectura.py`); otra prueba comprueba que el grafo sí ve esas importaciones |
-| **Capas** como contrato: `servidor` → `herramientas` → `openness` → `especificacion` (v20) → `analisis`, `scl`, `campo` → `simaticml`, `catalogo` → `vigilancia`, `seguridad`, `formato`, `configuracion` → `errores`; nadie importa hacia arriba | ✅ | Igual |
-| **Regla 2** como contrato: `herramientas` no usa por su cuenta `lxml`, `PIL`, `openpyxl` ni `pnio_dcp` (la lógica vive en las capas de abajo) | ✅ | Igual |
+| **Capas** como contrato: `servidor` → `herramientas` → `openness` → `especificacion` (v20) → `analisis`, `scl`, `campo`, `vivo` (v21) → `simaticml`, `catalogo` → `vigilancia`, `seguridad`, `formato`, `configuracion` → `errores`; nadie importa hacia arriba | ✅ | Igual |
+| **Regla 2** como contrato: `herramientas` no usa por su cuenta `lxml`, `PIL`, `openpyxl`, `pnio_dcp`, `http`, `ssl` ni `socket` (la lógica vive en las capas de abajo) | ✅ | Igual |
 | `CLAUDE.md` del repo: de 27,1 KB a 4,9 KB | ✅ | Las notas de Openness pasaron a `docs\NOTAS_OPENNESS.md` (por tema, se buscan con Grep) y los bancos a `docs\BANCOS.md`: cada sesión que toca el repo carga 22 KB menos |
 
 Métricas base (2026-12-31), para comparar en las versiones siguientes:
@@ -480,6 +515,7 @@ Lo que **no** hace, a propósito:
 | v18_PlaneadoPlc | Constantes de usuario (`tia_tags`: `constantes`, `crear_constantes`, `borrar_constante`). Eje de posicionamiento con accionamiento por tren de pulsos (`tia_tecnologia generador_pulsos`). Saltos en FUP con sus casos de banco. Plantillas propias: `tia_conocimiento bloques` y `reutilizar` llevan a otro proyecto un bloque aprendido con todo lo que necesita y con los nombres cambiados. Todo con pruebas sin TIA (334 en 25 archivos); su prueba en TIA real queda para la tanda final. Lo que carga cada sesión pasa de 45 110 a 47 336 caracteres |
 | v19_PlaneadoHmi | Pantallas con visores protegidas: Openness V17 no exporta ni importa en un panel Basic los visores de avisos, de curvas y de recetas ni el navegador, así que importar encima de una pantalla que los tenía los borraba sin avisar; ahora `leer`, `especificacion` y `revisar` lo dicen, la importación se detiene y `desde_libreria` avisa al copiar una pantalla así. Funciones de sistema: las 33 de visores, `ScreenObjectCursorLeft` y `SimulateSystemKey` se rechazan antes de importar con su motivo; `Logon` y `ShowOperatorNotes` toman su forma de la ayuda; `TraceUserChange` dice dónde vale. Cerrado con la ayuda de Openness ("Object list"): en un Basic admite 15 objetos y el servidor los tiene todos; polígono, polilínea, deslizador y librería de símbolos no se ofrecen. Banco HMI: `--pantalla` (base con KTP400) y `--funciones-pendientes`. Recortado: el CSV de recetas, sin estructura documentada ni exportación real. 340 pruebas sin TIA en 26 archivos; sin probar aún en TIA real |
 | v20_ProyectoDesdeEspecificacion | Herramienta nueva `tia_especificacion` (sección 16): un archivo YAML describe el proyecto entero (PLC, panel, señales, constantes, bloques, tablas de observación, variables HMI y pantallas); `leer_excel` saca las señales de la lista de E/S sin modificarla, `validar` devuelve todos los errores sin abrir TIA, `plan` enseña los pasos y `generar` hace cada etapa (hardware → variables → programa → hmi) con la red de seguridad de siempre y compilando al terminar; `informe` da la evidencia. Paquete puro `especificacion` (capa nueva en los contratos, tipos estrictos), dependencia nueva `pyyaml`, ejemplo en `ejemplos\estacion` y banco `banco_especificacion.py`. 351 pruebas sin TIA en 27 archivos. Sin ejecutar todavía contra TIA real |
+| v21_ValoresEnVivo | `tia_online` lee valores de un CPU real por su servidor web, sin TIA: `web_estado`, `web_explorar` y `web_leer` (sección 11). Paquete nuevo `vivo` (Python puro, tipos estrictos, capa en los contratos; sin dependencias nuevas). Solo lectura por diseño: el código conoce ocho métodos de la API web y una prueba impide nombrar cualquier otro; un usuario web que pueda escribir o cambiar el modo se rechaza; la conexión HTTPS va atada a la huella del certificado que el usuario confirmó; la contraseña se lee de una variable de entorno y nunca es un parámetro. 362 pruebas sin TIA en 28 archivos y un ensayo con HTTPS real contra un CPU simulado en esta PC; **falta la prueba con el CPU real**. Lo que carga cada sesión pasa de 49 568 a 51 232 caracteres |
 
 ## Pendiente de prueba en TIA real
 
@@ -516,3 +552,4 @@ Para la **tanda final** de pruebas contra TIA real (no necesitan al usuario; los
 | v19 | Un KTP400 con conexión HMI (480×272) | `scripts\banco_hmi.py --base <carpeta de un proyecto con KTP400 y conexión> --pantalla 480x272` |
 | v20 | `tia_especificacion`: el ejemplo del repo genera un proyecto que compila con 0 errores (hardware, variables y programa), repetir una etapa no duplica nada, el informe cuenta lo generado, las variables HMI no se importan sin confirmar la conexión y una pantalla se genera en un panel nuevo | `scripts\tanda.py especificacion` |
 | v20 | Etapa `hmi` completa (variables de un DB y pantallas que las usan) en un panel con conexión HMI | Con un proyecto base que traiga el panel con su conexión: se hace en el examen integral |
+| v21 | Valores en vivo con un CPU real: la huella coincide con la del navegador, `web_estado` da el modo y los permisos, `web_explorar` lista DB y variables, `web_leer` da los valores (uno y varios de una vez), un usuario con permiso de escritura se rechaza | Con el usuario presente y su S7-1211C: él activa el servidor web, crea el usuario de solo lectura y carga; después, `tia_online` desde una sesión. El paso sin CPU va en `scripts\tanda.py diagnostico` |

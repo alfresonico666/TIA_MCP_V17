@@ -8,16 +8,20 @@ Variables (todas opcionales):
     TIA_MCP_DIR_TRABAJO        Carpeta temporal para exportaciones intermedias.
     TIA_MCP_RESPALDO_AUTOMATICO  0 = no archivar el proyecto antes del primer cambio (por defecto se archiva).
     TIA_MCP_PRESUPUESTO_RESPUESTA  Caracteres como máximo por respuesta de una herramienta (0 = sin tope).
+    TIA_MCP_WEB_USUARIO        Usuario del servidor web del CPU para leer valores (por defecto, Everybody).
+    TIA_MCP_WEB_CLAVE          Su contraseña. Solo se lee de aquí: nunca es parámetro de una herramienta.
 """
 from __future__ import annotations
 
 import os
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 # Caracteres por respuesta de una herramienta: unas 10 000 fichas, donde Claude Code empieza a avisar del tamaño.
 PRESUPUESTO_POR_DEFECTO = 40_000
+# El usuario sin contraseña del servidor web de un CPU: la API web solo lo admite con su nombre en inglés.
+USUARIO_WEB_SIN_CLAVE = "Everybody"
 _DIR_TIA_POR_DEFECTO = Path(r"C:\Program Files\Siemens\Automation\Portal V17")
 
 
@@ -49,6 +53,8 @@ class Configuracion:
     dir_trabajo: Path
     respaldo_automatico: bool = True
     presupuesto_respuesta: int = PRESUPUESTO_POR_DEFECTO
+    usuario_web: str = USUARIO_WEB_SIN_CLAVE
+    clave_web: str = field(default="", repr=False)
 
     @property
     def dll_openness(self) -> Path:
@@ -77,6 +83,8 @@ class Configuracion:
                                             Path(tempfile.gettempdir()) / "tia_mcp")),
             respaldo_automatico=os.environ.get("TIA_MCP_RESPALDO_AUTOMATICO", "1") != "0",
             presupuesto_respuesta=int(os.environ.get("TIA_MCP_PRESUPUESTO_RESPUESTA", PRESUPUESTO_POR_DEFECTO)),
+            usuario_web=os.environ.get("TIA_MCP_WEB_USUARIO", USUARIO_WEB_SIN_CLAVE),
+            clave_web=os.environ.get("TIA_MCP_WEB_CLAVE", ""),
         )
 
 

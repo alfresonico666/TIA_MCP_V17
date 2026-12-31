@@ -16,7 +16,8 @@ Los bancos importan y compilan en TIA Portal V17 lo que las pruebas sin TIA no p
   `--libreria <archivo .al17>`, una global en solo lectura): `.venv\Scripts\python scripts\banco_tecnologia.py`
 - Banco de robustez (respaldo antes del primer cambio, bitácora, no pisar un bloque sin leerlo, desconectar con
   cambios sin guardar): `.venv\Scripts\python scripts\banco_robustez.py`
-- Banco de diagnóstico (errores conocidos, código limpio, tablas de observación, `tia_online` sin PLC):
+- Banco de diagnóstico (errores conocidos, código limpio, tablas de observación, `tia_online` sin PLC y la
+  lectura por servidor web cuando ningún CPU responde):
   `.venv\Scripts\python scripts\banco_diagnostico.py [--interfaz]`
 - Banco de HMI (variables de cada tipo y elementos de arreglo, listas de textos y de gráficos, pantallas con cada
   objeto, animación y evento, funciones de tecla y con un objeto de la pantalla, plantilla, juego base, textos e

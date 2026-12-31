@@ -7,7 +7,8 @@ compilación trae su "Qué hacer", que las reglas de código limpio leen un proy
 distingue el TIA del servidor del TIA del usuario. Deja en .pruebas/observacion_export una tabla creada por TIA
 y otra creada por el servidor, para comparar su formato.
 
-Con PLC (lo hace el usuario; ver CAPACIDADES.md): con su TIA en línea, `tia_online` estado, comparar y captura.
+Con PLC (lo hace el usuario; ver CAPACIDADES.md): con su TIA en línea, `tia_online` estado, comparar y captura;
+con el servidor web del CPU activado, `tia_online` web_estado, web_explorar y web_leer.
 """
 from __future__ import annotations
 
@@ -112,6 +113,9 @@ def main() -> int:
         banco.anotar("estado de un PLC sin conexión", fuera_de_linea == "Offline", fuera_de_linea)
         p("el TIA del servidor no se observa", "tia_online", "usuario", falla=True, action="estado",
           pid=s.pid_propio)
+        # En esta PC no hay ningún CPU: la consulta tiene que decirlo, sin salir a la red de la máquina.
+        p("valores en vivo sin CPU que responda", "tia_online", "No responde el servidor web", falla=True,
+          action="web_estado", ip="127.0.0.1")
         if args.interfaz:
             captura = ej(lambda: online.ventana.capturar_proceso(s.pid_propio, PRUEBAS / "capturas"))
             banco.anotar("captura de la ventana", captura.stat().st_size > 10_000, str(captura))

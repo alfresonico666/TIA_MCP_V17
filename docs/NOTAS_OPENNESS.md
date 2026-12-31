@@ -293,3 +293,34 @@ real**: los pasos están en `banco_diagnostico.py`, `banco_tecnologia.py`, `banc
   no deja listar las conexiones integradas, así que la etapa `hmi` no empieza sin `conexion_confirmada`.
 - **Repetir una etapa en otra sesión:** los bloques que generó la sesión anterior cuentan como "ya estaban en el
   proyecto" y piden haberse leído o `sobrescribir=true`. En la misma sesión se reemplazan sin más.
+
+## Valores en vivo por el servidor web del CPU (v21)
+No es Openness: es la API web del propio CPU (`vivo/`). Fuente: el manual de funciones «Web server» de Siemens
+(S7-1500, edición 11/2023, capítulo 5 "API") y la librería cliente oficial (`siemens/simatic-s7-webserver-api`),
+que da por compatible el S7-1200 con firmware 4.5.x. La ayuda instalada con TIA V17 solo nombra la API web para el
+S7-1500 (desde V2.8). **Nada de esto se ha visto todavía con un S7-1200 real.**
+- Una sola dirección: `POST https://<ip>/api/jsonrpc` con `Content-Type: application/json`, JSON-RPC 2.0. Admite
+  una lista de llamadas en un envío (cuerpo de hasta 64 KB); las respuestas se emparejan por `id`.
+- Sesión: `Api.Login` (`user`, `password`) devuelve `token`, que va en la cabecera `X-Auth-Token`. Caduca a los
+  dos minutos sin uso; `Api.Logout` la cierra. El usuario sin contraseña se llama `Everybody` (en inglés, aunque
+  TIA lo muestre traducido) y entra con clave vacía. `Api.Version` y `Api.Browse` (métodos que ofrece ese firmware)
+  no piden sesión.
+- Permisos (`Api.GetPermissions`): `read_value` para leer y explorar, `read_diagnostics` para el modo de operación.
+  `Api.Browse` lista también métodos que el usuario no puede usar.
+- `PlcProgram.Read` (`var`, y `mode` = `simple` por defecto): solo nombres simbólicos, con el primer elemento entre
+  comillas (`"DB".miembro`, `"Variable"`). Bool → `true`/`false`; `Time` → milisegundos; `Date` → días desde
+  1990-01-01; `LInt`/`LWord` → texto; un `Real` infinito o un carácter fuera de rango → `null`.
+- `PlcProgram.Browse` (`mode` = `children` o `var`, `var` opcional para la raíz): `name`, `datatype`,
+  `has_children`, `db_number`, `address` (solo E, A, M y DB no optimizados), `array_dimensions`, `max_length`.
+- `Plc.ReadOperatingMode`: `stop`, `startup`, `run`, `hold`, `unknown`.
+- Errores: 2 sin permiso, 3 ocupado, 4 sin recursos, 100 usuario o contraseña, 101 ya autenticado, 200 la dirección
+  no existe o no es accesible, 201 nombre mal formado, 202 no es una estructura, 203 índice de arreglo, 204 tipo
+  que no se lee de una vez.
+- En TIA: la variable necesita «Accesible desde HMI/OPC UA/Web API»; el DB, su acceso desde el servidor web.
+- El certificado del CPU lo firma él mismo o el proyecto: no se puede validar contra Windows, así que la conexión
+  se ata a su huella SHA-256 (`cliente._Atada`). En una PC cuyo antivirus inspecciona HTTPS, el cliente no ve el
+  certificado del CPU sino el que el antivirus genera para él (visto en un ensayo local: mismo sujeto, otro emisor,
+  huella estable entre conexiones); el navegador ve ese mismo, así que la comparación sigue valiendo.
+- **Falta con el CPU real**: qué métodos ofrece un S7-1200 V4.5, cuántas lecturas admite en un envío, si mantiene
+  la conexión entre peticiones, cómo se llaman sus permisos en la administración de usuarios de TIA y qué contesta
+  un firmware anterior en esa dirección (se espera 404).

@@ -17,8 +17,8 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
   caro: un rechazo en HMI puede cerrar TIA.
 
 ## Reglas de arquitectura
-1. Solo `src/tia_mcp/openness/` importa .NET/Openness. `simaticml/`, `analisis/`, `scl/`, `catalogo/` y
-   `especificacion/` son Python puro, con pruebas y `mypy` estricto.
+1. Solo `src/tia_mcp/openness/` importa .NET/Openness. `simaticml/`, `analisis/`, `scl/`, `catalogo/`,
+   `especificacion/` y `vivo/` son Python puro, con pruebas y `mypy` estricto.
 2. `herramientas/` es una capa delgada: valida parámetros, llama servicios, formatea texto. Sin lógica de negocio.
    Las reglas 1 y 2 son contratos de `import-linter` (`pyproject.toml`, `tests/test_arquitectura.py`).
 3. Toda llamada a Openness pasa por `EjecutorTia` (un solo hilo STA). Nunca llamar Openness desde otro hilo.
@@ -32,8 +32,14 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
    se cerró.
 
 ## Seguridad (no negociable)
-- Nunca agregar descarga al PLC, conexión a un PLC, forzado, escritura de valores ni RUN/STOP
-  (`tests/test_online_observacion.py` falla si el código contiene esas llamadas).
+- Nunca agregar descarga al PLC, puesta en línea, forzado, escritura de valores ni RUN/STOP
+  (`tests/test_online_observacion.py` falla si el código contiene esas llamadas). La única conexión con un CPU
+  es la lectura por su servidor web (`vivo/`).
+- Valores en vivo (`vivo/`): solo los métodos de `protocolo.METODOS` (sesión, qué ofrece el CPU, explorar, leer
+  y modo de operación); `tests/test_vivo.py` falla si el código nombra cualquier otro método de la API web. No
+  se trabaja con un usuario web que pueda escribir o cambiar el modo. HTTPS atado a la huella del certificado
+  que el usuario confirmó, y solo a una IP de red local. La contraseña del usuario web se lee de
+  `TIA_MCP_WEB_CLAVE`: nunca es parámetro de una herramienta ni sale en respuestas, errores o bitácora.
 - `tia_online` solo **mira** el TIA del usuario cuando él ya está en línea: no pone en línea, no desconecta, no
   guarda ni cierra su proyecto, y ese proyecto nunca queda como proyecto de trabajo.
 - Tablas de observación: solo observar. Nada de valores de modificación ni tablas de forzado.
@@ -54,7 +60,8 @@ Usuario: programador PLC Siemens. Responder **en español** y explicar paso a pa
 - El TIA del usuario: el servidor no lo cierra, no lo termina ni guarda en él por su cuenta. En el TIA que él
   mismo inició sí guarda antes de importar HMI y, si es **sin ventana** y dejó de responder, termina su proceso
   (`proyecto.reanudar`).
-- Las contraseñas no pasan por el servidor: `proteccion` solo deja un CPU sin protección, por decisión del usuario.
+- Las contraseñas del CPU no pasan por el servidor: `proteccion` solo deja un CPU sin protección, por decisión
+  del usuario. La única clave que usa el servidor es la del usuario web de solo lectura (más arriba).
 - Atributos de hardware: solo se cambian los de `atributos.COMPROBADOS`.
 - Nombres de GSDML instalados en esta PC (archivo, fabricante, módulos): nunca en el repo, las pruebas ni las notas.
 - Solo abrir/crear proyectos en rutas permitidas (`seguridad.GuardiaRutas`).

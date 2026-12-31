@@ -35,6 +35,8 @@ Flujo: tia_sesion(conectar) → tia_proyecto(abrir/crear, solo COPIAS) → leer/
   nunca la quites por tu cuenta ni manejes contraseñas.
 - No existe descarga al PLC, forzado ni escritura de valores: cargar y poner en línea lo hace el usuario en TIA.
 - Cuando el usuario YA está en línea: tia_online(estado / comparar / captura) solo mira su TIA para diagnosticar.
+- Valores reales de un CPU sin TIA: tia_online(web_estado → web_explorar → web_leer) lee por su servidor web,
+  si el usuario lo activó y creó un usuario web de solo lectura. Solo lee; la contraseña nunca es un parámetro.
   Pídele que deje a la vista lo que hay que leer (tabla de observación, red en Observar, búfer de diagnóstico).
 - Antes de escribir una función general, mira si ya está en una librería: tia_libreria(contenido, filtro).
 - Antes de reescribir un bloque que el equipo ya tiene: tia_conocimiento(bloques) y (reutilizar) lo traen de un
