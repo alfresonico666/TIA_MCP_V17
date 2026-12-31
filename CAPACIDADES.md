@@ -111,6 +111,7 @@ está escrito y **pendiente de ejecutar** (ver la lista del final).
 | **Compilar** y devolver la lista completa de mensajes con ubicación (bloque › red), los errores antes que las advertencias | ✅ | Claude los corrige y reintenta. Openness V17 no da el número de línea |
 | **Compilar el hardware** (`hardware`) | ✅ | Ver la sección 2 |
 | **Crear FB/FC/OB en FUP** desde el mismo JSON que KOP (`crear_fup`) | ✅ | Generador básico (FUP se usa poco: la prioridad es KOP y SCL). Serie = caja `&`, paralelo = caja `>=1`, negación en el pin, asignaciones, set/reset, flancos, comparadores, temporizadores, contadores, cajas del catálogo y llamadas |
+| FUP · Saltos: `saltar`, `saltar_si_no`, `saltar_lista` (JMP_LIST) y `saltar_segun` (SWITCH) | ⏳ | Se generan y cumplen el esquema de TIA; dicen lo mismo que en KOP. Seis casos en `scripts\banco_fup.py`, con sus redes de destino |
 | FUP · Límites | ❌ | `not` al inicio de una red; una misma señal negada y sin negar en la misma red; ramas en paralelo que terminan en asignación (usar `derivar`). La herramienta lo indica con el motivo |
 | GRAPH, STL nuevo, bloques de seguridad (F) | ❌ | No existen en S7-1200 (GRAPH, STL) o no los edita Openness V17 de forma fiable |
 | Bloques con protección de know-how | ❌ | Se listan pero no se leen |
@@ -177,7 +178,8 @@ marca como FB pero necesita instancia: `TURCV`, `TUSEND`).
 | └ Modo **simulación** (muestra el plan sin tocar nada) | ✅ | Es el modo por defecto; `aplicar=true` lo ejecuta |
 | └ Reglas propias o sugeridas | ✅ | `reglas_sugeridas` muestra las de fábrica |
 | Renombrar tags | ❌ | Openness V17 no lo permite (nombre de solo lectura) |
-| Constantes de usuario | 🧪 | Se leen para escribirlas bien en KOP; crearlas o editarlas, planeado |
+| **Constantes de usuario**: listarlas con tipo, valor, comentario y tabla (`constantes`) | ⏳ | |
+| └ Crearlas o actualizarlas (`crear_constantes`: nombre, tipo, valor, comentario; idempotente) y borrarlas (`borrar_constante`) | ⏳ | Los nombres son únicos en el PLC: la que ya existe se actualiza en su tabla. Si TIA rechaza un valor, el error dice cuál y qué quedó hecho antes. En KOP, FUP y SCL se escriben entre comillas (`"VEL_MAX"`): el generador las reconoce como constantes |
 | **Tablas de observación**: listar y leer sus entradas (`observacion`) | ✅ | Avisa si alguna entrada trae un valor de modificación puesto en TIA. Una tabla que TIA da por inconsistente no se recorre (hacerlo cierra TIA): se lista como «inconsistente» |
 | **Crear una tabla de observación** con las señales de una prueba (`crear_observacion`) y borrarla | ✅ | Basta el nombre de la variable o una dirección: TIA resuelve la dirección y el formato de visualización (según el tipo). Openness V17 no deja escribir las entradas por propiedades: se importa su XML, sin valores ni disparos de modificación. El usuario la abre en TIA y pulsa Observar |
 | Valores de modificación en tablas de observación; tablas de forzado | ❌ | Por seguridad: este servidor solo observa. Se rechaza cualquier campo de valor, y una prueba automática lo vigila |
@@ -189,7 +191,8 @@ marca como FB pero necesita instancia: `TURCV`, `TUSEND`).
 | Tipos que hay para S7-1200 y sus versiones en la instalación (`tipos`) | ✅ | No necesita proyecto. Las versiones salen del catálogo de instrucciones de TIA |
 | Crear **PID_Compact**, PID_3Step, PID_Temp | ✅ | Con la versión indicada |
 | Crear **sin indicar la versión**: prueba las de la instalación, de la más nueva a la más antigua, y se queda con la que acepta el firmware | ✅ | Con firmware 4.5: PID_Compact V2.3 (la V2.4 la rechaza el firmware), eje y tabla de órdenes V8.0 |
-| Crear un **eje de posicionamiento** (`TO_PositioningAxis`) | ✅ | Con la versión indicada (V7.0 en firmware 4.5, por el banco de plantillas). Recién creado no compila: TIA responde «No pulse generator selected» hasta que el eje tiene su accionamiento |
+| Crear un **eje de posicionamiento** (`TO_PositioningAxis`) | ✅ | Con la versión indicada (V7.0 en firmware 4.5, por el banco de plantillas). Recién creado no compila: TIA responde «No pulse generator selected» hasta que el eje tiene su accionamiento; la respuesta de `crear` lo avisa |
+| **Accionamiento por tren de pulsos** del eje (`generador_pulsos`: `generador` 1 a 4 = Pulse_1 a Pulse_4), para que el eje compile sin pasos manuales | ⏳ | Escribe los dos parámetros que da la documentación de Openness (tipo de accionamiento y generador) con su tipo entero exacto. Necesita una CPU con salidas a transistor (DC/DC/DC) o una Signal Board. Por comprobar en TIA: que al elegir el generador TIA lo active solo en la CPU, que es lo que hace su editor |
 | Crear una **tabla de órdenes** (`TO_CommandTable`) | ✅ | |
 | Leer parámetros con filtro (`parametros`) | ✅ | Un eje tiene cientos: se filtra por la parte que interesa |
 | **Escribir parámetros**, uno o varios a la vez, con el valor convertido al tipo exacto del parámetro | ✅ | Muestra de cada uno el valor anterior → el nuevo; si uno falla, dice cuál y sigue con los demás. Algunos parámetros los calcula TIA y son de solo lectura: lo dice |
@@ -305,6 +308,8 @@ en TIA; 40 de 40 exportaciones reales sin TIA). Tiene además sus pruebas autom�
 | **Aprender** de un `.ap17` (copia) o `.zap17`: se abre la copia, se exporta todo (PLC **y HMI**) y se cierra | ✅ | Nunca se guarda el proyecto (v1 abría en solo lectura y fallaba: corregido en v2) |
 | `PERFIL_ESTILO.md`: prefijos y estilo de nombres, estructura, % comentado, instrucciones más usadas, multiinstancia vs DB, árbol de llamadas, redes de ejemplo | ✅ | Claude lo lee antes de programar |
 | Exportar el programa (XML + `.scl` + `.txt` legible + UDT + tags) para **versionarlo en Git** | ✅ | `tia_bloques` → `exportar_todo` |
+| **Bloques y UDT aprendidos** de un proyecto (`bloques`): clase, lenguaje, número y carpeta | ✅ | Se lee de la carpeta de conocimiento: no necesita TIA |
+| **Plantillas propias** (`reutilizar`): llevar al PLC un bloque aprendido (KOP, FUP, SCL o DB) con los UDT, los bloques que llama y los DB que necesita, en orden | ⏳ | Por defecto es simulación: muestra el plan. Lo que el PLC ya tiene no se toca; el bloque pedido pasa por la regla de no pisar lo no leído. `nuevo_nombre` y `reemplazos` cambian nombres de bloques, UDT, DB, variables y constantes globales en todo lo traído. Conserva la carpeta y el número que tenía en el proyecto del equipo (si el número está ocupado, el siguiente libre). Avisa de las variables globales que el PLC no tiene y se niega si falta un bloque o UDT que no se aprendió (protegido o inconsistente) |
 
 ## 10. Seguridad (por diseño)
 
@@ -391,11 +396,10 @@ HMI
   comprobar el panel y el grupo PLC + panel llevados a un proyecto nuevo, y un KTP400 con conexión.
 
 PLC y proyecto
-- Comprobar en TIA los saltos `saltar_lista` y `saltar_segun` en FUP.
-- Eje de posicionamiento: elegir el generador de pulsos por parámetros para que el eje compile sin pasos manuales.
-- Constantes de usuario: crearlas y editarlas.
-- Librería global propia del equipo (crearla, publicar versiones, actualizar proyectos).
-- Plantillas propias de bloques KOP a partir de proyectos aprendidos.
+- Librería global propia del equipo (crearla, publicar versiones, actualizar proyectos): hoy las librerías
+  globales solo se abren en solo lectura, y una prueba lo vigila. Cambiarlo necesita la autorización del usuario.
+- Accionamiento del eje por PROFIdrive o por salida analógica, y sus encóderes (la documentación de Openness da
+  los parámetros; hoy solo se ofrece el tren de pulsos).
 
 ## 15. Calidad interna (v17)
 
@@ -445,6 +449,7 @@ Métricas base (2026-12-31), para comparar en las versiones siguientes:
 | v15_PaletaKopYOnline | KOP: 29 cajas nuevas (comparación de tipos y de punteros, Variant, serializar, GATHER / SCATTER, límites de arreglo, FieldRead / FieldWrite, control del programa y tiempo de ejecución) y los saltos múltiples `JMP_LIST` y `SWITCH`. Con ellas se generan las 128 instrucciones básicas de S7-1200 que existen en KOP, todas importadas y compiladas en TIA V17 (99 cajas y 32 casos de elementos). El lector KOP entiende los saltos nuevos. `tia_online` probado con un S7-1211C real y el usuario en línea: estado en línea y sin conexión, comparación sin diferencias y captura de su ventana, que ya sale completa con la pantalla de Windows escalada |
 | v16_HmiObjetosYFunciones | HMI para paneles Basic: objetos nuevos (elipse, interruptor en sus tres modos, campo gráfico con lista o de dos estados, visor de usuarios), `crear_lista_graficos`, funciones de sistema que apuntan a un objeto de la misma pantalla (`{"objeto": "Nombre"}`), las funciones que solo valen en una tecla de función o al abrir la pantalla con su aviso de dónde van, variables Date, Time_Of_Day y WChar y elementos de arreglo, `importar_imagen` sin imagen previa en el proyecto, varias fuentes por objeto (`fuentes`), lectura de listas de gráficos y su comprobación en la revisión de diseño. Comprobado uno a uno qué visores no deja crear Openness V17 en un panel Basic. Banco HMI en TIA V17: 111 de 111 pasos, 0 errores y 0 advertencias |
 | v17_CalidadInterna | Calidad interna (sección 15): tipos estrictos en las capas de Python puro (de 381 avisos a 0), las reglas 1 y 2 de arquitectura convertidas en contratos que pasan con las pruebas, métricas base y `CLAUDE.md` de 27 KB a 4,9 KB (notas a `docs\`). Robustez: presupuesto de tamaño por respuesta, reconexión sola cuando TIA se cierra, `cerrar` y `desconectar` que no fallan si TIA ya no está, y guardar antes de cada importación HMI. Al anotar los tipos aparecieron casos sin tratar que ahora dan un mensaje claro (pantalla sin lista de objetos, rama de un paralelo que cierra el escalón, prototipo HMI incompleto) |
+| v18_PlaneadoPlc | Constantes de usuario (`tia_tags`: `constantes`, `crear_constantes`, `borrar_constante`). Eje de posicionamiento con accionamiento por tren de pulsos (`tia_tecnologia generador_pulsos`). Saltos en FUP con sus casos de banco. Plantillas propias: `tia_conocimiento bloques` y `reutilizar` llevan a otro proyecto un bloque aprendido con todo lo que necesita y con los nombres cambiados. Todo con pruebas sin TIA (334 en 25 archivos); su prueba en TIA real queda para la tanda final. Lo que carga cada sesión pasa de 45 110 a 47 336 caracteres |
 
 ## Pendiente de prueba en TIA real
 
@@ -463,7 +468,6 @@ Lo que sigue marcado con ⏳ está implementado y pasa las pruebas automáticas,
 | v10 | `tia_trace` con una medición real exportada de TIA (ajustar el lector a su formato exacto) | El usuario registra un Trace, lo exporta a CSV y se analiza |
 | v10 | `tia_dcp` con equipos reales: comparar con el proyecto y parpadear (buscar, dar el nombre y dar la IP ya se probaron el 2026-12-30) | Con el usuario y un equipo PROFINET, máquina detenida |
 | v12 | No cambiar ni cerrar un proyecto abierto en el TIA del usuario que tenga cambios suyos sin guardar | Con el TIA del usuario abierto en una copia modificada |
-| v15 | `saltar_lista` (JMP_LIST) y `saltar_segun` (SWITCH) en FUP | Un caso en `scripts\banco_fup.py` |
 | v16 | Interruptor, campo gráfico, elipse, visor de usuarios y funciones de tecla **cargados en un panel real** (en TIA importan y compilan; falta verlos funcionar); polígono, polilínea, deslizador y librería de símbolos en un panel real | El usuario carga una pantalla de prueba en su KTP y dice lo que ve |
 | v13 | Excel de avisos en el editor de TIA; captura del simulador del panel; librería base global llevada a un proyecto nuevo (panel y grupo PLC + panel); un tipo de objeto nuevo con `aprender_objetos` | Con el usuario: exporta una vez el Excel de avisos, arranca el simulador y prepara la librería base y el muestrario |
 
@@ -473,3 +477,7 @@ Para la **tanda final** de pruebas contra TIA real (no necesitan al usuario; los
 |---|---|---|
 | v17 | Reconexión sola: el servidor inicia otro TIA y reabre el proyecto sin que el anterior lo tenga tomado; `cerrar` y `desconectar` con TIA ya cerrado | `scripts\tanda.py robustez` (el banco termina su propio TIA por su PID) |
 | v17 | Guardar antes de cada importación HMI; y la reconexión tras un rechazo que cierra TIA | `scripts\tanda.py "hmi --base <carpeta>"` |
+| v18 | Constantes de usuario: crear, usar una en un bloque KOP, cambiar valor y tipo, valor que no corresponde al tipo y borrar | `scripts\tanda.py diagnostico` |
+| v18 | Eje por tren de pulsos: `generador_pulsos` y que el PLC compile con 0 errores (CPU DC/DC/DC) | `scripts\tanda.py tecnologia` |
+| v18 | Saltos en FUP: los seis casos `salto*` | `.venv\Scripts\python scripts\banco_fup.py --solo salto,salto_si_no,salto_por_lista,salto_por_lista_siempre,salto_por_comparacion,salto_por_comparacion_siempre` |
+| v18 | Plantillas propias: traer a un proyecto nuevo un FB KOP aprendido con su UDT y otro nombre, y un FB SCL; los dos deben compilar | `.venv\Scripts\python scripts\prueba_en_vivo.py` (pasos finales) |

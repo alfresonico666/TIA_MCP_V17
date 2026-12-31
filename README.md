@@ -98,11 +98,11 @@ Habla con Claude en lenguaje natural, por ejemplo:
 | `tia_instrucciones` | Todas las instrucciones de S7-1200 de tu TIA (versiones, lenguajes) y la ficha de cualquiera: parámetros con tipo y descripción (de la ayuda instalada), llamada en SCL y caja para KOP |
 | `tia_udt` | Tipos de datos de usuario |
 | `tia_compilar` | Compilar el programa, un bloque o el hardware de un equipo y devolver errores con ubicación |
-| `tia_tags` | Tablas, ocupación de direcciones, siguiente libre, organizar por categorías, tablas de observación |
-| `tia_tecnologia` | Reguladores PID, ejes de posicionamiento y tablas de órdenes: crear y ajustar parámetros |
+| `tia_tags` | Tablas, constantes de usuario, ocupación de direcciones, siguiente libre, organizar por categorías, tablas de observación |
+| `tia_tecnologia` | Reguladores PID, ejes de posicionamiento (con accionamiento por pulsos) y tablas de órdenes: crear y ajustar parámetros |
 | `tia_libreria` | Librerías globales (solo lectura) y del proyecto: contenido, copiar al PLC, guardar copias maestras |
 | `tia_analisis` | Referencias cruzadas, árbol de llamadas, diagnóstico, código limpio |
-| `tia_conocimiento` | Aprender de proyectos anteriores (PLC + HMI) y leer su perfil de estilo |
+| `tia_conocimiento` | Aprender de proyectos anteriores (PLC + HMI), leer su perfil de estilo y reutilizar sus bloques como plantillas propias |
 | `tia_hmi` | Paneles HMI: pantallas, plantillas, variables y listas desde JSON, leer a JSON, revisión de diseño, mapa, estilo, vista previa PNG, compilar, exportar |
 | `tia_hmi_proyecto` | HMI a nivel de proyecto: librería base, idiomas, textos, imágenes, avisos por Excel, captura del simulador |
 | `tia_online` | Solo lectura, con el usuario ya en línea: TIA abiertos, estado de conexión, comparación proyecto ↔ PLC, captura de la ventana |

@@ -1,4 +1,4 @@
-"""Tablas de variables PLC: listar, leer, buscar, crear/actualizar y borrar."""
+"""Tablas de variables PLC: variables y constantes de usuario (listar, leer, buscar, crear/actualizar, borrar)."""
 from __future__ import annotations
 
 import difflib
@@ -6,9 +6,9 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from ..analisis.organizar_tags import REGLAS_SUGERIDAS, ReglaCategoria, planificar, resumen_plan
-from ..errores import EntradaInvalida, NoEncontrado
+from ..errores import EntradaInvalida, NoEncontrado, OperacionTiaFallida
 from .compilacion import compilar
-from .proyecto import cultura_edicion
+from .proyecto import cultura_edicion, detalle_error
 from .sesion import SesionTia
 
 
@@ -17,6 +17,15 @@ class TagLeido:
     nombre: str
     tipo: str
     direccion: str
+    comentario: str
+    tabla: str
+
+
+@dataclass(frozen=True)
+class ConstanteLeida:
+    nombre: str
+    tipo: str
+    valor: str
     comentario: str
     tabla: str
 
@@ -91,6 +100,52 @@ def borrar(plc, nombre: str) -> str:
             tag.Delete()
             return f"Tag {nombre} borrado de '{tabla.Name}'."
     raise NoEncontrado("el tag", nombre)
+
+
+def constantes_usuario(sesion: SesionTia, plc) -> list[ConstanteLeida]:
+    cultura = cultura_edicion(sesion.proyecto)
+    return [ConstanteLeida(str(c.Name), str(c.DataTypeName), str(c.Value), texto_multilingue(c.Comment, cultura),
+                           str(tabla.Name))
+            for tabla, _ in recorrer_tablas(plc) for c in tabla.UserConstants]
+
+
+def crear_o_actualizar_constantes(sesion: SesionTia, plc, nombre_tabla: str, definiciones: list[dict]) -> list[str]:
+    """definiciones: [{"nombre", "tipo", "valor", "comentario"}]. Idempotente.
+
+    Los nombres son únicos en todo el PLC: si la constante ya existe en otra tabla, se actualiza ahí.
+    """
+    _validar_constantes(definiciones)
+    tabla = plc.TagTableGroup.TagTables.Find(nombre_tabla) or plc.TagTableGroup.TagTables.Create(nombre_tabla)
+    existentes = {str(c.Name): (c, str(tb.Name)) for tb, _ in recorrer_tablas(plc) for c in tb.UserConstants}
+    idioma = sesion.proyecto.LanguageSettings.EditingLanguage
+    informe: list[str] = []
+    for d in definiciones:
+        nombre, tipo, valor = str(d["nombre"]), str(d["tipo"]), _texto_del_valor(d["valor"])
+        try:
+            if nombre in existentes:
+                constante, tabla_actual = existentes[nombre]
+                constante.DataTypeName, constante.Value = tipo, valor     # primero el tipo: el valor se lee con él
+                informe.append(f"= {nombre} {tipo} := {valor} (actualizada en '{tabla_actual}')")
+            else:
+                constante = tabla.UserConstants.Create(nombre, tipo, valor)
+                informe.append(f"+ {nombre} {tipo} := {valor}")
+        except Exception as e:
+            hechas = f" Antes de ella quedaron hechas: {'; '.join(informe)}." if informe else ""
+            raise OperacionTiaFallida(f"TIA rechazó la constante {nombre} ({tipo} := {valor}): {detalle_error(e)}."
+                                      f"{hechas}") from e
+        if d.get("comentario"):
+            _poner_comentario(constante, idioma, d["comentario"])
+    return informe
+
+
+def borrar_constante(plc, nombre: str) -> str:
+    for tabla, _ in recorrer_tablas(plc):
+        constante = tabla.UserConstants.Find(nombre)
+        if constante is not None:
+            constante.Delete()
+            return f"Constante {nombre} borrada de '{tabla.Name}'."
+    todas = [str(c.Name) for tabla, _ in recorrer_tablas(plc) for c in tabla.UserConstants]
+    raise NoEncontrado("la constante de usuario", nombre, difflib.get_close_matches(nombre, todas))
 
 
 _FLAGS_ACCESO = ("ExternalAccessible", "ExternalVisible", "ExternalWritable")
@@ -180,3 +235,17 @@ def _validar_definiciones(definiciones: list[dict]) -> None:
             raise EntradaInvalida(f"Cada tag necesita 'nombre' y 'direccion' (ej. %I0.0): {d}")
         if not str(d["direccion"]).startswith("%"):
             raise EntradaInvalida(f"Dirección no válida '{d['direccion']}': debe empezar con % (ej. %Q0.0).")
+
+
+def _validar_constantes(definiciones: list[dict]) -> None:
+    for d in definiciones:
+        if not d.get("nombre") or not d.get("tipo") or d.get("valor") in (None, ""):
+            raise EntradaInvalida(f"Cada constante necesita 'nombre', 'tipo' y 'valor' (ej. Int y 10): {d}")
+        if any(c in str(d["nombre"]) for c in '"#%'):
+            raise EntradaInvalida(f"Nombre de constante no válido '{d['nombre']}': va sin comillas, # ni %.")
+
+
+def _texto_del_valor(valor: object) -> str:
+    if isinstance(valor, bool):
+        return "TRUE" if valor else "FALSE"
+    return str(valor).strip()

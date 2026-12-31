@@ -1,4 +1,5 @@
-"""Aprender de proyectos anteriores: exportar todo el programa (PLC y HMI) y generar un perfil de estilo.
+"""Aprender de proyectos anteriores: exportar todo el programa (PLC y HMI), generar un perfil de estilo y
+llevar a otro proyecto los bloques aprendidos, como plantillas propias.
 
 La COPIA del proyecto se abre en modo normal (Openness V17 no permite exportar en un proyecto abierto en
 solo lectura: "The operation is not permitted in a read-only context"), se exportan bloques (XML y fuente
@@ -7,15 +8,17 @@ SIN GUARDAR. Claude lee después `PERFIL_ESTILO.md` y los ejemplos para programa
 """
 from __future__ import annotations
 
+import dataclasses
 import logging
 import re
 from pathlib import Path
 
 from ..analisis.estilo import perfil
 from ..errores import EntradaInvalida, NoEncontrado
+from ..simaticml import reutilizar
 from ..simaticml.lector import leer_bloque
 from ..simaticml.texto import bloque_como_texto
-from . import bloques, hardware, hmi, proyecto, tags, tipos
+from . import bloques, hardware, hmi, proyecto, tags, tipos, vigilar
 from .compilacion import compilar
 from .sesion import SesionTia
 
@@ -68,6 +71,80 @@ def leer_perfil(sesion: SesionTia, nombre: str) -> str:
     if not archivo.exists():
         raise NoEncontrado("el perfil de estilo de", nombre, listar(sesion))
     return archivo.read_text(encoding="utf-8")
+
+
+# --------------------------------------------------------------------------- plantillas propias
+def aprendidos(sesion: SesionTia, origen: str) -> list[reutilizar.Aprendido]:
+    """Bloques y UDT aprendidos. `origen` = 'Proyecto' o, si se aprendieron varios PLC, 'Proyecto/PLC'."""
+    return list(reutilizar.indice(_carpeta_plc(sesion, origen)).values())
+
+
+def traer(sesion: SesionTia, programador, plc, origen: str, bloque: str, reemplazos: dict[str, str],
+          carpeta: str | None = None, aplicar: bool = False) -> str:
+    """Lleva al PLC un bloque aprendido con lo que necesita (UDT, bloques que llama, DB). Sin `aplicar`, el plan.
+
+    Lo que el PLC ya tiene no se toca; solo el bloque pedido puede escribirse encima de uno que exista, y pasa
+    por la misma regla que cualquier importación (haberlo leído antes).
+    """
+    indice = reutilizar.indice(_carpeta_plc(sesion, origen))
+    en_el_plc = {str(b.Name) for b, _ in bloques.recorrer(plc)} | {str(t.Name) for t, _ in tipos.recorrer(plc)}
+    plan = reutilizar.planear(indice, bloque, en_el_plc, reemplazos)
+    globales = {str(g.Name) for tabla, _ in tags.recorrer_tablas(plc) for g in (*tabla.Tags, *tabla.UserConstants)}
+    plan = dataclasses.replace(plan, globales=tuple(g for g in plan.globales
+                                                    if reemplazos.get(g, g) not in globales))
+    lineas = plan.lineas(reemplazos)
+    if not aplicar:
+        return "\n".join([f"Plan para traer {bloque} de {origen} (SIMULACIÓN: con aplicar=true se importa y "
+                          f"compila):", *lineas])
+    if plan.faltan:
+        raise EntradaInvalida(f"No se puede traer {bloque}: le falta algo que no se aprendió (estaba protegido o "
+                              f"inconsistente). Créalo antes en el PLC.\n" + "\n".join(lineas))
+    resultado = "Es un UDT: no hay nada que compilar hasta que un bloque lo use."
+    for aprendido in plan.traer:
+        final = reemplazos.get(aprendido.nombre, aprendido.nombre)
+        xml = reutilizar.adaptar(aprendido.archivo.read_bytes(), reemplazos, _numero(plc, aprendido, final))
+        if aprendido.clase == "UDT":
+            vigilar.exigir_sobrescribibles(sesion, plc, [final])
+            tipos.importar_xml(sesion, plc, xml)
+            vigilar.vistos(sesion, plc, [final])
+        else:
+            resultado = programador.importar_xml(plc, xml, aprendido.carpeta or None if carpeta is None else carpeta,
+                                                 compilar_despues=aprendido is plan.traer[-1])
+    return "\n".join([f"Traído de {origen}:", *lineas, resultado])
+
+
+def _carpeta_plc(sesion: SesionTia, origen: str) -> Path:
+    nombre, _, plc = origen.partition("/")
+    raiz = sesion.config.dir_conocimiento / _seguro(nombre)
+    if not (raiz / ARCHIVO_PERFIL).exists():
+        raise NoEncontrado("el proyecto aprendido", nombre, listar(sesion))
+    con_programa = sorted(d.name for d in raiz.iterdir()
+                          if d.is_dir() and any((d / c).is_dir() for c in reutilizar.CARPETAS))
+    if plc:
+        if _seguro(plc) not in con_programa:
+            raise NoEncontrado(f"el PLC aprendido de {nombre}", plc, con_programa)
+        return raiz / _seguro(plc)
+    if len(con_programa) != 1:
+        raise EntradaInvalida(f"{nombre} tiene {len(con_programa)} PLC aprendidos ({', '.join(con_programa)}): "
+                              f"indica uno con `nombre`='{nombre}/<PLC>'.")
+    return raiz / con_programa[0]
+
+
+def _numero(plc, aprendido: reutilizar.Aprendido, final: str) -> int | None:
+    """El número que traía (la numeración del equipo es parte de su estilo) o, si está ocupado, el siguiente libre.
+    Un OB conserva el suyo: su número dice qué evento atiende."""
+    if aprendido.numero is None or aprendido.clase == "OB":
+        return None
+    usados = {b.numero for b in bloques.listar(plc)
+              if _familia(b.tipo) == _familia(aprendido.clase) and b.nombre != final}
+    numero = aprendido.numero
+    while numero in usados:
+        numero += 1
+    return numero
+
+
+def _familia(clase: str) -> str:
+    return "DB" if clase.endswith("DB") else clase
 
 
 # --------------------------------------------------------------------------- exportación

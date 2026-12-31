@@ -227,6 +227,29 @@ def test_escribir_parametros_convierte_cada_valor_al_tipo_del_parametro(monkeypa
         tecnologia.escribir_parametros(SESION, plc, "Eje_X", {})
 
 
+def test_generador_de_pulsos_deja_el_eje_por_pto_con_enteros_exactos():
+    # El parámetro del generador está vacío en un eje nuevo: no hay tipo que leer, así que va como Int32 fijo.
+    parametros = Coleccion([SimpleNamespace(Name="Actor.Type", Value=None),
+                            SimpleNamespace(Name="_Actor.Interface.PTO", Value=None)])
+    plc = _plc_con_objetos(SimpleNamespace(Name="Eje_X", Parameters=parametros),
+                           SimpleNamespace(Name="PID_Nivel", Parameters=Coleccion()))
+    lineas = tecnologia.conectar_pulsos(SESION, plc, "Eje_X", 3)
+    assert lineas[:2] == ["Eje_X.Actor.Type: None -> 2", "Eje_X._Actor.Interface.PTO: None -> 2"]
+    assert "Pulse_3" in lineas[2]
+    assert [type(p.Value) for p in parametros] == [int, int]
+    for fuera in (0, 5):
+        with pytest.raises(EntradaInvalida, match="va de 1 a 4"):
+            tecnologia.conectar_pulsos(SESION, plc, "Eje_X", fuera)
+    with pytest.raises(EntradaInvalida, match="no es un eje de posicionamiento"):
+        tecnologia.conectar_pulsos(SESION, plc, "PID_Nivel", 1)
+
+
+def test_crear_un_eje_avisa_de_que_le_falta_el_accionamiento():
+    plc = _plc_con_objetos()
+    assert "generador_pulsos" in tecnologia.crear(SESION, plc, "Eje_X", "TO_PositioningAxis", "7.0")
+    assert "generador_pulsos" not in tecnologia.crear(SESION, plc, "PID_1", "PID_Compact", "7.0")
+
+
 def test_valor_net_por_tipo():
     assert atributos.valor_net(SESION, "System.Boolean", "no") is False
     assert atributos.valor_net(SESION, "System.Int32", "12") == 12

@@ -35,7 +35,10 @@ Flujo: tia_sesion(conectar) → tia_proyecto(abrir/crear, solo COPIAS) → leer/
 - Cuando el usuario YA está en línea: tia_online(estado / comparar / captura) solo mira su TIA para diagnosticar.
   Pídele que deje a la vista lo que hay que leer (tabla de observación, red en Observar, búfer de diagnóstico).
 - Antes de escribir una función general, mira si ya está en una librería: tia_libreria(contenido, filtro).
-- Ejes y PID: tia_tecnologia(crear) sin versión; los nombres de los parámetros se copian de `parametros`.
+- Antes de reescribir un bloque que el equipo ya tiene: tia_conocimiento(bloques) y (reutilizar) lo traen de un
+  proyecto aprendido con lo que necesita.
+- Ejes y PID: tia_tecnologia(crear) sin versión; los nombres de los parámetros se copian de `parametros`. Un eje
+  por pulsos no compila hasta darle su generador: (generador_pulsos).
 - Proyecto que ya existía: el primer cambio lo archiva solo, y un bloque o UDT que ya estaba hay que leerlo antes
   de escribir encima (tia_bloques / tia_udt leer). tia_proyecto(bitacora) dice qué se cambió y dónde está el respaldo.
 - Al terminar: tia_proyecto(guardar) antes de tia_sesion(desconectar); cerrar sin guardar descarta los cambios

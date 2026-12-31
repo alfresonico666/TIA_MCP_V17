@@ -16,7 +16,7 @@ import re
 import sys
 from pathlib import Path
 
-from banco_comun import CPU, FIRMWARE, PRUEBAS, Banco, preparar_entorno, proyecto_limpio
+from banco_comun import FIRMWARE, PRUEBAS, Banco, preparar_entorno, proyecto_limpio
 
 preparar_entorno()
 
@@ -24,6 +24,7 @@ from tia_mcp.openness import proyecto  # noqa: E402
 from tia_mcp.servidor import crear_servidor  # noqa: E402
 
 PROYECTO = "BancoTecnologia"
+CPU = "6ES7 214-1AG40-0XB0"       # DC/DC/DC: un tren de pulsos necesita salidas a transistor, no de relé
 SALIDA = PRUEBAS / "tecnologia"
 FC_SUMA = ('FUNCTION "FC_Banco_Suma" : Int\nVAR_INPUT\n    A : Int;\n    B : Int;\nEND_VAR\nBEGIN\n'
            '    #FC_Banco_Suma := #A + #B;\nEND_FUNCTION\n')
@@ -128,7 +129,14 @@ def main() -> int:
             _escribir_de_cada_clase(banco, objeto, _parametros(banco, objeto))
         p("parámetro que no existe", "tia_tecnologia", "NO CAMBIADO", action="escribir_parametro", nombre="Eje_X",
           parametro="No.Existe", valor=1)
-        p("compilar con el eje (lo que diga TIA)", "tia_compilar", r"errores: \d+", action="software")
+        p("un eje nuevo no compila (lo que diga TIA)", "tia_compilar", r"errores: \d+", action="software")
+        p("generador de pulsos del eje", "tia_tecnologia", r"Actor\.Type: .* -> 2.*Pulse_1", action="generador_pulsos",
+          nombre="Eje_X", generador=1)
+        p("generador fuera de rango", "tia_tecnologia", "va de 1 a 4", falla=True, action="generador_pulsos",
+          nombre="Eje_X", generador=5)
+        p("generador en un regulador", "tia_tecnologia", "no es un eje", falla=True, action="generador_pulsos",
+          nombre="PID_Nivel", generador=1)
+        p("el eje compila sin pasos manuales", "tia_compilar", r"errores: 0", action="software")
         # ---------------------------------------------------------------- librería del proyecto
         p("bloque de prueba", "tia_programar", "Importado", action="importar_scl", codigo=FC_SUMA)
         p("guardar como copia maestra", "tia_libreria", "guardada", action="guardar", nombre="FC_Banco_Suma",

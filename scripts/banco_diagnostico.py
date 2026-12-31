@@ -31,6 +31,12 @@ TAGS = [{"nombre": "Marcha", "tipo": "Bool", "direccion": "%I0.0", "comentario":
 FB_SUCIO = {"tipo": "FB", "nombre": "FB_Sucio", "interfaz": {"Output": [{"nombre": "Salida"}]},
             "redes": [{"logica": [{"contacto": '"Marcha"'}, {"bobina": "#Salida"}]},
                       {"logica": [{"contacto": "#Salida"}, {"bobina": '"Motor"'}]}]}
+CONSTANTES = [{"nombre": "NIVEL_ALTO", "tipo": "Int", "valor": 80, "comentario": "Nivel de paro, %"},
+              {"nombre": "GANANCIA", "tipo": "Real", "valor": "1.5"},
+              {"nombre": "T_FILTRO", "tipo": "Time", "valor": "T#500ms"}]
+FC_CON_CONSTANTE = {"tipo": "FC", "nombre": "FC_Con_Constante", "interfaz": {"Output": [{"nombre": "Alto"}]},
+                    "redes": [{"titulo": "Nivel alto", "logica": [
+                        {"comparar": ['"Nivel"', ">=", '"NIVEL_ALTO"'], "tipo": "Int"}, {"bobina": "#Alto"}]}]}
 SCL_CON_ERROR = 'FUNCTION "FC_Con_Error" : Void\nBEGIN\n    "Variable_Que_No_Existe" := TRUE;\nEND_FUNCTION\n'
 ENTRADAS = [{"nombre": "Marcha"}, {"nombre": '"Motor"'}, {"nombre": "Nivel"}, {"nombre": "Caudal"},
             {"direccion": "%M100.0", "formato": "Bool"}]
@@ -43,6 +49,22 @@ def _exportar(s, tabla, nombre: str) -> str:
     archivo.unlink(missing_ok=True)
     tabla.Export(s.sis.FileInfo(str(archivo)), s.eng.ExportOptions.WithDefaults)
     return archivo.read_text(encoding="utf-8")
+
+
+def _constantes(p) -> None:
+    """Constantes de usuario: crear, usar en un bloque, cambiar valor y tipo, y borrar."""
+    p("crear constantes", "tia_tags", r"\+ NIVEL_ALTO Int := 80.*\+ T_FILTRO Time", action="crear_constantes",
+      tabla="Banco", nuevos=CONSTANTES)
+    p("listar constantes", "tia_tags", r"NIVEL_ALTO.*tipo=Int.*valor=80.*Nivel de paro", action="constantes")
+    p("bloque que usa una constante", "tia_programar", r"Importado.*errores: 0", action="crear_kop",
+      especificacion=FC_CON_CONSTANTE)
+    p("cambiar valor y tipo", "tia_tags", r"= NIVEL_ALTO Int := 90 \(actualizada.*= GANANCIA LReal := 2.5",
+      action="crear_constantes", tabla="Otra", nuevos=[{"nombre": "NIVEL_ALTO", "tipo": "Int", "valor": 90},
+                                                       {"nombre": "GANANCIA", "tipo": "LReal", "valor": "2.5"}])
+    p("valor que no corresponde al tipo", "tia_tags", "rechazó la constante", falla=True,
+      action="crear_constantes", tabla="Banco", nuevos=[{"nombre": "NIVEL_ALTO", "tipo": "Int", "valor": "alto"}])
+    p("borrar constante", "tia_tags", "borrada", action="borrar_constante", nombre="T_FILTRO")
+    p("quedan dos", "tia_tags", r"Constantes de usuario \(2\)", action="constantes")
 
 
 def main() -> int:
@@ -59,6 +81,7 @@ def main() -> int:
         p = banco.paso
         p("CPU", "tia_hardware", "PLC_1", action="agregar_plc", nombre="PLC_1", referencia=f"{CPU}/{FIRMWARE}")
         p("variables", "tia_tags", "Marcha", action="crear", tabla="Banco", nuevos=TAGS)
+        _constantes(p)
         # ---------------------------------------------------------------- tablas de observación
         nativa = ej(lambda: _exportar(s, hardware.plc(s).WatchAndForceTableGroup.WatchTables.Create("Nativa"),
                                       "nativa_vacia"))

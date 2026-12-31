@@ -221,3 +221,30 @@ lo nuevo que se aprenda se anota en su tema. Las reglas de seguridad están en `
   cierra TIA, al reabrir no se pierde nada de lo anterior.
 - **Falta comprobarlo en TIA real** (pasos nuevos en `banco_robustez.py` y `banco_hmi.py`): que el TIA nuevo abre
   el proyecto sin que el anterior lo tenga tomado, y cuánto tarda.
+
+## Constantes, eje por pulsos y plantillas propias (v18)
+Leído de la API instalada (por reflexión, sin iniciar TIA) y de la ayuda de Openness. **Falta comprobarlo en TIA
+real**: los pasos están en `banco_diagnostico.py`, `banco_tecnologia.py`, `banco_fup.py` y `prueba_en_vivo.py`.
+- Constantes de usuario: `PlcTagTable.UserConstants` (`PlcUserConstantComposition`): `Create(nombre, tipo, valor)`
+  con los tres como texto, `Find(nombre)`; en cada una `Name`, `DataTypeName` y `Value` se pueden escribir, `Comment`
+  es un texto multilingüe y `Delete()` la borra. Las de sistema (`PlcSystemConstant`) son de solo lectura. Al
+  cambiar una se escribe primero el tipo y después el valor. Por ver: si TIA rechaza con una excepción un valor
+  que no corresponde al tipo o solo deja la constante marcada como errónea.
+- Eje por tren de pulsos (S7-1200): `Parameters.Find("Actor.Type").Value = 2` y
+  `Parameters.Find("_Actor.Interface.PTO").Value = 0..3` (0 = Pulse_1). Los dos como `Int32` fijo: el segundo está
+  vacío en un eje nuevo y no hay un valor del que leer el tipo (un entero de Python sin convertir cierra TIA).
+  Hace falta una CPU con salidas a transistor: el banco de tecnología usa una DC/DC/DC. Por ver: si elegir el
+  generador lo activa solo en las propiedades de la CPU (Openness no las expone), como hace el editor de TIA.
+- La ayuda da también los parámetros de los otros accionamientos, sin implementar: `Actor.Type` 1 = PROFIdrive y
+  0 = salida analógica, con `_Actor.Interface.DataConnection` (0 = por dirección, 1 = por bloque de datos) y los de
+  encóder `_Sensor[1].Interface.*`.
+- UDT desde XML: `PlcTypeGroup.Types.Import(FileInfo, ImportOptions.Override)`, igual que los bloques. Solo se usa
+  para traer un UDT aprendido; para crear uno sigue siendo mejor la fuente SCL.
+- Un bloque exportado por TIA lleva `<AutoNumber>` y `<Number>`. Al traerlo a otro proyecto se le pone un número
+  libre de su familia (FB, FC, o los DB entre sí) porque no se sabe qué hace TIA al importar uno ocupado; un OB
+  conserva el suyo.
+- Dónde nombra un bloque exportado lo que usa de fuera (`simaticml/reutilizar.py`): `Member/@Datatype` (UDT y FB
+  entre comillas), `CallInfo/@Name`, `Instance[@Scope="GlobalVariable"]/Component`, `InstanceOfName` (DB de
+  instancia), `Access[@Scope="GlobalVariable"]/Symbol/Component` (el primero es el DB o la variable) y
+  `Access[@Scope="GlobalConstant"]/Constant/@Name`.
+

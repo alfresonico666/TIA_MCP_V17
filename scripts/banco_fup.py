@@ -40,7 +40,7 @@ INTERFAZ = {
     + [{"nombre": "Csg", "tipo": "Real"}, {"nombre": "Suma", "tipo": "Int"}],
     "Static": [{"nombre": "Pulsador_Ant", "tipo": "Bool"}, {"nombre": "Memoria", "tipo": "Bool"},
                {"nombre": "Enclavada", "tipo": "Bool"}, {"nombre": "T_Espera", "tipo": "TON_TIME"},
-               {"nombre": "C_Piezas", "tipo": "CTU_INT"}]}
+               {"nombre": "C_Piezas", "tipo": "CTU_INT"}, {"nombre": "Paso", "tipo": "UInt"}]}
 
 _TON = {"caja": "TON", "instancia": "#T_Espera", "entradas": {"PT": "T#2s"}}
 _ADD = {"caja": "ADD", "entradas": {"in1": "#Nivel", "in2": "1"}, "salidas": {"out": "#Suma"}}
@@ -93,7 +93,20 @@ CASOS: dict[str, object] = {
     "retorno": [{"contacto": "#Falla"}, {"retornar": True}],
     "paralelo_con_caja": [{"contacto": "#Auto"}, {"paralelo": [[{"contacto": "#Marcha"}, _TON],
                                                                {"contacto": "#Motor"}]}, {"bobina": "#Listo"}],
+    "salto": [{"contacto": "#Falla"}, {"saltar": "FIN"}],
+    "salto_si_no": [{"contacto": "#Auto"}, {"contacto": "#Marcha"}, {"saltar_si_no": "FIN"}],
+    "salto_por_lista": [{"contacto": "#Auto"}, {"saltar_lista": "#Paso", "destinos": ["P0", "P1", "FIN"]}],
+    "salto_por_lista_siempre": {"saltar_lista": "#Paso", "destinos": ["P0", "P1"]},
+    "salto_por_comparacion": [{"contacto": "#Auto"}, {"saltar_segun": "#Nivel", "tipo": "Int", "si_no": "FIN",
+                                                      "casos": [["==", "5", "P0"], [">", "10", "P1"]]}],
+    "salto_por_comparacion_siempre": {"saltar_segun": "#Csg_Auto", "tipo": "Real", "si_no": "P0",
+                                      "casos": [[">", "2.5", "P1"], ["<=", "-1.0", "FIN"]]},
 }
+
+# Las redes a las que saltan los casos `salto_*`: cada etiqueta, en su red.
+DESTINOS = [{"titulo": f"Destino {etiqueta}", "etiqueta": etiqueta,
+             "logica": [{"contacto": "#Reset"}, {"bobina": salida}]}
+            for etiqueta, salida in (("P0", "#Piloto"), ("P1", "#Bocina"), ("FIN", "#Aux"))]
 
 
 def main() -> int:
@@ -119,7 +132,8 @@ def main() -> int:
                 continue
             nombre = f"FUP_{caso}"[:40]
             especificacion = {"tipo": "FB", "nombre": nombre, "numero": 500 + numero, "interfaz": INTERFAZ,
-                              "redes": [{"titulo": caso, "logica": logica}]}
+                              "redes": [{"titulo": caso, "logica": logica},
+                                        *(DESTINOS if caso.startswith("salto") else [])]}
             try:
                 ej(lambda e=especificacion: programador.crear_fup(plc(), e, None, False, False))
                 resultado = ej(lambda n=nombre: compilar(s, bloques.buscar(plc(), n)))

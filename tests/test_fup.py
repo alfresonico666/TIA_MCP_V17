@@ -114,3 +114,27 @@ def test_maquina_de_estados_admite_fup(validador):
     xml = documento_fup(bloque_desde_json({"numero": 7, **maquina_estados.a_kop(m)}))
     assert validador.errores(xml) == []
     assert leer_bloque(xml).lenguaje == "FBD"
+
+
+SALTOS = [
+    {"titulo": "simple", "logica": [{"contacto": "#A"}, {"saltar": "FIN"}]},
+    {"titulo": "si no", "logica": [{"contacto": "#A"}, {"contacto": "#B"}, {"saltar_si_no": "FIN"}]},
+    {"titulo": "por lista", "logica": [{"contacto": "#A"}, {"saltar_lista": "#Paso", "destinos": ["P0", "P1"]}]},
+    {"titulo": "por lista, siempre", "logica": [{"saltar_lista": "#Paso", "destinos": ["P0", "P1", "FIN"]}]},
+    {"titulo": "por comparación", "logica": [{"saltar_segun": "#Nivel", "tipo": "Int", "si_no": "FIN",
+                                              "casos": [["==", "0", "P0"], [">", "#Maximo", "P1"]]}]},
+    {"titulo": "destino 0", "etiqueta": "P0", "logica": [{"contacto": "#B"}, {"bobina": "#M"}]},
+    {"titulo": "destino 1", "etiqueta": "P1", "logica": [{"contacto": "#C"}, {"bobina": "#N"}]},
+    {"titulo": "fin", "etiqueta": "FIN", "logica": [{"contacto": "#A"}, {"bobina": "#Fin"}]},
+]
+
+
+def test_los_saltos_en_fup_dicen_lo_mismo_que_en_kop(validador):
+    definicion = bloque_desde_json({"tipo": "FB", "nombre": "FB_Saltos", "numero": 6, "interfaz": {}, "redes": SALTOS})
+    xml = documento_fup(definicion)
+    assert validador.errores(xml) == []
+    assert "<Powerrail" not in xml and xml.count('<Part Name="JmpList"') == 2 and '<Part Name="Switch"' in xml
+    en_fup, en_kop = (leer_bloque(x).redes for x in (xml, documento(definicion)))
+    assert [r.sentencias for r in en_fup] == [r.sentencias for r in en_kop]
+    # Sin condición delante (dos de las redes), la caja queda con EN libre: se ejecuta siempre.
+    assert xml.count("<OpenCon") == 2

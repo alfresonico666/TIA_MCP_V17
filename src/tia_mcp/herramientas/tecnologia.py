@@ -11,7 +11,7 @@ from ..errores import EntradaInvalida
 from ..openness import hardware, librerias, tecnologia
 from .contexto import ESCRITURA, Contexto, accion_desconocida, requerido
 
-_ACCIONES_TECNOLOGIA = ["tipos", "listar", "crear", "parametros", "escribir_parametro"]
+_ACCIONES_TECNOLOGIA = ["tipos", "listar", "crear", "generador_pulsos", "parametros", "escribir_parametro"]
 _ACCIONES_LIBRERIA = ["globales", "abrir", "contenido", "copiar", "guardar", "cerrar"]
 
 
@@ -22,17 +22,20 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
 
 def _registrar_tecnologia(servidor: MCPServer, ctx: Contexto) -> None:
     @servidor.tool(annotations=ESCRITURA)
-    async def tia_tecnologia(action: Literal["tipos", "listar", "crear", "parametros", "escribir_parametro"],
+    async def tia_tecnologia(action: Literal["tipos", "listar", "crear", "generador_pulsos", "parametros",
+                                             "escribir_parametro"],
                              plc: str | None = None, nombre: str | None = None, tipo: str | None = None,
                              version: str | None = None, filtro: str | None = None, parametro: str | None = None,
                              valor: str | float | bool | None = None, valores: dict[str, Any] | None = None,
-                             limite: int = formato.LIMITE_POR_DEFECTO) -> str:
+                             generador: int | None = None, limite: int = formato.LIMITE_POR_DEFECTO) -> str:
         """Objetos tecnológicos de S7-1200: reguladores PID, ejes de posicionamiento y tablas de órdenes.
 
         - tipos: tipos que hay, para qué sirve cada uno y sus versiones en esta instalación (no necesita proyecto).
         - listar: los del PLC, con tipo, versión y número de DB.
         - crear: `nombre` + `tipo` ('PID_Compact', 'TO_PositioningAxis'...). Sin `version` prueba las de la
           instalación, de la más nueva a la más antigua, y se queda con la primera que acepta el firmware de la CPU.
+        - generador_pulsos: `nombre` de un eje + `generador` (1 a 4 = Pulse_1 a Pulse_4) → accionamiento por
+          tren de pulsos (PTO). Un eje recién creado no compila hasta tener accionamiento.
         - parametros: `nombre` [+ `filtro`] → parámetros y valores. Un eje tiene cientos: filtra por la parte que
           interesa ('Actor', 'Sensor', 'Units', 'Mechanics', 'DynamicLimits', 'DynamicDefaults', 'PositionLimits',
           'Homing'); un PID, por 'Config', 'Retain' o 'Sp'.
@@ -40,7 +43,7 @@ def _registrar_tecnologia(servidor: MCPServer, ctx: Contexto) -> None:
           {"parametro": valor, ...}. Muestra de cada uno el valor anterior → el nuevo. Los nombres se copian tal cual
           de `parametros`; no se inventan.
         PID: crear → OB de alarma cíclica (tia_programar crear_ob) que llame a PID_Compact → parámetros → compilar.
-        Eje: crear → parámetros (accionamiento, unidades, mecánica, límites, referenciado) → compilar → programa con
+        Eje: crear → generador_pulsos → parámetros (unidades, mecánica, límites, referenciado) → compilar → programa con
         MC_Power, MC_Home, MC_MoveAbsolute... (ficha de cada una en tia_instrucciones). La puesta en servicio y el
         autoajuste son online: los hace el usuario. Contadores rápidos y salidas de pulsos: ver `tipos`.
         """
@@ -61,6 +64,9 @@ def _registrar_tecnologia(servidor: MCPServer, ctx: Contexto) -> None:
                 clase = requerido(tipo, "tipo", action)
                 candidatas = [version] if version else list(reversed(_versiones(ctx, clase)))
                 return tecnologia.crear(ctx.sesion, sw, requerido(nombre, "nombre", action), clase, candidatas)
+            if action == "generador_pulsos":
+                return tecnologia.conectar_pulsos(ctx.sesion, sw, requerido(nombre, "nombre", action),
+                                                  requerido(generador, "generador", action))
             if action == "escribir_parametro":
                 cambios = dict(valores or {})
                 if parametro is not None:

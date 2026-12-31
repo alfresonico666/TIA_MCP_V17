@@ -1,4 +1,4 @@
-"""Herramienta `tia_tags`: tablas de variables, ocupación, organización por categorías y tablas de observación."""
+"""Herramienta `tia_tags`: variables, constantes de usuario, ocupación, organización y tablas de observación."""
 from __future__ import annotations
 
 from typing import Any, Literal
@@ -11,26 +11,32 @@ from ..analisis.organizar_tags import REGLAS_SUGERIDAS
 from ..openness import hardware, observacion, tags
 from .contexto import ESCRITURA, Contexto, accion_desconocida, requerido
 
-_ACCIONES = ["tablas", "leer_tabla", "buscar", "crear", "borrar", "ocupacion", "siguiente_libre",
-             "reglas_sugeridas", "organizar", "observacion", "crear_observacion", "borrar_observacion"]
+_ACCIONES = ["tablas", "leer_tabla", "buscar", "crear", "borrar", "constantes", "crear_constantes",
+             "borrar_constante", "ocupacion", "siguiente_libre", "reglas_sugeridas", "organizar", "observacion",
+             "crear_observacion", "borrar_observacion"]
 
 
 def registrar(servidor: MCPServer, ctx: Contexto) -> None:
     @servidor.tool(annotations=ESCRITURA)
-    async def tia_tags(action: Literal["tablas", "leer_tabla", "buscar", "crear", "borrar", "ocupacion",
-                                       "siguiente_libre", "reglas_sugeridas", "organizar", "observacion",
-                                       "crear_observacion", "borrar_observacion"],
+    async def tia_tags(action: Literal["tablas", "leer_tabla", "buscar", "crear", "borrar", "constantes",
+                                       "crear_constantes", "borrar_constante", "ocupacion", "siguiente_libre",
+                                       "reglas_sugeridas", "organizar", "observacion", "crear_observacion",
+                                       "borrar_observacion"],
                        plc: str | None = None, tabla: str | None = None, filtro: str | None = None,
                        nuevos: list[dict[str, Any]] | None = None, nombre: str | None = None,
                        area: Literal["I", "Q", "M"] | None = None, tipo: str = "Bool",
                        reglas: list[dict[str, Any]] | None = None, aplicar: bool = False,
                        limite: int = formato.LIMITE_POR_DEFECTO) -> str:
-        """Variables PLC (tablas de tags) y tablas de observación.
+        """Variables PLC (tablas de tags), constantes de usuario y tablas de observación.
 
         - tablas | leer_tabla (`tabla`) | buscar (`filtro` en nombre, dirección o comentario).
         - crear: `tabla` + `nuevos` = [{"nombre", "tipo", "direccion", "comentario"}] (crea o actualiza;
           si el tag existe en otra tabla se actualiza allí). Tipos UDT entre comillas: "\\"UDT_Motor\\"".
         - borrar: `nombre`.
+        - constantes: constantes de usuario del PLC con tipo, valor y tabla (`filtro` por texto).
+        - crear_constantes: `tabla` + `nuevos` = [{"nombre", "tipo", "valor", "comentario"}] (crea o actualiza).
+          En el programa se escriben por su nombre entre comillas: "VEL_MAX".
+        - borrar_constante: `nombre`.
         - ocupacion: direcciones usadas y SOLAPAMIENTOS entre tags.
         - siguiente_libre: `area` (I/Q/M) + `tipo` (Bool, Int, Real...) → próxima dirección libre.
         - reglas_sugeridas: reglas de categoría por defecto (LVDTs, finales de carrera, pulsadores...).
@@ -57,6 +63,10 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
                 filas = [formato.fila(t.nombre, tipo=t.tipo, dir=t.direccion, tabla=t.tabla, coment=t.comentario)
                          for t in lista]
                 return formato.lineas("Tags", formato.filtrar(filas, filtro), limite)
+            if action == "constantes":
+                filas = [formato.fila(c.nombre, tipo=c.tipo, valor=c.valor, tabla=c.tabla, coment=c.comentario)
+                         for c in tags.constantes_usuario(s, sw)]
+                return formato.lineas("Constantes de usuario", formato.filtrar(filas, filtro), limite)
             if action == "ocupacion":
                 pares = [(t.nombre, t.direccion) for t in tags.todos(s, sw)]
                 conflictos = [f"{a} {da}  <->  {b} {db}" for a, da, b, db in solapamientos(pares)]
@@ -77,18 +87,24 @@ def registrar(servidor: MCPServer, ctx: Contexto) -> None:
             if action == "observacion":
                 return _observacion(sw, tabla, limite)
             ctx.exigir_escritura()
-            if action == "crear_observacion":
-                return observacion.crear(s, sw, requerido(tabla, "tabla", action),
-                                         requerido(nuevos, "nuevos", action))
-            if action == "borrar_observacion":
-                return observacion.borrar(sw, requerido(tabla, "tabla", action))
-            if action == "crear":
-                return tags.crear_o_actualizar(s, sw, requerido(tabla, "tabla", action),
-                                               requerido(nuevos, "nuevos", action))
-            if action == "borrar":
-                return tags.borrar(sw, requerido(nombre, "nombre", action))
-            raise accion_desconocida(action, _ACCIONES)
+            return _escribir(ctx, sw, action, tabla, nuevos, nombre)
         return await ctx.ejecutar(ejecutar, "tia_tags", action)
+
+
+_CREAR = {"crear": tags.crear_o_actualizar, "crear_constantes": tags.crear_o_actualizar_constantes,
+          "crear_observacion": observacion.crear}
+_BORRAR = {"borrar": tags.borrar, "borrar_constante": tags.borrar_constante}
+
+
+def _escribir(ctx: Contexto, sw, action: str, tabla: str | None, nuevos: list[dict[str, Any]] | None,
+              nombre: str | None):
+    if action in _CREAR:
+        return _CREAR[action](ctx.sesion, sw, requerido(tabla, "tabla", action), requerido(nuevos, "nuevos", action))
+    if action == "borrar_observacion":
+        return observacion.borrar(sw, requerido(tabla, "tabla", action))
+    if action in _BORRAR:
+        return _BORRAR[action](sw, requerido(nombre, "nombre", action))
+    raise accion_desconocida(action, _ACCIONES)
 
 
 def _observacion(sw, tabla: str | None, limite: int) -> str:

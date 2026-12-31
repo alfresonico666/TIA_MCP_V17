@@ -153,6 +153,12 @@ class Prueba:
             return None
 
 
+def _exigir(esperado: str, texto: str) -> str:
+    if esperado not in texto:
+        raise AssertionError(f"se esperaba '{esperado}' en: {texto[:600]}")
+    return texto
+
+
 def main() -> int:  # noqa: PLR0915 - guion lineal de pasos
     parser = argparse.ArgumentParser()
     parser.add_argument("--interfaz", action="store_true")
@@ -236,6 +242,18 @@ def main() -> int:  # noqa: PLR0915 - guion lineal de pasos
     ej(p.paso, "Cerrar", proyecto.cerrar, s)
     shutil.rmtree(PRUEBAS / "desarchivados", ignore_errors=True)
     ej(p.paso, "Aprender desde .zap17", conocimiento.aprender, s, str(zap), str(PRUEBAS / "desarchivados"))
+    # Plantillas propias: lo aprendido se lleva a un proyecto nuevo, con otro nombre y con lo que necesita.
+    shutil.rmtree(PRUEBAS / "PruebaReuso", ignore_errors=True)
+    ej(p.paso, "Proyecto nuevo para reutilizar lo aprendido", proyecto.crear, s, str(PRUEBAS), "PruebaReuso")
+    ej(p.paso, "CPU del proyecto nuevo", hardware.agregar_plc, s, "PLC_1", CPU)
+    ej(p.paso, "Bloques aprendidos", lambda: [f"{a.clase} {a.nombre}" for a in conocimiento.aprendidos(s, nombre)])
+    ej(p.paso, "Plan para traer un FB KOP", lambda: _exigir("SIMULACIÓN", conocimiento.traer(
+        s, ctx.programador, plc(), nombre, "FB_ArranqueParo", {"FB_ArranqueParo": "FB_Bomba"})))
+    ej(p.paso, "Traer el FB KOP con su UDT y otro nombre", lambda: _exigir("errores: 0", conocimiento.traer(
+        s, ctx.programador, plc(), nombre, "FB_ArranqueParo", {"FB_ArranqueParo": "FB_Bomba"}, aplicar=True)))
+    ej(p.paso, "Traer un FB SCL", lambda: _exigir("errores: 0", conocimiento.traer(
+        s, ctx.programador, plc(), nombre, "FB_Tanque", {}, "Reusados", aplicar=True)))
+    ej(p.paso, "Cerrar el proyecto nuevo", proyecto.cerrar, s)
     ej(p.paso, "Desconectar", s.desconectar)
     ctx.ejecutor.cerrar()
     print("\n" + ("TODO OK" if not p.fallos else "FALLOS:\n  " + "\n  ".join(p.fallos)))

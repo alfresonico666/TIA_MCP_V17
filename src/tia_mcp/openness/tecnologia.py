@@ -24,6 +24,9 @@ TIPOS_S7_1200: dict[str, tuple[str, str]] = {
                                        "analógica o por PROFIdrive"),
     "TO_CommandTable": ("MC_CommandTable", "Tabla de órdenes de movimiento para un eje"),
 }
+GENERADORES_DE_PULSOS = 4
+_ACCIONAMIENTO_POR_PULSOS = 2            # Actor.Type: 0 = salida analógica, 1 = PROFIdrive, 2 = tren de pulsos
+_EJE = "TO_PositioningAxis"
 SIN_OBJETO = ("Contadores rápidos (HSC), salidas de pulsos (PWM / PTO): no tienen objeto tecnológico en S7-1200. El "
               "usuario los activa en TIA (Propiedades de la CPU → Contadores rápidos / Generadores de impulsos) y el "
               "programa usa CTRL_HSC_EXT, CTRL_PWM o CTRL_PTO: su ficha, con tia_instrucciones(action='ayuda').")
@@ -72,10 +75,32 @@ def crear(sesion: SesionTia, plc, nombre: str, tipo: str, versiones: str | Seque
             continue
         probadas = ", ".join(rechazo.split(":")[0] for rechazo in rechazos)
         nota = f" Versiones que la CPU no aceptó antes: {probadas}." if rechazos else ""
+        if tipo == _EJE:
+            nota += " Un eje no compila hasta tener accionamiento: por pulsos, action='generador_pulsos'."
         return f"Objeto tecnológico {tipo} '{nombre}' creado (V{version.lstrip('Vv')}).{nota}"
     raise OperacionTiaFallida(
         f"TIA no pudo crear {tipo} con ninguna versión ({'; '.join(rechazos)}). La versión válida depende del "
         f"firmware de la CPU: en TIA está en Instrucciones → Tecnología, columna Versión.")
+
+
+def conectar_pulsos(sesion: SesionTia, plc, nombre: str, generador: int) -> list[str]:
+    """Deja el eje con accionamiento por tren de pulsos en `generador` (1 = Pulse_1 ... 4 = Pulse_4).
+
+    Es lo que le falta a un eje recién creado para compilar. Los dos valores van como Int32 fijo: el parámetro
+    del generador está vacío hasta que se elige uno, y sin valor no hay tipo que leer.
+    """
+    if generador not in range(1, GENERADORES_DE_PULSOS + 1):
+        raise EntradaInvalida(f"`generador` va de 1 a {GENERADORES_DE_PULSOS} (Pulse_1 a "
+                              f"Pulse_{GENERADORES_DE_PULSOS}): llegó {generador}.")
+    to = buscar(plc, nombre)
+    try:
+        lineas = [_escribir(sesion, to, nombre, parametro, valor, "System.Int32")
+                  for parametro, valor in (("Actor.Type", _ACCIONAMIENTO_POR_PULSOS),
+                                           ("_Actor.Interface.PTO", generador - 1))]
+    except NoEncontrado as e:
+        raise EntradaInvalida(f"'{nombre}' no es un eje de posicionamiento (TO_PositioningAxis): {e}") from e
+    return [*lineas, f"Eje '{nombre}' con accionamiento por pulsos en Pulse_{generador}. Compila: TIA dice si la "
+                     f"CPU tiene libres las salidas rápidas de ese generador (una CPU de relés necesita Signal Board)."]
 
 
 def parametros(plc, nombre: str, filtro: str | None = None) -> list[tuple[str, str]]:
@@ -107,7 +132,8 @@ def escribir_parametros(sesion: SesionTia, plc, nombre: str, valores: dict[str, 
     return lineas
 
 
-def _escribir(sesion: SesionTia, to, nombre: str, parametro: str, valor: object) -> str:
+def _escribir(sesion: SesionTia, to, nombre: str, parametro: str, valor: object,
+              tipo: str | None = None) -> str:
     p = to.Parameters.Find(parametro)
     if p is None:
         parecidos = difflib.get_close_matches(parametro, [str(x.Name) for x in to.Parameters], n=5)
@@ -115,7 +141,7 @@ def _escribir(sesion: SesionTia, to, nombre: str, parametro: str, valor: object)
     anterior = _valor(p)
     try:
         # El valor va con el tipo .NET exacto del parámetro: un entero de Python sin convertir cierra TIA.
-        p.Value = atributos.valor_net(sesion, _tipo_del_valor(sesion, p), valor)
+        p.Value = atributos.valor_net(sesion, tipo or _tipo_del_valor(sesion, p), valor)
     except ErrorTia:
         raise
     except Exception as e:
