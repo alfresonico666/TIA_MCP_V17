@@ -308,3 +308,13 @@ def test_las_ayudas_fijas_caben_en_el_presupuesto(herramienta, accion):
     contenido = respuesta[0] if isinstance(respuesta, tuple) else getattr(respuesta, "content", respuesta)
     texto = "\n".join(getattr(parte, "text", str(parte)) for parte in contenido)
     assert 0 < len(texto) < PRESUPUESTO_POR_DEFECTO // 2 and "AVISO: respuesta recortada" not in texto
+
+
+def test_terminar_un_tia_que_ya_se_estaba_cerrando():
+    """Visto en TIA real: Windows contesta "Acceso denegado" a Kill si el proceso ya va de salida."""
+    def negado() -> None:
+        raise OSError("Acceso denegado")
+
+    proyecto._terminar(SimpleNamespace(Kill=negado, WaitForExit=lambda _ms: True))
+    with pytest.raises(ErrorTia, match="sigue abierto"):
+        proyecto._terminar(SimpleNamespace(Kill=negado, WaitForExit=lambda _ms: False))

@@ -51,7 +51,7 @@ from typing import Any
 
 from lxml import etree
 
-from . import extraccion, funciones
+from . import dibujos, extraccion, funciones
 
 CULTURAS_POR_DEFECTO = ("es-MX", "en-US")
 FUENTE_POR_DEFECTO = "Tahoma"
@@ -100,6 +100,7 @@ _CON_TEXTO = ("Button", "TextField", "IOField", "SymbolicIOField", "DateTimeFiel
 _CON_VALOR = ("IOField", "SymbolicIOField", "Bar", "Switch", "GraphicIOField")      # no sirven sin variable
 MODOS = {"salida": "Output", "entrada": "Input", "entrada_salida": "InOutput", "dos_estados": "TwoState"}
 _MODOS_INTERRUPTOR = {"interruptor": "Switch", "texto": "TextSwitchButton", "grafico": "GraphicSwitchButton"}
+_ORIENTACIONES = {"arriba": "Up", "abajo": "Down", "derecha": "Right", "izquierda": "Left"}
 _MOVIMIENTOS = {"mover_x": ("HorizontalMovementAnimation", "X", "Left"),
                 "mover_y": ("VerticalMovementAnimation", "Y", "Top")}
 _TEXTOS_CON_FORMATO = ("Text", "TextOff", "TextOn")      # llevan <body><p>, también vacíos; los demás, texto llano
@@ -217,7 +218,11 @@ def _raiz(especificacion: dict[str, Any], clase: str, ctx: _Contexto) -> etree._
     _enlaces(raiz, enlaces, clase, que, ctx)
     _ajustar_textos_culturas(raiz, ctx.culturas)
     lista = _hijo(raiz, "ObjectList")
-    _repartir_en_capas(lista, especificacion.get("objetos", []), ctx)
+    try:
+        objetos = dibujos.expandir(especificacion.get("objetos", []))
+    except dibujos.DibujoInvalido as e:
+        raise EspecificacionHmiInvalida(f"{que}: {e}") from e
+    _repartir_en_capas(lista, objetos, ctx)
     lista.extend(_eventos(especificacion, clase, que, ctx))
     lista.extend(_teclas(especificacion.get("teclas", []), clase, que, ctx))
     _ordenar(lista)
@@ -336,6 +341,22 @@ def _propios(attrs: etree._Element, spec: dict[str, Any], clase: str) -> None:
         for clave, atributo in (("minimo", "MinimumValue"), ("maximo", "MaximumValue")):
             if clave in spec:
                 _poner(attrs, atributo, _numero(spec[clave]))
+        _propios_barra(attrs, spec)
+
+
+def _propios_barra(attrs: etree._Element, spec: dict[str, Any]) -> None:
+    if "orientacion" in spec:
+        if spec["orientacion"] not in _ORIENTACIONES:
+            raise EspecificacionHmiInvalida(f"`orientacion` de una barra: {', '.join(_ORIENTACIONES)}.")
+        _poner(attrs, "BarOrientation", _ORIENTACIONES[spec["orientacion"]])
+    if "escala" in spec:
+        _poner(attrs, "ShowScale", _bool(spec["escala"]))
+    if "fondo_barra" in spec:
+        _poner(attrs, "BarBackColor", _color(spec["fondo_barra"]))
+    for clave, atributo in (("paso_escala", "ScaleGradation"), ("subdivisiones", "CountSubDivisions"),
+                            ("decimales", "Precision")):
+        if clave in spec:
+            _poner(attrs, atributo, _numero(spec[clave]))
 
 
 def _propios_interruptor(attrs: etree._Element, spec: dict[str, Any]) -> None:

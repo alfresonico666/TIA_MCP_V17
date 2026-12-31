@@ -30,8 +30,8 @@ class Constante:
 
     @Value.setter
     def Value(self, valor: str) -> None:
-        if self.DataTypeName == "Int" and not valor.lstrip("-").isdigit():
-            raise RuntimeError(f"The value '{valor}' is not valid for Int")
+        if self.DataTypeName == "Time" and not valor.upper().startswith("T#"):
+            raise RuntimeError(f"The value '{valor}' is not valid for Time")
         self._valor = valor
 
     def Delete(self) -> None:
@@ -88,9 +88,9 @@ def test_crear_actualizar_listar_y_borrar_constantes():
 
 def test_un_valor_que_tia_rechaza_dice_cual_y_que_quedo_hecho():
     plc = _plc()
-    with pytest.raises(OperacionTiaFallida, match=r"LIMITE \(Int := alto\).*not valid.*quedaron hechas: \+ PIEZAS"):
+    with pytest.raises(OperacionTiaFallida, match=r"LIMITE \(Time := alto\).*not valid.*quedaron hechas: \+ PIEZAS"):
         tags.crear_o_actualizar_constantes(SESION, plc, "Constantes", [
-            {"nombre": "PIEZAS", "tipo": "Int", "valor": 10}, {"nombre": "LIMITE", "tipo": "Int", "valor": "alto"}])
+            {"nombre": "PIEZAS", "tipo": "Int", "valor": 10}, {"nombre": "LIMITE", "tipo": "Time", "valor": "alto"}])
     assert [c.nombre for c in tags.constantes_usuario(SESION, plc)] == ["PIEZAS"]
 
 
@@ -111,3 +111,15 @@ def test_un_valor_cero_o_falso_es_un_valor():
     tags.crear_o_actualizar_constantes(SESION, plc, "Constantes", [
         {"nombre": "CERO", "tipo": "Int", "valor": 0}, {"nombre": "NO", "tipo": "Bool", "valor": False}])
     assert [c.valor for c in tags.constantes_usuario(SESION, plc)] == ["0", "FALSE"]
+
+
+@pytest.mark.parametrize(("tipo", "valor", "vale"), [
+    ("Int", 80, True), ("Int", "16#FF", True), ("Int", "INT#5", True), ("Int", "alto", False), ("Int", "1.5", False),
+    ("Real", 2.5, True), ("Real", "1e-3", True), ("Real", "mucho", False), ("Time", "T#5s", True)])
+def test_el_valor_de_una_constante_es_de_su_tipo(tipo, valor, vale):
+    definicion = [{"nombre": "K", "tipo": tipo, "valor": valor}]
+    if vale:
+        tags._validar_constantes(definicion)
+    else:
+        with pytest.raises(EntradaInvalida, match="no es un valor"):
+            tags._validar_constantes(definicion)

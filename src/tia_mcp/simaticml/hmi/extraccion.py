@@ -45,7 +45,7 @@ def existe(nombre: str) -> bool:
 
 def disponibles() -> list[str]:
     """Tipos de objeto con prototipo (sin las raíces de pantalla ni las teclas), por orden alfabético."""
-    nombres = {a.stem for carpeta in CARPETAS if carpeta.is_dir() for a in carpeta.glob("*.xml")}
+    nombres = {a.stem for carpeta in CARPETAS if carpeta.is_dir() for a in carpeta.glob("[!_]*.xml")}
     return sorted(nombres - {*RAICES, "SoftKey"})
 
 

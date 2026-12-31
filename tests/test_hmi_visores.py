@@ -118,7 +118,7 @@ def test_las_funciones_de_un_visor_se_rechazan_antes_de_importar():
     avisos: list[str] = []
     entrada = funciones.entrada(["Logon", "Clave", "Usuario"], catalogo, avisos)    # la ayuda: dos variables
     assert [n.text for n in entrada.findall(".//LinkList/Value/Name")] == ["Clave", "Usuario"]
-    assert avisos == ["función Logon: aún sin comprobar en TIA"]
+    assert avisos == []          # importada y compilada en TIA real (v22)
 
 
 def _ficha(uso: str, apartado: str) -> str:

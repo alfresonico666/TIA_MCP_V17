@@ -219,10 +219,12 @@ def _registrar_compilar(servidor: MCPServer, ctx: Contexto) -> None:
             s = ctx.sesion
             if action == "hardware":
                 equipo = hardware.buscar_dispositivo(s, nombre) if nombre else hardware.dispositivo_del_plc(s, plc)
-                return f"Hardware de {equipo.Name}\n{compilar(s, equipo).resumen()}"
+                with vigilar.cambio_propio(s):
+                    return f"Hardware de {equipo.Name}\n{compilar(s, equipo).resumen()}"
             sw = hardware.plc(s, plc)
             objetivo = bloques.buscar(sw, requerido(nombre, "nombre", action)) if action == "bloque" else sw
-            return compilar(s, objetivo).resumen()
+            with vigilar.cambio_propio(s):
+                return compilar(s, objetivo).resumen()
         return await ctx.ejecutar(ejecutar, "tia_compilar", action)
 
 

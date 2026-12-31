@@ -62,7 +62,7 @@ def _constantes(p) -> None:
     p("cambiar valor y tipo", "tia_tags", r"= NIVEL_ALTO Int := 90 \(actualizada.*= GANANCIA LReal := 2.5",
       action="crear_constantes", tabla="Otra", nuevos=[{"nombre": "NIVEL_ALTO", "tipo": "Int", "valor": 90},
                                                        {"nombre": "GANANCIA", "tipo": "LReal", "valor": "2.5"}])
-    p("valor que no corresponde al tipo", "tia_tags", "rechazó la constante", falla=True,
+    p("valor que no corresponde al tipo", "tia_tags", "no es un valor de tipo Int", falla=True,
       action="crear_constantes", tabla="Banco", nuevos=[{"nombre": "NIVEL_ALTO", "tipo": "Int", "valor": "alto"}])
     p("borrar constante", "tia_tags", "borrada", action="borrar_constante", nombre="T_FILTRO")
     p("quedan dos", "tia_tags", r"Constantes de usuario \(2\)", action="constantes")

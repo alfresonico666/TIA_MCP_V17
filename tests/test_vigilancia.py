@@ -184,6 +184,19 @@ def test_lo_creado_en_la_sesion_y_el_uso_sin_herramientas_no_se_vigilan(e):
     assert e.sesion.vigilancia.de(e.ap17).previos is None
 
 
+def test_compilar_no_parece_un_cambio_ajeno_pero_el_del_usuario_si(e):
+    """Visto en TIA real: la compilación al final de una etapa cambia la fecha de lo recién importado."""
+    motor, principal = e.plc.BlockGroup.Blocks
+    vigilar.antes_del_primer_cambio(e.sesion)
+    vigilar.vistos(e.sesion, e.plc, ["FB_Motor", "Main"])
+    principal.sello = "02/12/2026 09:00:00"                 # lo tocó el usuario antes de compilar
+    with vigilar.cambio_propio(e.sesion):
+        motor.sello = principal.sello = "02/12/2026 10:00:00"
+    vigilar.exigir_sobrescribibles(e.sesion, e.plc, ["FB_Motor"])
+    with pytest.raises(CambioAjeno, match="Main"):
+        vigilar.exigir_sobrescribibles(e.sesion, e.plc, ["Main"])
+
+
 def test_importar_exige_haber_leido_y_recuerda_lo_que_escribe(e, monkeypatch):
     respaldo = SimpleNamespace(respaldados=[], descartar=lambda: None, restaurar=list)
     monkeypatch.setattr(programacion.bloques, "RespaldoBloques", lambda *_: respaldo)

@@ -164,8 +164,10 @@ class Programador:
         respaldo = bloques.RespaldoBloques(self._sesion, plc, nombres)
         creados: list[str] = []
         try:
-            creados = importar(archivo)
-            return self._compilar_importados(plc, nombres, creados, respaldo, compilar_despues, restaurar_si_falla)
+            with vigilar.cambio_propio(self._sesion):
+                creados = importar(archivo)
+                return self._compilar_importados(plc, nombres, creados, respaldo, compilar_despues,
+                                                 restaurar_si_falla)
         finally:
             archivo.unlink(missing_ok=True)
             respaldo.descartar()
@@ -199,6 +201,7 @@ class Programador:
     def _parametros_de(self, plc, nombre_bloque: str) -> dict[str, tuple[str, str]]:
         """Sección y tipo de cada parámetro del bloque llamado, leídos del propio TIA."""
         bloque = bloques.buscar(plc, nombre_bloque)
+        vigilar.compilar_si_hace_falta(self._sesion, bloque)
         leido = leer_bloque(bloques.xml_de(self._sesion, bloque))
         return {m.nombre: (seccion, m.tipo) for seccion in ("Input", "Output", "InOut")
                 for m in leido.interfaz.get(seccion, [])}

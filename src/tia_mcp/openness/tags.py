@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import difflib
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -237,12 +238,23 @@ def _validar_definiciones(definiciones: list[dict]) -> None:
             raise EntradaInvalida(f"Dirección no válida '{d['direccion']}': debe empezar con % (ej. %Q0.0).")
 
 
+_ENTERO = re.compile(r"(?i)(\w+#)?([+-]?[\d_]+|16#[\da-f_]+|8#[0-7_]+|2#[01_]+)")
+_REAL = re.compile(r"(?i)(L?REAL#)?[+-]?[\d_]+(\.[\d_]+)?(e[+-]?\d+)?")
+_NUMEROS = {**dict.fromkeys(("sint", "int", "dint", "usint", "uint", "udint"), _ENTERO),
+            "real": _REAL, "lreal": _REAL}
+
+
 def _validar_constantes(definiciones: list[dict]) -> None:
     for d in definiciones:
         if not d.get("nombre") or not d.get("tipo") or d.get("valor") in (None, ""):
             raise EntradaInvalida(f"Cada constante necesita 'nombre', 'tipo' y 'valor' (ej. Int y 10): {d}")
         if any(c in str(d["nombre"]) for c in '"#%'):
             raise EntradaInvalida(f"Nombre de constante no válido '{d['nombre']}': va sin comillas, # ni %.")
+        # TIA V17 guarda sin protestar un valor que no es del tipo (Int := alto): se comprueba aquí.
+        formato_numero = _NUMEROS.get(str(d["tipo"]).lower())
+        if formato_numero and not isinstance(d["valor"], bool) \
+                and not formato_numero.fullmatch(_texto_del_valor(d["valor"])):
+            raise EntradaInvalida(f"'{d['valor']}' no es un valor de tipo {d['tipo']} (constante {d['nombre']}).")
 
 
 def _texto_del_valor(valor: object) -> str:

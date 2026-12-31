@@ -14,7 +14,7 @@ from ..especificacion.modelo import Bloque, Catalogo, Equipo, Especificacion, Mo
 from ..especificacion.plan import ETAPAS, planear
 from ..simaticml.estilos import maquina_estados
 from ..simaticml.hmi import generador as generador_hmi
-from . import bloques, conocimiento, hardware, hmi, observacion, red, tags, tipos
+from . import bloques, conocimiento, hardware, hmi, observacion, red, tags, tipos, vigilar
 from .compilacion import ResultadoCompilacion, compilar
 from .programacion import Programador
 from .proyecto import detalle_error
@@ -69,7 +69,8 @@ def generar(sesion: SesionTia, programador: Programador, e: Especificacion, etap
                     f"ETAPA DETENIDA en el paso {numero} de {len(pasos)}. Lo anterior queda hecho: corrige y repite "
                     f"la etapa."])) from error
             lineas.append(f"✔ {numero}. {paso.texto}{_sangrado(detalle)}")
-        resultado = _CERRAR[etapa](g)
+        with vigilar.cambio_propio(sesion):
+            resultado = _CERRAR[etapa](g)
     finally:
         programador.sobrescribir_sin_leer = False      # el permiso vale para esta etapa
     lineas.append(resultado.resumen())
@@ -95,7 +96,8 @@ def comprobar(sesion: SesionTia, e: Especificacion) -> str:
                            {ruta.rsplit("/", 1)[-1] for ruta in contenido.pantallas}),
                    _cuenta("Tablas de variables HMI", [t.tabla for t in e.hmi.tablas],
                            {ruta.rsplit("/", 1)[-1] for ruta in contenido.tablas_tags})]
-    lineas.append(compilar(sesion, sw).resumen())
+    with vigilar.cambio_propio(sesion):
+        lineas.append(compilar(sesion, sw).resumen())
     return "\n".join(lineas)
 
 
@@ -192,7 +194,7 @@ def _instancia(g: _Generacion, b: Bloque) -> str:
     if bloques.buscar_o_nada(g.sw, b.nombres[0]) is not None:
         return "Ya estaba en el PLC."
     fb = str(b.datos["fb"])
-    bloques.asegurar_consistente(g.sesion, bloques.buscar(g.sw, fb))     # la instancia se crea de un FB compilado
+    vigilar.compilar_si_hace_falta(g.sesion, bloques.buscar(g.sw, fb))     # la instancia se crea de un FB compilado
     return bloques.crear_db_instancia(g.sw, b.nombres[0], fb, b.datos.get("numero"))
 
 

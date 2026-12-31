@@ -90,8 +90,7 @@ def reanudar(sesion: SesionTia) -> str | None:
                 f"cierre; después, tia_sesion action='conectar' y tia_proyecto action='abrir'.")
     try:
         if colgado is not None:
-            colgado.Kill()
-            colgado.WaitForExit(_ESPERA_A_QUE_TERMINE_MS)
+            _terminar(colgado)
         sesion.conectar(perdida.con_interfaz, nueva_instancia=True)
     except Exception as e:
         return (f"TIA se cerró solo y el servidor no pudo iniciar otro ({detalle_error(e)}). Cuando se pueda: "
@@ -107,6 +106,18 @@ def reanudar(sesion: SesionTia) -> str | None:
                              "su último guardado")
     return (f"TIA se cerró solo: el servidor ya inició otro igual y reabrió {perdida.proyecto} como quedó en su "
             f"último guardado. Lo que se hizo después de ese guardado se perdió: repítelo.")
+
+
+def _terminar(proceso) -> None:
+    """Termina un TIA sin ventana que dejó de responder. Si ya se estaba cerrando, Windows contesta "Acceso
+    denegado" a Kill: no es un fallo, basta con esperar a que acabe y suelte el proyecto."""
+    motivo: Exception | None = None
+    try:
+        proceso.Kill()
+    except Exception as e:
+        motivo = e
+    if not proceso.WaitForExit(_ESPERA_A_QUE_TERMINE_MS):
+        raise ErrorTia("el proceso anterior de TIA sigue abierto y no se dejó terminar") from motivo
 
 
 def cerrar(sesion: SesionTia, guardar_cambios: bool = False) -> str:

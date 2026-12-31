@@ -23,16 +23,19 @@ Fuente = ImageFont.FreeTypeFont | ImageFont.ImageFont
 _D = TypeVar("_D", Color, None)
 
 
-def png_de_xml(xml: str | bytes, destino: Path, escala: int = 2, estado: int | None = None) -> Path:
-    return dibujar(leer_pantalla(xml), destino, escala, estado)
+def png_de_xml(xml: str | bytes, destino: Path, escala: int = 2, estado: int | None = None,
+                imagenes: Path | None = None) -> Path:
+    """`imagenes`: carpeta con los PNG; una imagen que esté ahí con su nombre se dibuja de verdad."""
+    return dibujar(leer_pantalla(xml), destino, escala, estado, imagenes)
 
 
-def dibujar(pantalla: PantallaHmi, destino: Path, escala: int = 2, estado: int | None = None) -> Path:
+def dibujar(pantalla: PantallaHmi, destino: Path, escala: int = 2, estado: int | None = None,
+            imagenes: Path | None = None) -> Path:
     ancho, alto = (pantalla.ancho or 480) * escala, (pantalla.alto or 272) * escala
     imagen = Image.new("RGB", (ancho, alto), _rgb(pantalla.fondo, (0, 0, 0)))
     lienzo = ImageDraw.Draw(imagen)
     for objeto in sorted(pantalla.objetos, key=lambda o: o.capa):  # dentro de una capa, el orden del XML
-        if _se_ve(objeto, estado):
+        if _se_ve(objeto, estado) and not _pegar_imagen(imagen, objeto, escala, estado, imagenes):
             _dibujar_objeto(lienzo, objeto, escala, estado)
     destino.parent.mkdir(parents=True, exist_ok=True)
     imagen.save(destino)
@@ -45,6 +48,23 @@ def _se_ve(o: ObjetoHmi, estado: int | None) -> bool:
         return True
     desde, hasta, visible = o.visible_en
     return (desde <= estado <= hasta) == visible
+
+
+def _pegar_imagen(lienzo: Image.Image, o: ObjetoHmi, k: int, estado: int | None, carpeta: Path | None) -> bool:
+    """La imagen de un visor o campo gráfico, si su PNG está en `carpeta`. De una lista de gráficos se busca
+    `<lista>_<estado>.png`, que es como los nombra `dibujos.versiones`."""
+    if carpeta is None or o.tipo not in ("GraphicView", "GraphicIOField"):
+        return False
+    lista = o.enlaces.get("PictureList")
+    dos = o.enlaces.get("PictureOn" if estado else "PictureOff")
+    nombre = f"{lista}_{estado or 0}" if lista else (o.enlaces.get("Picture") or dos)
+    archivo = carpeta / f"{nombre}.png"
+    if not nombre or not archivo.is_file() or o.ancho <= 0 or o.alto <= 0:
+        return False
+    with Image.open(archivo) as original:
+        figura = original.convert("RGBA").resize((o.ancho * k, o.alto * k), Image.Resampling.LANCZOS)
+    lienzo.paste(figura, (o.x * k, o.y * k), figura)
+    return True
 
 
 def _dibujar_objeto(d: ImageDraw.ImageDraw, o: ObjetoHmi, k: int, estado: int | None) -> None:

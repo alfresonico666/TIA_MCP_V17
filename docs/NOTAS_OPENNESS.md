@@ -219,17 +219,19 @@ lo nuevo que se aprenda se anota en su tema. Las reglas de seguridad están en `
   guardar) y el del usuario, nunca.
 - Antes de cada importación HMI se guarda el proyecto (solo en el TIA que inició el servidor): así, si el rechazo
   cierra TIA, al reabrir no se pierde nada de lo anterior.
-- **Falta comprobarlo en TIA real** (pasos nuevos en `banco_robustez.py` y `banco_hmi.py`): que el TIA nuevo abre
-  el proyecto sin que el anterior lo tenga tomado, y cuánto tarda.
+- Comprobado en TIA real (2026-12-31): el TIA nuevo reabre el proyecto. `Process.Kill()` sobre un TIA que ya se está
+  cerrando lanza "Acceso denegado" (0x80004005): no es un fallo, se espera con `WaitForExit` (`proyecto._terminar`).
+- Compilar cambia el `ModifiedDate` de los bloques. Toda compilación del servidor va dentro de
+  `vigilar.cambio_propio`; si no, el siguiente cambio se niega creyendo que otro tocó el bloque.
 
 ## Constantes, eje por pulsos y plantillas propias (v18)
-Leído de la API instalada (por reflexión, sin iniciar TIA) y de la ayuda de Openness. **Falta comprobarlo en TIA
-real**: los pasos están en `banco_diagnostico.py`, `banco_tecnologia.py`, `banco_fup.py` y `prueba_en_vivo.py`.
+Leído de la API instalada (por reflexión, sin iniciar TIA) y de la ayuda de Openness, y comprobado en TIA real el
+2026-12-31 (`banco_diagnostico.py`, `banco_tecnologia.py`, `banco_fup.py` y `prueba_en_vivo.py`).
 - Constantes de usuario: `PlcTagTable.UserConstants` (`PlcUserConstantComposition`): `Create(nombre, tipo, valor)`
   con los tres como texto, `Find(nombre)`; en cada una `Name`, `DataTypeName` y `Value` se pueden escribir, `Comment`
   es un texto multilingüe y `Delete()` la borra. Las de sistema (`PlcSystemConstant`) son de solo lectura. Al
-  cambiar una se escribe primero el tipo y después el valor. Por ver: si TIA rechaza con una excepción un valor
-  que no corresponde al tipo o solo deja la constante marcada como errónea.
+  cambiar una se escribe primero el tipo y después el valor. TIA **no** rechaza un valor
+  que no corresponde al tipo (`Int := alto` se guarda sin excepción): se comprueba antes (`tags._validar_constantes`).
 - Eje por tren de pulsos (S7-1200): `Parameters.Find("Actor.Type").Value = 2` y
   `Parameters.Find("_Actor.Interface.PTO").Value = 0..3` (0 = Pulse_1). Los dos como `Int32` fijo: el segundo está
   vacío en un eje nuevo y no hay un valor del que leer el tipo (un entero de Python sin convertir cierra TIA).

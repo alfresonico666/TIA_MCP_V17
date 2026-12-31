@@ -14,7 +14,7 @@ from ..catalogo import funciones_hmi
 from ..errores import EntradaInvalida
 from ..openness import hardware, hmi, hmi_proyecto
 from ..simaticml.hmi import avisos as avisos_hmi
-from ..simaticml.hmi import componentes, extraccion, funciones, generador, revision, vista_previa
+from ..simaticml.hmi import componentes, dibujos, extraccion, funciones, generador, revision, vista_previa
 from ..simaticml.hmi import especificacion as lector_spec
 from ..simaticml.hmi.lector import leer_pantalla
 from .contexto import ESCRITURA, Contexto, accion_desconocida, requerido
@@ -37,9 +37,12 @@ OBJETO: "tipo" + "x", "y", "ancho", "alto" (+ "nombre"). Tipos con nombre en esp
               TIA no los admite en un campo de E/S)
  campo_simbolico {"tag": "Modo", "lista": "Modos", "modo": "entrada_salida", "al_cambiar": [...]}
  fecha_hora  {"fecha": true, "hora": true}
- barra       {"tag": "Nivel", "minimo": 0, "maximo": 100}
+ barra       {"tag": "Nivel", "minimo": 0, "maximo": 100, "orientacion": "arriba|abajo|derecha|izquierda",
+              "color" (relleno), "fondo_barra", "escala": true|false, "paso_escala": 25, "subdivisiones", "decimales"}
  visor_grafico {"imagen": "Logo"}      (la imagen tiene que estar en los gráficos del proyecto)
  linea       {"x1", "y1", "x2", "y2", "color", "grosor"}
+ polilinea | poligono {"puntos": [[10, 10], [60, 10], [35, 50]], "color", "grosor"}  (tuberías y contornos: salen
+              como líneas; el polígono se cierra solo. Relleno: dibújalo como imagen, abajo)
  elipse      {"fondo", "borde", "grosor_borde"}
  interruptor {"tag": "Modo_Auto", "texto_on": "AUTO", "texto_off": "MANUAL"}  (botón que cambia de texto), o sin
               textos (deslizante ON/OFF), o {"imagen_on": "Abierto", "imagen_off": "Cerrado"}; "valor_on": 1,
@@ -75,6 +78,8 @@ LISTAS (crear_lista_textos): `nombre` + `entradas`: {"0": "Parado", "1": "En mar
  [[0, "Parado"], [1, 9, "En marcha"]] ([desde, hasta, texto] = rango).
 LISTAS DE GRÁFICOS (crear_lista_graficos): igual, con el nombre de una imagen del proyecto en lugar del texto:
  [[0, "Valvula_Cerrada"], [1, "Valvula_Abierta"]]. Las imágenes: tia_hmi_proyecto(imagenes / importar_imagen).
+DIBUJOS (tia_hmi_proyecto dibujar): polígonos rellenos y símbolos de máquina (motor, bomba, valvula, tanque...) como
+ imagen, una por estado; se ponen con visor_grafico o, si cambian con una variable, con campo_grafico.
 PLANTILLA (crear_plantilla): igual que una pantalla; una pantalla la usa con "plantilla": "Nombre".
 Lo que no entra por XML (visor de avisos, de curvas, de recetas, de diagnóstico, navegador): se trae con una
 pantalla de la librería base, tia_hmi_proyecto(desde_libreria). Conexión HMI y pantalla inicial: vienen en el panel
@@ -86,7 +91,7 @@ _ACCIONES = ["paneles", "agregar_panel", "conectar_plc", "leer", "xml", "especif
              "importar_xml", "compilar", "exportar", "vista_previa", "revisar", "mapa", "estilo", "funciones",
              "objetos", "aprender_objetos", "juego_base", "bloque_equipo", "ayuda"]
 _ACCIONES_PROYECTO = ["desde_libreria", "idiomas", "activar_idioma", "exportar_textos", "importar_textos",
-                      "imagenes", "importar_imagen", "avisos", "captura_simulador"]
+                      "imagenes", "importar_imagen", "dibujar", "avisos", "captura_simulador"]
 
 
 def registrar(servidor: MCPServer, ctx: Contexto) -> None:
@@ -150,7 +155,8 @@ def _registrar_panel(servidor: MCPServer, ctx: Contexto) -> None:
         Una pantalla con visores (leer lo avisa) no se importa encima: los borraría.
         Revisar y ver
         - vista_previa: PNG en `carpeta`, desde `especificacion` (sin TIA) o de la pantalla `nombre`. `estado`=0|1
-          la dibuja como se vería con todas las variables en ese valor (colores y visibilidad).
+          la dibuja como se vería con todas las variables en ese valor (colores y visibilidad). Las imágenes cuyo
+          PNG esté en `carpeta` (tia_hmi_proyecto dibujar) salen dibujadas.
         - revisar: revisión de diseño del panel (fuera de pantalla, encimados, texto que no cabe, áreas táctiles,
           contraste, botones sin función, variables sin uso, navegación). También sin TIA: `especificacion`,
           `pantallas` (varias) o `carpeta` (panel exportado). `nombre` = pantalla inicial.
@@ -166,7 +172,7 @@ def _registrar_panel(servidor: MCPServer, ctx: Contexto) -> None:
             if action == "vista_previa" and especificacion is not None:
                 generado = _generar(ctx, generador.generar_pantalla, especificacion)
                 destino = Path(requerido(carpeta, "carpeta", action)).expanduser() / f"{generado.nombre}.png"
-                dibujada = vista_previa.png_de_xml(generado.xml, destino, estado=estado)
+                dibujada = vista_previa.png_de_xml(generado.xml, destino, estado=estado, imagenes=destino.parent)
                 return f"Vista previa: {dibujada}{generado.nota()}"
             if action in ("revisar", "mapa", "estilo"):
                 fuera = _pantallas_sin_tia(ctx, especificacion, pantallas, carpeta)
@@ -202,7 +208,8 @@ def _registrar_panel(servidor: MCPServer, ctx: Contexto) -> None:
             if action == "vista_previa":
                 pantalla = requerido(nombre, "nombre", action)
                 destino = Path(requerido(carpeta, "carpeta", action)).expanduser() / f"{pantalla}.png"
-                dibujada = vista_previa.png_de_xml(hmi.xml_de(s, h, "pantalla", pantalla), destino, estado=estado)
+                dibujada = vista_previa.png_de_xml(hmi.xml_de(s, h, "pantalla", pantalla), destino, estado=estado,
+                                                   imagenes=destino.parent)
                 return f"Vista previa: {dibujada}"
             if action in ("revisar", "mapa", "estilo"):
                 return _informe(action, *hmi.para_revisar(s, h, nombre), nombre)
@@ -235,14 +242,15 @@ def _registrar_panel(servidor: MCPServer, ctx: Contexto) -> None:
 def _registrar_proyecto(servidor: MCPServer, ctx: Contexto) -> None:
     @servidor.tool(annotations=ESCRITURA)
     async def tia_hmi_proyecto(action: Literal["desde_libreria", "idiomas", "activar_idioma", "exportar_textos",
-                                               "importar_textos", "imagenes", "importar_imagen", "avisos",
+                                               "importar_textos", "imagenes", "importar_imagen", "dibujar", "avisos",
                                                "captura_simulador"],
                                libreria: str | None = None, elemento: str | None = None, panel: str | None = None,
                                idioma: str | None = None, idioma_destino: str | None = None,
                                archivo: str | None = None, nombre: str | None = None, carpeta: str | None = None,
                                avisos: list[dict[str, Any]] | None = None, conexion: str | None = None,
                                plantilla: str | None = None, columnas: dict[str, str] | None = None,
-                               actualizar_origen: bool = False) -> str:
+                               especificacion: dict[str, Any] | None = None, actualizar_origen: bool = False,
+                               sobrescribir: bool = False) -> str:
         """Lo del HMI que no es una pantalla: arranque desde la librería base, idiomas, textos, imágenes y avisos.
 
         - desde_libreria: `libreria` (nombre de una abierta con tia_libreria, o 'proyecto') + `elemento` (copia
@@ -255,6 +263,17 @@ def _registrar_proyecto(servidor: MCPServer, ctx: Contexto) -> None:
           importar_textos: `archivo` ya traducido (`actualizar_origen`=true también cambia el texto de origen).
         - imagenes: gráficos del proyecto; con `nombre`, el XML con que TIA exporta esa imagen.
           importar_imagen: `archivo` (png, jpg, bmp, svg...) [+ `nombre`] → queda disponible para "imagen".
+        - dibujar: `nombre` + `especificacion` → figura o símbolo como imagen (un panel Basic no tiene polígonos ni
+          librería de símbolos). Con `carpeta` solo deja los PNG (sin TIA, para verlos); sin ella los importa a los
+          gráficos del proyecto y, si hay `estados`, crea en `panel` la lista de gráficos `nombre`.
+          {"simbolo": "bomba", "ancho": 64, "alto": 64, "color": "0, 130, 50", "borde", "grosor", "giro": 90,
+          "espejo": true, "fondo": "224, 224, 224", "estados": [[0, "150, 150, 150"], [1, "0, 130, 50"]]}
+          Símbolos: motor, bomba, valvula, ventilador, tanque, tolva, cilindro, banda, sensor, engrane,
+          alerta, flecha, palomita, cruz.
+          O "figuras" en píxeles en vez de "simbolo": [{"figura": "poligono", "puntos": [[x, y], ...], "fondo"},
+          {"figura": "poligono_regular"|"estrella", "lados", "x", "y", "radio", "giro"}, {"figura": "polilinea"},
+          {"figura": "rectangulo"|"elipse"|"arco"|"sector", "x", "y", "ancho", "alto", "radio", "desde", "hasta"},
+          {"figura": "texto", "x", "y", "texto", "tamano"}]. `fondo` = color de la pantalla; sin él, transparente.
         - avisos: `avisos` [{"texto": "Paro de emergencia accionado", "condicion": "NOT \\"E_Paro\\"", "clase":
           "Errors"}] + `conexion` → reparte un bit por aviso y devuelve el SCL del DB y de la función que los
           escribe (impórtalo con tia_programar importar_scl) y las variables HMI (créalas con tia_hmi crear_tags).
@@ -267,6 +286,9 @@ def _registrar_proyecto(servidor: MCPServer, ctx: Contexto) -> None:
         def ejecutar():
             if action == "avisos":
                 return _avisos(ctx, avisos, conexion, plantilla, carpeta, columnas)
+            if action == "dibujar":
+                return _dibujar(ctx, requerido(nombre, "nombre", action),
+                                requerido(especificacion, "especificacion", action), carpeta, panel, sobrescribir)
             s = ctx.sesion
             if action == "idiomas":
                 return "\n".join(hmi_proyecto.idiomas(s))
@@ -540,6 +562,34 @@ def _tags_como_texto(tags: list[dict], omitidos: list[str]) -> str:
 
 def _omitidos(omitidos: list[str]) -> str:
     return ("\nNo se incluyeron:\n" + "\n".join(f"  - {o}" for o in omitidos)) if omitidos else ""
+
+
+def _dibujar(ctx: Contexto, nombre: str, spec: dict[str, Any], carpeta: str | None, panel: str | None,
+             sobrescribir: bool) -> str:
+    destino = Path(carpeta).expanduser() if carpeta else ctx.config.dir_trabajo / "dibujos"
+    ctx.exigir_escritura(cambia_proyecto=not carpeta)
+    try:
+        hechos = [(valor, imagen, dibujos.png(dibujo, destino / f"{imagen}.png"))
+                  for valor, imagen, dibujo in dibujos.versiones(nombre, spec)]
+    except dibujos.DibujoInvalido as e:
+        raise EntradaInvalida(str(e)) from e
+    archivos = "\n".join(f"  {archivo}" for _, _, archivo in hechos)
+    if carpeta:
+        return (f"Dibujado (todavía no está en TIA):\n{archivos}\nMíralo y repite sin `carpeta` para importarlo.")
+    s = ctx.sesion
+    con_estados = hechos[0][0] is not None
+    h = hmi.panel(s, panel) if con_estados else None
+    for _, imagen, archivo in hechos:
+        hmi_proyecto.importar_imagen(s, archivo, imagen)
+    if h is None:
+        return (f"Dibujo '{nombre}' importado a los gráficos del proyecto:\n{archivos}\nÚsalo con "
+                f'{{"tipo": "visor_grafico", "imagen": "{nombre}"}}.')
+    lista = _generar(ctx, generador.generar_lista_graficos, nombre, [[valor, imagen] for valor, imagen, _ in hechos],
+                     culturas=hmi.culturas_proyecto(s))
+    hmi.importar(s, h, "lista_graficos", lista.xml, sobrescribir)
+    return (f"Dibujo '{nombre}' con {len(hechos)} estados: imágenes importadas y lista de gráficos '{nombre}' creada "
+            f'en {h.Name}.\n{archivos}\nÚsalo con '
+            f'{{"tipo": "campo_grafico", "lista": "{nombre}", "tag": "<variable>"}}.')
 
 
 def _avisos(ctx: Contexto, avisos: list[dict] | None, conexion: str | None, plantilla: str | None,

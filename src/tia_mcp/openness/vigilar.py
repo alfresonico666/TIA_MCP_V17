@@ -3,6 +3,7 @@ cambio de bloques y UDT. Las reglas y las rutas están en `tia_mcp.vigilancia` (
 """
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Iterable, Iterator
 from datetime import datetime
 from pathlib import Path
@@ -67,6 +68,29 @@ def visto(sesion: SesionTia, plc, objeto) -> None:
 def vistos(sesion: SesionTia, plc, nombres: Iterable[str]) -> None:
     for objeto in _con_nombre(plc, nombres):
         visto(sesion, plc, objeto)
+
+
+@contextlib.contextmanager
+def cambio_propio(sesion: SesionTia) -> Iterator[None]:
+    """Compilar cambia la fecha de los bloques (también la de los que dependen de uno recién importado). Lo que
+    antes estaba como se leyó sigue contando como leído después; lo que ya había cambiado otro, no."""
+    estado = sesion.vigilancia.de(ruta_proyecto(sesion.proyecto))
+    intactos = {clave for clave, objeto in _objetos(sesion) if estado.sellos.get(clave) == _sello(objeto)
+                and clave in estado.sellos} if estado.sellos else set()
+    try:
+        yield
+    finally:
+        with contextlib.suppress(Exception):        # si TIA cayó, que se vea el error de lo que se hacía
+            for clave, objeto in _objetos(sesion) if intactos else ():
+                if clave in intactos:
+                    estado.sellos[clave] = _sello(objeto)
+
+
+def compilar_si_hace_falta(sesion: SesionTia, bloque) -> None:
+    """`bloques.asegurar_consistente` sin que su compilación parezca después un cambio ajeno."""
+    if not bool(bloque.IsConsistent):
+        with cambio_propio(sesion):
+            bloques.asegurar_consistente(sesion, bloque)
 
 
 def exigir_sobrescribibles(sesion: SesionTia, plc, nombres: Iterable[str]) -> None:

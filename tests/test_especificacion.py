@@ -1,6 +1,7 @@
 """Proyecto desde una especificación YAML: validación, lista de E/S en Excel, plan y generación por etapas."""
 from __future__ import annotations
 
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -174,7 +175,8 @@ def tia(monkeypatch):
     monkeypatch.setattr(generacion.observacion, "crear", servicio("observacion"))
     monkeypatch.setattr(generacion.bloques, "buscar_o_nada", lambda *_: None)
     monkeypatch.setattr(generacion.bloques, "buscar", lambda _sw, nombre: nombre)
-    monkeypatch.setattr(generacion.bloques, "asegurar_consistente", servicio("consistente", None, 1))
+    monkeypatch.setattr(generacion.vigilar, "compilar_si_hace_falta", servicio("consistente", None, 1))
+    monkeypatch.setattr(generacion.vigilar, "cambio_propio", lambda _sesion: nullcontext())
     monkeypatch.setattr(generacion.bloques, "crear_db_instancia", servicio("instancia", "DB creado", 1))
     monkeypatch.setattr(generacion, "compilar", compilar)
     estado.generar = lambda etapa, **opciones: generacion.generar(

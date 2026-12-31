@@ -171,7 +171,7 @@ EN_SU_PANTALLA = ("ScreenObjectCursorDown", "ScreenObjectCursorUp", "ScreenObjec
 ARGUMENTOS = {"SetBit": ["Bk_Cmd"], "ResetBit": ["Bk_Cmd"], "InvertBit": ["Bk_Cmd"], "GetUserName": ["Bk_Texto"],
               "ActivateCleanScreen": [30]}
 # La ayuda de WinCC dice cómo se escriben, pero TIA aún no las ha importado así: una a una, al final.
-POR_CONFIRMAR = {"Logon": ["Bk_Texto", "Bk_Texto"], "ShowOperatorNotes": [1]}
+POR_CONFIRMAR: dict[str, list] = {}
 PIDEN_MAS = {"LogTag": "una variable con archivo de datos", "ImportDataRecords": "una ruta válida en el panel",
              "ExportDataRecords": "una ruta válida en el panel",
              "SafelyRemoveHardware": "una variable de resultado del tipo que pide",
@@ -387,7 +387,7 @@ class BancoHmi:
 
     def ida_y_vuelta(self, nombre: str) -> None:
         """Leer la pantalla a JSON y volver a crearla con ese JSON tiene que dejar el mismo XML en TIA."""
-        antes = self.llamar("tia_hmi", action="xml", tipo="pantalla", nombre=nombre)
+        antes = self.ej(lambda: hmi.xml_de(self.s, self.panel_tia(), "pantalla", nombre)).lstrip("\ufeff")
         leida = self.p(f"{nombre} como especificación", "tia_hmi", '"objetos"', action="especificacion",
                        tipo="pantalla", nombre=nombre)
         especificacion = next(iter(_jsons(leida)), None)
@@ -396,7 +396,7 @@ class BancoHmi:
             return
         self.p(f"{nombre} regenerada desde su especificación", "tia_hmi", "Importado", action="crear_pantalla",
                especificacion=especificacion)
-        despues = self.llamar("tia_hmi", action="xml", tipo="pantalla", nombre=nombre)
+        despues = self.ej(lambda: hmi.xml_de(self.s, self.panel_tia(), "pantalla", nombre)).lstrip("\ufeff")
         antes, despues = (re.sub(r"<Created>[^<]*</Created>", "", xml) for xml in (antes, despues))
         distintas = [f"{a.strip()[:140]}  ≠  {d.strip()[:140]}"
                      for a, d in zip(antes.splitlines(), despues.splitlines(), strict=False) if a != d]
@@ -508,6 +508,40 @@ class BancoHmi:
         avisos = [linea for linea in compilado.splitlines() if "Bk_Nuevos" in linea or "Bk_Teclas" in linea]
         self.banco.anotar("TIA no avisa de nada en los objetos nuevos", not avisos,
                           " | ".join(avisos)[:900] or "limpio")
+
+    def dibujos_y_barras(self) -> None:
+        """Símbolos y polígonos como imagen, contornos con líneas nativas y barras en las cuatro direcciones (v22)."""
+        p = self.p
+        bomba = {"simbolo": "bomba", "ancho": 64, "alto": 64, "fondo": "224, 224, 224",
+                 "estados": [[0, "150, 150, 150"], [1, "0, 130, 50"], [2, "210, 0, 0"]]}
+        p("dibujar sin TIA", "tia_hmi_proyecto", "todavía no está en TIA", action="dibujar", nombre="Bk_Bomba",
+          especificacion=bomba, carpeta=str(SALIDA))
+        p("dibujo con estados", "tia_hmi_proyecto", "3 estados", action="dibujar", nombre="Bk_Bomba",
+          especificacion=bomba)
+        p("polígono relleno y transparente", "tia_hmi_proyecto", "importado a los gráficos", action="dibujar",
+          nombre="Bk_Hexagono", especificacion={"ancho": 64, "alto": 64, "color": "0, 112, 192", "figuras": [
+              {"figura": "poligono_regular", "lados": 6, "x": 32, "y": 32, "radio": 28}]})
+        barras = [{"tipo": "barra", "nombre": f"D_Barra_{o}", "x": 8 + i * 116, "y": 150, "ancho": 108, "alto": 100,
+                   "tag": "Bk_Nivel", "minimo": 0, "maximo": 100, "orientacion": o, "escala": i % 2 == 0,
+                   "paso_escala": 25, "subdivisiones": 2, "decimales": 1, "fondo_barra": "240, 240, 240"}
+                  for i, o in enumerate(("arriba", "abajo", "derecha", "izquierda"))]
+        p("pantalla con dibujos, contornos y barras", "tia_hmi", "Importado", action="crear_pantalla",
+          especificacion=self.pantalla("Bk_Dibujos", 907, objetos=[
+              {"tipo": "campo_grafico", "nombre": "D_Bomba", "x": 8, "y": 8, "ancho": 64, "alto": 64,
+               "tag": "Bk_Modo", "lista": "Bk_Bomba"},
+              {"tipo": "visor_grafico", "nombre": "D_Hexagono", "x": 88, "y": 8, "ancho": 64, "alto": 64,
+               "imagen": "Bk_Hexagono"},
+              {"tipo": "polilinea", "nombre": "D_Tubo", "puntos": [[72, 40], [80, 40], [80, 100], [300, 100]],
+               "color": "0, 90, 160", "grosor": 4},
+              {"tipo": "poligono", "nombre": "D_Contorno", "puntos": [[330, 10], [400, 10], [430, 60], [330, 90]],
+               "color": "32, 32, 32", "grosor": 2}, *barras]))
+        self.ida_y_vuelta("Bk_Dibujos")
+        p("vista previa con los dibujos", "tia_hmi", "Vista previa", action="vista_previa", tipo="pantalla",
+          nombre="Bk_Dibujos", carpeta=str(SALIDA), estado=1)
+        compilado = p("los dibujos y las barras compilan", "tia_hmi",
+                      "errores: 0" if self.conexion else "pantalla inicial", action="compilar")
+        avisos = [linea for linea in compilado.splitlines() if "Bk_Dibujos" in linea or "D_" in linea]
+        self.banco.anotar("TIA no avisa de nada en los dibujos", not avisos, " | ".join(avisos)[:900] or "limpio")
 
     def sondear_funciones(self) -> None:
         """Una importación por función: TIA dice cuál acepta. Las aceptadas quedan juntas en una pantalla."""
@@ -643,6 +677,7 @@ class BancoHmi:
                 self.p("compilar con todas las funciones", "tia_hmi", r"errores: \d+", action="compilar")
             self.funciones_comprobadas()
             self.objetos_nuevos()
+            self.dibujos_y_barras()
             self.p("guardar el muestrario", "tia_proyecto", "uardado", action="guardar")
             self.copias_maestras()
             self.p("bitácora", "tia_proyecto", "tia_hmi", action="bitacora")
